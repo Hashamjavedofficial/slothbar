@@ -109,7 +109,7 @@ pub enum StripEvent {
     Activated {
         /// The metric.
         metric: Metric,
-        /// Its area on the screen in physical pixels.
+        /// Its area on the screen in physical pixels, or that of the whole floating widget.
         anchor: Rect,
         /// The edge of its taskbar. Overlays open away from it.
         edge: Edge,

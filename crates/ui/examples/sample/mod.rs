@@ -455,3 +455,25 @@ pub fn limited(now: Timestamp) -> Snapshot {
     snapshot.slots.process_network.reading = denied().into();
     snapshot
 }
+
+/// Windows before the user has allowed SlothBar to measure the speeds of applications.
+pub fn without_app_speeds(now: Timestamp) -> Snapshot {
+    let mut snapshot = snapshot(now);
+    let denied = || {
+        Unavailable::new(UnavailableKind::PermissionDenied)
+            .with_detail("Windows shares the traffic of each application only with administrators")
+    };
+    if let Reading::Available(table) = &snapshot.slots.process_network.reading {
+        let mut table = ProcessNetworkTable::clone(table);
+        table.unattributed = denied().into();
+        for entry in &mut table.entries {
+            entry.rate = denied().into();
+            entry.received = denied().into();
+            entry.transmitted = denied().into();
+        }
+        let table = Arc::new(table);
+        snapshot.slots.process_network.last_good = Some((now, Arc::clone(&table)));
+        snapshot.slots.process_network.reading = Reading::Available(table);
+    }
+    snapshot
+}

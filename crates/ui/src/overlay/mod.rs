@@ -92,6 +92,23 @@ pub struct Inputs<'a> {
     pub usage: &'a DataUsage,
     /// The running or the latest speed test.
     pub speed_test: &'a SpeedTestStatus,
+    /// Whether the speeds of applications are measured.
+    pub app_speeds: AppSpeeds,
+}
+
+/// Whether the speeds of applications are measured. The system does not tell them to an ordinary
+/// program, so the user has to allow it each time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AppSpeeds {
+    /// This system has no way to measure them, or needs no permission for it.
+    #[default]
+    NotOffered,
+    /// The user can ask for them.
+    Offered,
+    /// The system is asking the user for permission.
+    Asking,
+    /// They are measured.
+    Measured,
 }
 
 /// Something the user asked for that the application has to do.
@@ -109,6 +126,11 @@ pub enum Action {
     StartSpeedTest,
     /// End the running speed test.
     StopSpeedTest,
+    /// Measure the speeds of applications until [`Overlays::shows_applications_network`] is
+    /// false. The user has read what the system will ask.
+    ShowAppSpeeds,
+    /// Stop measuring the speeds of applications.
+    HideAppSpeeds,
     /// List open connections.
     OpenConnections,
     /// Set up the data limit.
@@ -195,6 +217,8 @@ pub struct Overlays {
     names: Names,
     trend: MemoryTrend,
     lost_focus: Option<(OverlayKind, Timestamp)>,
+    /// The system was asking for a permission in the last frame, which takes the focus.
+    interrupted: bool,
 }
 
 impl Overlays {
@@ -211,6 +235,7 @@ impl Overlays {
             names: Names::default(),
             trend: MemoryTrend::default(),
             lost_focus: None,
+            interrupted: false,
         }
     }
 
@@ -369,6 +394,14 @@ impl Overlays {
         self.is_open() && self.windows.iter().all(|window| window.exists)
     }
 
+    /// Whether something is open that shows the network use of applications.
+    #[must_use]
+    pub fn shows_applications_network(&self) -> bool {
+        self.windows
+            .iter()
+            .any(|window| matches!(window.kind, OverlayKind::Network | OverlayKind::Inspector))
+    }
+
     /// Call this from `App::logic`. While the main window is hidden, nothing is drawn unless
     /// someone asks for it.
     pub fn keep_painting(&self, ctx: &egui::Context) {
@@ -487,7 +520,10 @@ impl Overlays {
         let inspect = shared.inspect;
 
         if separate_windows && inspect.is_none() {
-            self.dismiss_unfocused(inputs.now);
+            self.dismiss_unfocused(inputs.now, inputs.app_speeds == AppSpeeds::Asking);
+            if self.windows.iter().any(|window| window.focus_requested) {
+                ctx.request_repaint();
+            }
         }
         let mut index = 0;
         while index < self.windows.len() {
@@ -506,8 +542,19 @@ impl Overlays {
     }
 
     /// Moving between an overlay and the inspector stays inside SlothBar, so only a click
-    /// somewhere else closes them.
-    fn dismiss_unfocused(&mut self, now: Timestamp) {
+    /// somewhere else closes them. While the system asks for a permission, its prompt has the
+    /// focus, and closing the overlay would withdraw the question.
+    fn dismiss_unfocused(&mut self, now: Timestamp, asking: bool) {
+        if asking {
+            self.interrupted = true;
+            return;
+        }
+        if std::mem::take(&mut self.interrupted) {
+            // The prompt is gone, but nothing has the focus until the desktop has moved it.
+            for window in &mut self.windows {
+                window.shown_since = Some(now);
+            }
+        }
         if self.windows.iter().any(|window| window.focused) {
             return;
         }

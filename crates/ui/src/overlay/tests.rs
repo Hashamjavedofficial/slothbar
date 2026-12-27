@@ -23,7 +23,7 @@ use slothbar_core::{
 };
 use slothbar_theme::{Density, Mode};
 
-use super::{Action, DataUsage, Inputs, Overlays, Series};
+use super::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Series};
 
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
@@ -46,6 +46,7 @@ struct Screen {
     activity: Option<ActivityLog>,
     catalog: Option<Box<dyn AppCatalog>>,
     speed_test: SpeedTestStatus,
+    app_speeds: AppSpeeds,
     snapshot: Snapshot,
     now: Timestamp,
     actions: Vec<Action>,
@@ -78,6 +79,7 @@ impl Screen {
             activity: None,
             catalog: None,
             speed_test: SpeedTestStatus::default(),
+            app_speeds: AppSpeeds::default(),
             snapshot: sample::snapshot(now),
             now,
             actions: Vec::new(),
@@ -147,6 +149,7 @@ impl Screen {
             catalog: self.catalog.as_deref(),
             usage: &self.usage,
             speed_test: &self.speed_test,
+            app_speeds: self.app_speeds,
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
         let mut output = self.ctx.run_ui(input, |ui| {
@@ -402,15 +405,15 @@ fn losing_the_focus_closes_only_what_is_not_pinned() {
     }
     // The inspector, or any other surface of SlothBar, has the focus.
     screen.overlays.windows[0].focused = true;
-    screen.overlays.dismiss_unfocused(screen.now);
+    screen.overlays.dismiss_unfocused(screen.now, false);
     assert!(screen.overlays.windows.iter().all(|window| !window.closing));
 
     screen.overlays.windows[0].focused = false;
     // Desktops move the focus around while a window opens.
-    screen.overlays.dismiss_unfocused(screen.now);
+    screen.overlays.dismiss_unfocused(screen.now, false);
     assert!(screen.overlays.windows.iter().all(|window| !window.closing));
     screen.now.monotonic += Duration::from_secs(1);
-    screen.overlays.dismiss_unfocused(screen.now);
+    screen.overlays.dismiss_unfocused(screen.now, false);
     screen.frame(Vec::new());
     assert_eq!(screen.overlays.open_metric(), Some(Metric::Cpu));
 
@@ -427,13 +430,13 @@ fn losing_the_focus_closes_only_what_is_not_pinned() {
 fn an_overlay_without_the_focus_asks_again_and_then_stays() {
     let mut screen = Screen::open(Metric::Gpu);
     screen.overlays.windows[0].focus_requested = false;
-    screen.overlays.dismiss_unfocused(screen.now);
+    screen.overlays.dismiss_unfocused(screen.now, false);
     assert!(screen.overlays.windows[0].focus_requested);
 
     // It never had the focus, so nothing shows that the user has turned to something else.
     screen.now.monotonic += Duration::from_secs(1);
     screen.overlays.windows[0].focus_requested = false;
-    screen.overlays.dismiss_unfocused(screen.now);
+    screen.overlays.dismiss_unfocused(screen.now, false);
     let window = &screen.overlays.windows[0];
     assert!(!window.focus_requested && !window.closing);
 }
@@ -886,6 +889,101 @@ fn missing_permissions_are_explained_and_hide_no_other_value() {
         screen.labels()
     );
     assert!(!screen.shows("GPU 0"));
+}
+
+#[test]
+fn the_speeds_of_applications_are_explained_before_the_system_asks() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.advance(1, |snapshot| {
+        *snapshot =
+            sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
+    });
+    assert!(screen.shows("Use per application needs a permission"));
+    assert!(!screen.shows("Show speeds"), "not every system offers it");
+
+    screen.app_speeds = AppSpeeds::Offered;
+    screen.frame(Vec::new());
+    screen.click("Show speeds");
+    screen.frame(Vec::new());
+    assert!(screen.shows("Windows asks you to allow it"));
+    assert!(!screen.actions.contains(&Action::ShowAppSpeeds));
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(screen.overlays.is_open(), "Escape closes the explanation");
+    assert!(!screen.shows("Windows asks you to allow it"));
+
+    screen.click("Show speeds");
+    screen.frame(Vec::new());
+    screen.click("Continue to the Windows prompt");
+    assert_eq!(
+        screen
+            .actions
+            .iter()
+            .filter(|action| **action == Action::ShowAppSpeeds)
+            .count(),
+        1
+    );
+    screen.app_speeds = AppSpeeds::Asking;
+    screen.frame(Vec::new());
+    assert!(screen.shows("Waiting for your answer to the Windows prompt"));
+    assert!(!screen.shows("Show speeds"));
+
+    screen.app_speeds = AppSpeeds::Measured;
+    screen.advance(1, |_| {});
+    assert!(!screen.shows("permission") && !screen.shows("Waiting"));
+    screen.click("More actions");
+    screen.frame(Vec::new());
+    screen.click("Stop measuring applications");
+    assert!(screen.actions.contains(&Action::HideAppSpeeds));
+}
+
+#[test]
+fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.app_speeds = AppSpeeds::Offered;
+    screen.advance(1, |snapshot| {
+        *snapshot =
+            sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
+        let slot = &mut snapshot.slots.process_network;
+        if let Reading::Available(table) = &mut slot.reading {
+            Arc::make_mut(table).entries.clear();
+        }
+    });
+    assert!(screen.shows("Use per application needs a permission"));
+    assert!(screen.shows("Show speeds"));
+}
+
+#[test]
+fn a_question_of_the_system_does_not_close_the_overlay() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.overlays.windows[0].was_focused = true;
+    screen.overlays.windows[0].shown_since = Some(screen.now);
+    // The user reads the prompt for a while.
+    for _ in 0..3 {
+        screen.now.monotonic += Duration::from_secs(20);
+        screen.overlays.dismiss_unfocused(screen.now, true);
+    }
+    assert!(!screen.overlays.windows[0].closing);
+
+    screen.now.monotonic += Duration::from_secs(1);
+    screen.overlays.windows[0].focus_requested = false;
+    screen.overlays.dismiss_unfocused(screen.now, false);
+    let window = &screen.overlays.windows[0];
+    assert!(window.focus_requested && !window.closing);
+
+    // Afterwards a click somewhere else closes it again.
+    screen.now.monotonic += Duration::from_secs(1);
+    screen.overlays.dismiss_unfocused(screen.now, false);
+    assert!(screen.overlays.windows[0].closing);
+}
+
+#[test]
+fn speeds_are_wanted_only_while_something_shows_them() {
+    let mut screen = Screen::open(Metric::Cpu);
+    assert!(!screen.overlays.shows_applications_network());
+    screen.click_metric(Metric::Download);
+    assert!(screen.overlays.shows_applications_network());
+    screen.overlays.close_all();
+    assert!(!screen.overlays.shows_applications_network());
 }
 
 #[test]

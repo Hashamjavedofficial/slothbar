@@ -2,6 +2,16 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, the button for speeds per application
+
+By the author of the change. Nobody else has checked it yet.
+
+**Linux, with real clicks and sample data.** "Show speeds" explained what Windows will ask, and Escape closed only the explanation. After "Continue", another window took the focus for two seconds, as the Windows prompt does. The overlay stayed open, got the focus back and showed the speeds. After that, a click elsewhere closed it as usual.
+
+**Windows build with the real helper under Wine 9.** The button was missing at first, because no program had a connection. That is fixed. Wine cannot record events, so the helper ended with an error. The overlay stayed open, showed the reason and offered the button again. An overlay opened from the floating widget was partly covered by it. It now opens beside the whole widget.
+
+**Not tested:** the Windows prompt and measured speeds in the overlay on real Windows.
+
 ## 27 December 2026, overlays without a graphics driver
 
 **Linux x64** (virtual machine, Openbox), by the author of the change:

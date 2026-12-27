@@ -9,7 +9,7 @@ use slothbar_core::overlay::OverlaySettings;
 use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{Reading, Topic};
 use slothbar_theme::{Density, Mode};
-use slothbar_ui::overlay::{DataUsage, Inputs, Overlays, Series};
+use slothbar_ui::overlay::{AppSpeeds, DataUsage, Inputs, Overlays, Series};
 
 use crate::usage::{Reader, Usage};
 use crate::workload::Harness;
@@ -70,6 +70,7 @@ impl Screen {
             catalog: None,
             usage: &usage,
             speed_test: &speed_test,
+            app_speeds: AppSpeeds::NotOffered,
         };
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 900.0))),
