@@ -283,6 +283,18 @@ The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing 
 
 **Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
 
+**Ending and starting again**, with the application on a virtual display:
+
+| Check | Result |
+|---|---|
+| 20 MB downloaded, then `SIGKILL` 3 seconds later | The minute is missing from history, as expected after a crash |
+| The same with `SIGTERM`, which Linux sends at sign-out | The whole amount was saved |
+| `SIGTERM` with and without a window | Ended with exit code 0 within 0.1 seconds and removed its socket |
+| Data folder path of 135 characters: second start with `XDG_RUNTIME_DIR` | The first copy opened its window |
+| The same without `XDG_RUNTIME_DIR` | The second copy ended without recording. The first did not open its window |
+
+**Found by testers and fixed:** a start while the previous copy was closing failed, a long path let two copies record the same traffic, and `SIGTERM` lost up to a minute of history. Tests cover the first two, and `scripts/smoke_window.sh` covers a clean end. The matching step for macOS, which ends programs inside their event loop, has not run.
+
 **The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
 
 | Check | Result |

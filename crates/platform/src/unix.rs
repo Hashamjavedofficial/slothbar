@@ -2,6 +2,7 @@
 
 use std::fs::{self, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Read, Write};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -9,6 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+
+use signal_hook::consts::{SIGINT, SIGTERM};
+use signal_hook::iterator::Signals;
+use signal_hook::low_level::emulate_default_handler;
 
 use crate::ShellError;
 use crate::instance::{Claim, Instance};
@@ -37,16 +42,73 @@ fn system(error: io::Error) -> ShellError {
     ShellError::System(error.to_string())
 }
 
+/// Calls `wake` and sets `requested` when the system or a terminal asks the program to end.
+pub(crate) fn watch_end(requested: Arc<AtomicBool>, wake: Wake) -> Result<(), ShellError> {
+    let mut signals = Signals::new([SIGTERM, SIGINT]).map_err(system)?;
+    thread::Builder::new()
+        .name("signals".to_owned())
+        .spawn(move || {
+            for signal in signals.forever() {
+                if requested.swap(true, Ordering::AcqRel) {
+                    // Asked twice, so the program may be stuck.
+                    let _ = emulate_default_handler(signal);
+                }
+                wake();
+            }
+        })
+        .map(|_| ())
+        .map_err(system)
+}
+
+/// The longest path that a socket can have on every system, less some room.
+const LONGEST_SOCKET_PATH: usize = 100;
+
+/// The socket is in the data folder. If its path is too long for that, it is in the folder that
+/// the system gives this user for the session.
+fn socket_path(folder: &Path, session_folder: Option<PathBuf>) -> PathBuf {
+    let path = folder.join("instance.sock");
+    if path.as_os_str().len() <= LONGEST_SOCKET_PATH {
+        return path;
+    }
+    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    // FNV-1a. Two versions of SlothBar must agree, which the standard hasher does not promise.
+    let hash = folder
+        .as_os_str()
+        .as_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    session_folder.map_or(path, |session| {
+        session.join(format!("slothbar-{hash:016x}.sock"))
+    })
+}
+
+/// A folder that only this user can use. Other temporary folders are open to everyone, and another
+/// user could wait there for the request.
+fn session_folder() -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return Some(std::env::temp_dir());
+    }
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 /// A lock decides who is the only copy, because the system releases it even after a crash. A
-/// socket in the same folder carries the request to open.
+/// socket carries the request to open. Without a working socket there is still only one copy, but
+/// starting SlothBar again cannot open its window.
 pub(crate) fn claim_instance(folder: &Path, wake: Wake) -> Result<Claim, ShellError> {
+    claim_with(folder, socket_path(folder, session_folder()), wake)
+}
+
+fn claim_with(folder: &Path, socket: PathBuf, wake: Wake) -> Result<Claim, ShellError> {
     let lock = OpenOptions::new()
         .create(true)
         .write(true)
         .truncate(false)
         .open(folder.join("instance.lock"))
         .map_err(system)?;
-    let socket = folder.join("instance.sock");
     let deadline = Instant::now() + PATIENCE;
     loop {
         match lock.try_lock() {
@@ -58,42 +120,58 @@ pub(crate) fn claim_instance(folder: &Path, wake: Wake) -> Result<Claim, ShellEr
         // does not answer, and then the lock is free soon.
         match ask_to_open(&socket) {
             Ok(()) => return Ok(Claim::AlreadyRunning),
-            Err(error) if Instant::now() >= deadline => return Err(system(error)),
+            Err(error) if Instant::now() >= deadline => {
+                // Two copies would record the same traffic twice.
+                tracing::warn!(%error, "SlothBar is running and could not be asked to open");
+                return Ok(Claim::AlreadyRunning);
+            }
             Err(_) => thread::sleep(ATTEMPT_DELAY),
         }
     }
-    match fs::remove_file(&socket) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(system(error)),
-        _ => {}
-    }
-    let listener = UnixListener::bind(&socket).map_err(system)?;
-    fs::set_permissions(&socket, Permissions::from_mode(0o600)).map_err(system)?;
     let requested = Arc::new(AtomicBool::new(false));
     let stopped = Arc::new(AtomicBool::new(false));
-    let worker = thread::Builder::new()
-        .name("instance".to_owned())
-        .spawn({
-            let (requested, stopped) = (Arc::clone(&requested), Arc::clone(&stopped));
-            move || {
-                for stream in listener.incoming() {
-                    if stopped.load(Ordering::Acquire) {
-                        break;
-                    }
-                    if stream.is_ok_and(|stream| asks_to_open(&stream)) {
-                        requested.store(true, Ordering::Release);
-                        wake();
-                    }
-                }
-            }
-        })
-        .map_err(system)?;
+    let worker = listen(&socket, &requested, &stopped, wake)
+        .map_err(|error| tracing::warn!(%error, "starting SlothBar again cannot open its window"))
+        .ok();
     Ok(Claim::Only(Box::new(OnlyCopy {
         requested,
         stopped,
         socket,
-        worker: Some(worker),
+        worker,
         _lock: lock,
     })))
+}
+
+fn listen(
+    socket: &Path,
+    requested: &Arc<AtomicBool>,
+    stopped: &Arc<AtomicBool>,
+    wake: Wake,
+) -> io::Result<JoinHandle<()>> {
+    match fs::remove_file(socket) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let listener = UnixListener::bind(socket)?;
+    fs::set_permissions(socket, Permissions::from_mode(0o600))?;
+    thread::Builder::new().name("instance".to_owned()).spawn({
+        let (requested, stopped) = (Arc::clone(requested), Arc::clone(stopped));
+        move || {
+            for stream in listener.incoming() {
+                if stopped.load(Ordering::Acquire) {
+                    break;
+                }
+                if let Ok(mut stream) = stream
+                    && asks_to_open(&stream)
+                {
+                    requested.store(true, Ordering::Release);
+                    wake();
+                    // The other copy ends once it reads this, so the request is kept first.
+                    let _ = stream.write_all(OPENING);
+                }
+            }
+        }
+    })
 }
 
 /// Succeeds only if the other copy answers.
@@ -110,7 +188,6 @@ fn asks_to_open(mut stream: &UnixStream) -> bool {
     stream.set_read_timeout(Some(TIMEOUT)).is_ok()
         && stream.read_exact(&mut message).is_ok()
         && message == OPEN
-        && stream.write_all(OPENING).is_ok()
 }
 
 struct OnlyCopy {
@@ -201,6 +278,49 @@ mod tests {
         let claim = claim_instance(folder.path(), Arc::new(|| {})).expect("claims");
         closing.join().expect("closes");
         assert!(matches!(claim, Claim::Only(_)));
+    }
+
+    #[test]
+    fn a_long_path_still_allows_only_one_copy() {
+        let folder = tempfile::tempdir().expect("creates a folder");
+        let long = folder.path().join("d".repeat(120));
+        fs::create_dir(&long).expect("creates the long folder");
+        let session = Some(folder.path().to_owned());
+        let claim = |socket| claim_with(&long, socket, Arc::new(|| {})).expect("claims");
+
+        // Without a short place for the socket, the second copy still does not run.
+        let first = claim(socket_path(&long, None));
+        assert!(matches!(first, Claim::Only(_)));
+        assert!(matches!(
+            claim(socket_path(&long, None)),
+            Claim::AlreadyRunning
+        ));
+        drop(first);
+
+        let Claim::Only(mut first) = claim(socket_path(&long, session.clone())) else {
+            panic!("the first copy has ended")
+        };
+        assert!(matches!(
+            claim(socket_path(&long, session)),
+            Claim::AlreadyRunning
+        ));
+        assert!(first.open_requested());
+    }
+
+    #[test]
+    fn a_request_to_end_reaches_the_program() {
+        let (sender, woken) = channel();
+        let requested = Arc::new(AtomicBool::new(false));
+        let wake: Wake = Arc::new(move || {
+            let _ = sender.send(());
+        });
+        watch_end(Arc::clone(&requested), wake).expect("listens");
+        assert!(!requested.load(Ordering::Acquire));
+        signal_hook::low_level::raise(SIGTERM).expect("raises");
+        woken
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the program wakes up");
+        assert!(requested.load(Ordering::Acquire));
     }
 
     #[test]

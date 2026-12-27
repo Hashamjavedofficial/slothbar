@@ -19,6 +19,7 @@
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
+| On Linux, a data folder path over 86 characters on a system without `XDG_RUNTIME_DIR` leaves no place for the socket between copies | Starting SlothBar again does not open its window. A second copy still never records | Use a shorter path |
 | Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
 | The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
 | The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |

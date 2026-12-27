@@ -345,6 +345,15 @@ impl eframe::App for App {
         }
     }
 
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        // When the user signs out or quits from the Dock, macOS ends the process inside the event
+        // loop, so `main` gets no chance to save.
+        if STAYS_HIDDEN && let Ok(mut background) = self.background.try_borrow_mut() {
+            self.surfaces.borrow_mut().close_all(&mut background);
+            background.shutdown();
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let context = ui.ctx().clone();
         let shared = Rc::clone(&self.background);
