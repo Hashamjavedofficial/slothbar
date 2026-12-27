@@ -58,6 +58,8 @@ pub(crate) struct Window {
     /// Physical pixels per point where it should open, until it is known to be in the right place.
     place_scale: Option<f32>,
     grab: Grab,
+    /// The button that had the keyboard focus when it opened a menu.
+    menu_button: Option<egui::Id>,
     /// Whether the system has created the window. The first layout can come before that.
     pub exists: bool,
     /// When it was first drawn, in the engine's time.
@@ -117,6 +119,7 @@ impl Window {
             opener: None,
             place_scale,
             grab: Grab::None,
+            menu_button: None,
             exists: false,
             shown_since: None,
             opened_at: None,
@@ -208,6 +211,7 @@ impl Window {
             view::show(self, &mut canvas, shared);
         }
         self.shortcuts(ui, menu_open, shared.actions);
+        self.return_from_menu(ui, menu_open);
         if separate && resize_edges(ui, rect) {
             self.grab = Grab::Started(shared.inputs.now);
         }
@@ -309,6 +313,21 @@ impl Window {
             self.cursor = None;
         } else {
             self.dismiss(actions);
+        }
+    }
+
+    /// Gives the keyboard focus back to the button whose menu has closed. Otherwise the next Tab
+    /// would start again at the first button.
+    fn return_from_menu(&mut self, ui: &Ui, was_open: bool) {
+        let is_open = egui::Popup::is_any_open(ui.ctx());
+        if is_open && !was_open {
+            self.menu_button = ui.memory(egui::Memory::focused);
+        } else if was_open && !is_open {
+            let button = self.menu_button.take();
+            // After a click somewhere, the keyboard is not what the user is using.
+            if let Some(button) = button.filter(|_| !ui.input(|input| input.pointer.any_click())) {
+                ui.memory_mut(|memory| memory.request_focus(button));
+            }
         }
     }
 
