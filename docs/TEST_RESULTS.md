@@ -2,6 +2,24 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, uploads to a LibreSpeed server
+
+**Linux x64.** A small server took a fixed amount of data per second for all connections together. In the last three rows, a tunnel limited the line and delayed each packet, and LibreSpeed's own server program answered. Each row is two or three runs of the release build.
+
+| Case | Most that can arrive | Shown before | Shown now |
+|---|---|---|---|
+| Server takes 20 Mbit/s | 20 Mbit/s | 17.0 | 20.0 |
+| Server takes 50 Mbit/s | 50 Mbit/s | 39.6 to 39.7 | 50.0 |
+| Server takes 300 Mbit/s, 500 MB limit reached | 300 Mbit/s | Not measured | 302 to 303 |
+| Server takes 20 Mbit/s, 20 MB limit reached | 20 Mbit/s | Not measured | 21.6 to 21.8 |
+| 20 ms round trip | 19.3 Mbit/s | 19.3 to 19.4 | 19.1 |
+| 80 ms round trip, buffer of one second | 19.3 Mbit/s | 19.2 | 19.0 to 19.1 |
+| 200 ms round trip | 38.6 Mbit/s | 38.7 to 40.1 | 35.0 to 36.5 |
+
+**Cause:** bytes counted when they were handed to the system, where they can wait in buffers for seconds. A new test fails with the old way of counting and passes now.
+
+**Not tested:** Windows, macOS, Wi-Fi and a server on the internet.
+
 ## 27 December 2026, tabs and choices for screen readers
 
 On the Windows 11 computer, UI Automation offered the settings sections and the layout presets as switches. The cause was the state that SlothBar reported for them. Tabs, sections, devices, presets and the metrics of a layout now report that they are selected, and which list they belong to. An automated test checks that on four pages, and another one opens the settings, a section and a preset the way a screen reader does.
@@ -592,7 +610,7 @@ Under Wine 9 with a stand-in taskbar:
 | Measurement Lab's protocol with a 20 MB limit | 96.3 Mbit/s, 10.5 MB used | 19.2 Mbit/s, 10.5 MB used |
 | LibreSpeed with a 20 MB limit | 89.0 Mbit/s, 10.1 MB used | 32.0 Mbit/s, 10.0 MB used |
 
-The last upload is wrong because the test ended while buffers were still filling. Results that hit the limit are marked and left out of the comparison with the plan.
+The last upload is wrong because the test ended while buffers were still filling. This was corrected later, see [uploads to a LibreSpeed server](#27-december-2026-uploads-to-a-librespeed-server). Results that hit the limit are marked and left out of the comparison with the plan.
 
 | Check | Expected | Result |
 |---|---|---|
