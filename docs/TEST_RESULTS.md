@@ -233,9 +233,20 @@ Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with on
 | Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
 | Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
 
-The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. They have not run on real Windows yet. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
 
-**Not tested:** Escape on Windows, an Explorer restart, a taskbar that hides itself or sits on another edge, several displays, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Second run, 28 December 2026,** commit a8612c5 on the same laptop with three displays, all at 110%, and a taskbar on each:
+
+| Check | Expected | Result |
+|---|---|---|
+| Strip on the main taskbar | As in the first run | Visible after 0.68 seconds. It covered none of the 37 items found on that taskbar |
+| The other two taskbars | No strip, because no metric is placed there | As expected |
+| Five rounds of opening and closing the CPU overlay, twice with Escape | It closes, and the focus returns | As expected in all five |
+| Windows that Alt+Tab would list | None | None, by the style of the windows. The list itself was not opened |
+| Windows after the overlay has closed | Strip and tray only | As expected in all five |
+| Every window of SlothBar answers messages | Within 2 seconds | As expected, with and without an overlay |
+
+**Not tested on real Windows:** an Explorer restart, a taskbar that hides itself or sits on another edge, metrics on a second display, mixed scaling, changes in Settings while the strip is visible, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

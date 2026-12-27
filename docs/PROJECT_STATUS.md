@@ -37,7 +37,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
-| Taskbar strip | Missing | Windows: run on one Windows 11 computer with one display, other situations only under Wine. macOS: missing |
+| Taskbar strip | Missing | Windows: run on one Windows 11 computer with one and three displays, other situations only under Wine. macOS: missing |
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
 | One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
