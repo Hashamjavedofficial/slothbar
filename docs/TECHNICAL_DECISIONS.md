@@ -80,7 +80,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
 
-**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 and 7.5 seconds instead of 5, because a new taskbar is visible about 5 seconds before UI Automation can describe it. If the new taskbar is exactly where the old one was, SlothBar now uses the old description at once, together with whatever is reported meanwhile. The price is that a control that moved during the restart can be covered for some seconds. That correction and other edges have not been tried there.
+**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 and 7.5 seconds instead of 5, because a new taskbar is visible about 5 seconds before UI Automation can describe it. If the new taskbar is exactly where the old one was, SlothBar now uses the old description at once, together with whatever is reported meanwhile. The price is that a control that moved during the restart can be covered for some seconds. With it, the strip was back after 0.4 seconds. Other edges have not been tried there.
 
 **Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
 
@@ -185,4 +185,4 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe does only for the main window. That has not been tried with a screen reader.
 
-**Seen on real Windows:** an open overlay takes 7 MB instead of about 94 MB, and opens in 41 to 72 ms after the first one. See [PERFORMANCE.md](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows). Whether its rounded corners are clean there is still open.
+**Seen on real Windows:** an open overlay takes 7 MB instead of about 94 MB, and opens in 41 to 72 ms after the first one. See [PERFORMANCE.md](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows). Its rounded corners are clean there.
