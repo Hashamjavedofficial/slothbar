@@ -252,4 +252,40 @@ mod tests {
         assert_ne!(replaced[0].id, first[0].id);
         assert_eq!(replaced[0].read_rate, Reading::pending());
     }
+
+    #[test]
+    fn a_reopened_view_does_not_show_an_average_over_the_time_it_was_closed() {
+        let root = tempfile::tempdir().expect("creates a directory");
+        let statistics = |sectors: u64| {
+            write_files(
+                root.path(),
+                &[(
+                    "proc/diskstats",
+                    &format!(" 259 0 nvme0n1 1 0 {sectors} 5 2 0 4 5 0 1 1 0 0 0 0 0 0\n"),
+                )],
+            );
+        };
+        write_files(
+            root.path(),
+            &[
+                ("sys/block/nvme0n1/size", "1000"),
+                ("sys/block/nvme0n1/device/model", "Disk"),
+            ],
+        );
+        statistics(0);
+        let clock = ManualClock::new(0);
+        let mut collector =
+            DiskActivityCollector::at(&root.path().join("proc"), &root.path().join("sys"));
+        sample(&mut collector, &clock);
+        clock.advance(Duration::from_secs(2));
+        sample(&mut collector, &clock);
+
+        // The view closes, a large copy runs and ends, and the view opens again.
+        collector.suspend();
+        clock.advance(Duration::from_secs(50));
+        statistics(10_000_000);
+        let reopened = sample(&mut collector, &clock);
+        assert_eq!(reopened[0].read_rate, Reading::pending());
+        assert!(collector.warm_up().is_some());
+    }
 }
