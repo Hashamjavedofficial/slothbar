@@ -98,10 +98,6 @@ impl Tray for WindowsTray {
     fn available(&self) -> bool {
         self.shared.available.load(Ordering::Acquire)
     }
-
-    fn shows_text(&self) -> bool {
-        false
-    }
 }
 
 /// Shows a notification through the icon, which Windows requires for programs without a package.

@@ -105,6 +105,8 @@ const fn default_interval(topic: Topic) -> Duration {
         Topic::Sensors => 3,
         Topic::Battery | Topic::AdapterDetails | Topic::Quality => 10,
         Topic::StorageCapacity => 30,
+        // The collector asks the service far less often, unless the network changes.
+        Topic::PublicAddress => 60,
     })
 }
 

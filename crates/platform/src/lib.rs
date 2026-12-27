@@ -13,14 +13,26 @@ pub mod strip;
 pub mod surface;
 pub mod tray;
 
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod launch_agent;
 // Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance`,
 // `notify`, `prepare_process` and `taskbar_theme`.
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod os;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
+mod os;
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
+mod os;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[path = "unsupported.rs"]
 mod os;
+#[cfg(unix)]
+mod panels;
+#[cfg(unix)]
+mod unix;
 
 use geometry::{Edge, Rect};
 use serde::{Deserialize, Serialize};
@@ -159,6 +171,15 @@ impl Shell for WindowOnlyShell {
     fn poll_events(&mut self) -> Vec<ShellEvent> {
         Vec::new()
     }
+}
+
+/// Tells the system whether SlothBar has a visible window. macOS then shows it in the Dock and the
+/// application switcher, or only in the menu bar.
+pub fn window_visible(visible: bool) {
+    #[cfg(target_os = "macos")]
+    os::window_visible(visible);
+    #[cfg(not(target_os = "macos"))]
+    let _ = visible;
 }
 
 /// The integration for the current desktop.

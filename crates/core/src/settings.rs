@@ -12,6 +12,7 @@ use crate::layout::Layout;
 use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
 use crate::source::SourceId;
+use crate::speed::InternetPlan;
 use crate::units::UnitFormat;
 use crate::usage::{DataPlan, PlanScope, UsageSettings};
 
@@ -44,8 +45,17 @@ pub struct Settings {
     pub sampling: SamplingPolicy,
     /// Which network interfaces make up the headline rate.
     pub network: InterfaceSelection,
+    /// Whether to show the name of the Wi-Fi network. Off by default, because it can reveal where
+    /// the computer is.
+    pub wifi_name: bool,
     /// Internet quality checks.
     pub quality: QualitySettings,
+    /// Speed tests.
+    pub speed_test: SpeedTestSettings,
+    /// The speeds that the user pays for.
+    pub internet_plan: InternetPlan,
+    /// Lookup of the public address.
+    pub public_address: PublicAddressSettings,
     /// The taskbar strip.
     pub layout: Layout,
     /// How each overlay was left.
@@ -62,6 +72,7 @@ impl Settings {
         self.units.precision = self.units.precision.min(3);
         self.layout.normalize();
         self.overlays.normalize();
+        self.speed_test.normalize();
         self.quality
             .targets
             .retain(|target| target.parse::<ProbeTarget>().is_ok());
@@ -80,7 +91,9 @@ impl Settings {
     /// A copy to share or move to another computer.
     ///
     /// Identities of adapters and displays and the folder for reports are left out, because they
-    /// describe this computer and mean nothing on another one. There are no secrets to remove: they are never settings.
+    /// describe this computer and mean nothing on another one. So are the servers for speed tests
+    /// and the public address, which every user has to choose. There are no secrets to remove:
+    /// they are never settings.
     #[must_use]
     pub fn portable(&self) -> Self {
         let mut copy = Self {
@@ -89,6 +102,9 @@ impl Settings {
                 InterfaceSelection::Physical => InterfaceSelection::Physical,
                 _ => InterfaceSelection::Automatic,
             },
+            wifi_name: false,
+            speed_test: SpeedTestSettings::default(),
+            public_address: PublicAddressSettings::default(),
             ..self.clone()
         };
         copy.usage.reports.folder = None;
@@ -112,6 +128,9 @@ impl Settings {
             version: SETTINGS_VERSION,
             onboarded: current.onboarded,
             network: current.network,
+            wifi_name: current.wifi_name,
+            speed_test: current.speed_test,
+            public_address: current.public_address,
             privacy_mode: current.privacy_mode || imported.privacy_mode,
             application_history: current.application_history && imported.application_history,
             quality: QualitySettings {
@@ -172,7 +191,11 @@ impl Default for Settings {
             units: UnitFormat::default(),
             sampling: SamplingPolicy::default(),
             network: InterfaceSelection::default(),
+            wifi_name: false,
             quality: QualitySettings::default(),
+            speed_test: SpeedTestSettings::default(),
+            internet_plan: InternetPlan::default(),
+            public_address: PublicAddressSettings::default(),
             layout: Layout::default(),
             overlays: OverlaySettings::default(),
             usage: UsageSettings::default(),
@@ -272,6 +295,84 @@ impl Default for QualitySettings {
     }
 }
 
+/// Speed tests. No test runs until the user chooses a server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeedTestSettings {
+    /// Who takes part in the test. Explain [`SpeedTestServer::MLab`] before the user chooses it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<SpeedTestServer>,
+    /// Automatic tests per day, at random times. Zero means that only the user starts tests.
+    pub per_day: u8,
+    /// The most data one test may transfer, in both directions together, in megabytes.
+    pub limit_megabytes: u32,
+}
+
+impl SpeedTestSettings {
+    /// The most automatic tests per day, which is what Measurement Lab asks of applications.
+    pub const MAX_PER_DAY: u8 = 4;
+    /// The smallest and the largest data limit in megabytes.
+    pub const LIMIT_RANGE: std::ops::RangeInclusive<u32> = 10..=10_000;
+
+    /// Brings values from a file into their allowed ranges.
+    pub fn normalize(&mut self) {
+        self.per_day = self.per_day.min(Self::MAX_PER_DAY);
+        self.limit_megabytes = self
+            .limit_megabytes
+            .clamp(*Self::LIMIT_RANGE.start(), *Self::LIMIT_RANGE.end());
+    }
+
+    /// The most data that automatic tests may transfer in 30 days, in megabytes.
+    #[must_use]
+    pub fn most_monthly_megabytes(&self) -> u64 {
+        u64::from(self.per_day) * 30 * u64::from(self.limit_megabytes)
+    }
+}
+
+impl Default for SpeedTestSettings {
+    fn default() -> Self {
+        Self {
+            server: None,
+            per_day: 0,
+            limit_megabytes: 500,
+        }
+    }
+}
+
+/// The other end of a speed test.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeedTestServer {
+    /// The nearest server of Measurement Lab, a public research project. It is free, and it
+    /// publishes every result with the public address of the user. The user must agree to that.
+    #[serde(rename = "mlab")]
+    MLab,
+    /// The address of a LibreSpeed server, such as `https://speed.example.com/`.
+    LibreSpeed(String),
+}
+
+/// Lookup of the public address. It contacts a service, so it is off until the user turns it on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PublicAddressSettings {
+    /// Whether to ask at all.
+    pub enabled: bool,
+    /// The service that answers with the IPv4 address as plain text.
+    pub v4_url: String,
+    /// The service that answers with the IPv6 address as plain text. Empty to skip IPv6.
+    pub v6_url: String,
+}
+
+impl Default for PublicAddressSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            v4_url: "https://api.ipify.org".to_owned(),
+            v6_url: "https://api6.ipify.org".to_owned(),
+        }
+    }
+}
+
 /// A computer to probe, written as `host` for a ping or `host:port` for a TCP connection.
 ///
 /// An IPv6 address with a port needs brackets, as in `[2001:db8::1]:443`.
@@ -340,8 +441,12 @@ mod tests {
     use crate::sampling::SamplingMode;
 
     #[test]
-    fn probes_are_off_by_default() {
-        assert!(!Settings::default().quality.enabled);
+    fn nothing_is_contacted_by_default() {
+        let settings = Settings::default();
+        assert!(!settings.quality.enabled);
+        assert!(!settings.public_address.enabled);
+        assert_eq!(settings.speed_test.server, None);
+        assert_eq!(settings.speed_test.per_day, 0);
     }
 
     #[test]
@@ -373,6 +478,14 @@ mod tests {
     fn settings_survive_a_round_trip_and_missing_fields() {
         let settings = Settings {
             network: InterfaceSelection::Only(vec![SourceId::new("net:1")]),
+            speed_test: SpeedTestSettings {
+                server: Some(SpeedTestServer::LibreSpeed("https://a.example/".to_owned())),
+                ..SpeedTestSettings::default()
+            },
+            internet_plan: InternetPlan {
+                download: Some(100_000_000),
+                upload: None,
+            },
             ..Settings::default()
         };
         let text = toml::to_string(&settings).expect("serializes");
@@ -412,6 +525,18 @@ mod tests {
     }
 
     #[test]
+    fn speed_test_settings_from_a_file_stay_in_range() {
+        let mut settings: Settings =
+            toml::from_str("[speed_test]\nserver = \"mlab\"\nper_day = 200\nlimit_megabytes = 0\n")
+                .expect("parses");
+        settings.normalize();
+        assert_eq!(settings.speed_test.server, Some(SpeedTestServer::MLab));
+        assert_eq!(settings.speed_test.per_day, 4);
+        assert_eq!(settings.speed_test.limit_megabytes, 10);
+        assert_eq!(settings.speed_test.most_monthly_megabytes(), 1200);
+    }
+
+    #[test]
     fn normalizing_removes_unusable_profiles() {
         let profile = |name| Settings::default().to_profile(name);
         let mut settings = Settings {
@@ -437,6 +562,8 @@ mod tests {
         let mut plan = DataPlan::new("home", "Home");
         plan.scope = PlanScope::Only(vec![SourceId::new("net:secret")]);
         mine.usage.plans.push(plan.clone());
+        let server = SpeedTestServer::LibreSpeed("https://secret.example/".to_owned());
+        mine.speed_test.server = Some(server.clone());
         mine.profiles.push(mine.to_profile("Work"));
         let exported = toml::to_string(&mine.portable()).expect("serializes");
         assert!(!exported.contains("secret") && !exported.contains("serial"));
@@ -447,6 +574,10 @@ mod tests {
             ..Settings::default()
         };
         theirs.quality.enabled = true;
+        theirs.public_address.enabled = true;
+        theirs.wifi_name = true;
+        theirs.speed_test.server = Some(SpeedTestServer::MLab);
+        theirs.speed_test.per_day = 4;
         theirs.usage.reports.enabled = true;
         theirs.usage.retention.minute_days = 2;
         theirs.usage.plans = vec![DataPlan::new("home", "At home")];
@@ -458,6 +589,9 @@ mod tests {
         assert_eq!(mine.quality.targets, ["example.com"]);
         assert!(mine.privacy_mode && mine.onboarded);
         assert!(!mine.application_history && !mine.quality.enabled);
+        assert!(!mine.public_address.enabled && !mine.wifi_name);
+        assert_eq!(mine.speed_test.server, Some(server));
+        assert_eq!(mine.speed_test.per_day, 0);
         assert!(!mine.usage.reports.enabled && mine.usage.reports.folder.is_some());
         assert_eq!(mine.usage.retention.minute_days, 90);
         assert_eq!(mine.usage.plans[0].name, "At home");

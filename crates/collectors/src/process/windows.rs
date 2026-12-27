@@ -64,7 +64,7 @@ impl Source {
             }
             let key = ProcessKey {
                 pid: entry.pid,
-                started_at: entry.started_at(),
+                start: entry.created,
             };
             let identity = known.entry(key).or_insert_with(|| Identity {
                 name: Arc::from(if name.is_empty() { "System" } else { name }),
@@ -84,6 +84,7 @@ impl Source {
             );
             processes.push(ProcessSample {
                 key,
+                started_at: Some(entry.started_at()),
                 parent_pid: (entry.parent_pid != 0).then_some(entry.parent_pid),
                 name: Arc::clone(&identity.name),
                 cpu: rates.cpu,
@@ -106,7 +107,7 @@ fn role(key: ProcessKey, name: &str) -> Reading<ProcessRole> {
     if !roles::is_known(name) {
         return Reading::unsupported();
     }
-    let role = Process::open(key.pid, key.started_at)
+    let role = Process::open(key.pid, key.start)
         .and_then(|process| process.with_command_line(|line| roles::from_arguments(name, line)));
     Reading::from_option(role.ok().flatten())
 }

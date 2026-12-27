@@ -201,6 +201,13 @@ pub fn support(taskbar: Option<&Taskbar>, has_secondary: bool) -> Vec<PlacementS
             Some(_) => None,
         },
     };
+    every_placement(reason)
+}
+
+/// Every placement, with what `reason` says against it.
+pub(crate) fn every_placement(
+    reason: impl Fn(Placement) -> Option<&'static str>,
+) -> Vec<PlacementSupport> {
     [
         Placement::FarLeft,
         Placement::LeftOfApps,

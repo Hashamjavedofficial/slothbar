@@ -87,13 +87,16 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (kind, start_ms)
     ) STRICT, WITHOUT ROWID;
 
+    -- `start` is the system's own stamp, which on Linux begins again with every restart of the
+    -- computer. `started_at` is the time of day in seconds, or 0 if it is unknown.
     CREATE TABLE process (
         id INTEGER PRIMARY KEY,
         pid INTEGER NOT NULL,
+        start INTEGER NOT NULL,
         started_at INTEGER NOT NULL,
         name TEXT NOT NULL,
         parent_pid INTEGER,
-        UNIQUE (pid, started_at, name)
+        UNIQUE (pid, start, started_at, name)
     ) STRICT;
     CREATE TABLE process_minute (
         minute INTEGER NOT NULL,

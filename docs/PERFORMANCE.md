@@ -24,6 +24,8 @@ Release build, Ubuntu 24.04 virtual machine, 4 logical processors at 2.3 GHz, on
 
 The network collector alone, measured the same way after adapter types and routes were added: 0.01% CPU, 3.7 MB resident, 0.4 MB private. One sample took about 0.5 ms. Quality checks of two local addresses used no measurable CPU over 30 seconds.
 
+Encrypted connections for speed tests and the public address added 2.5 MB to the program file (15.9 to 18.4 MB on Linux). Without them turned on, they add one sleeping thread. The processor use of a running test was not measured.
+
 **How to read this:** the engine is far below the budget. The window is not, but the machine had no GPU, so drawing ran on a software renderer whose code and buffers count as memory here. This says nothing reliable about Windows with a real GPU. One short run also cannot show leaks or variation.
 
 ### 27 December 2026, opening an overlay
@@ -64,6 +66,16 @@ Release build on a similar virtual machine (4 logical processors at 2.6 GHz, abo
 Every collector was then opened and closed 60 times within 30 seconds. Open files stayed at 4 and threads at 10. Private memory rose from 0.7 to 0.9 MB, and more slowly towards the end. After closing, 10 seconds passed without measurable processor time.
 
 The machine had no GPU, sensors or battery, so those collectors only found nothing. This says nothing about Windows.
+
+### 27 December 2026, tray only on Linux
+
+Release build on the same kind of virtual machine, started with `--background`, Xfce panel, default settings. One run of 30 seconds after a 10-second warm-up.
+
+| Processor | Resident memory | Of which private |
+|---|---|---|
+| 0.03% | 9.9 MB | 7.5 MB |
+
+This is without any window since the start. After a window was open, more stays in use, as listed under [known issues](KNOWN_ISSUES.md#limits-of-the-current-baseline).
 
 ### 27 December 2026, taskbar strip under Wine
 

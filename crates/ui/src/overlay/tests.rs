@@ -279,6 +279,69 @@ fn opening_and_closing_over_and_over_leaves_no_demand_behind() {
 }
 
 #[test]
+fn opening_and_closing_over_and_over_does_not_fill_the_memory_of_egui() {
+    let mut screen = Screen::new();
+    let open_everything = |screen: &mut Screen| {
+        for metric in METRICS {
+            screen.click_metric(metric);
+            screen.overlays.pin_all();
+        }
+        // Two inspectors at once.
+        for _ in 0..2 {
+            screen.overlays.inspect(chrome());
+            screen.overlays.pin_all();
+            screen.frame(Vec::new());
+        }
+        let ids = screen.overlays.windows.iter().map(|window| window.id);
+        assert_eq!(ids.collect::<std::collections::HashSet<_>>().len(), 6);
+        screen.overlays.close_all();
+        screen.frame(Vec::new());
+        screen.ctx.data(|data| data.len())
+    };
+    open_everything(&mut screen);
+    let after_two = open_everything(&mut screen);
+    let after_many = (0..20).map(|_| open_everything(&mut screen)).last();
+    assert_eq!(after_many, Some(after_two));
+}
+
+#[test]
+fn an_overlay_opens_again_without_its_old_search_and_scroll_position() {
+    let mut screen = Screen::open(Metric::Cpu);
+    let first_row = "Code, CPU percent";
+    assert!(screen.shows(first_row), "{:#?}", screen.labels());
+    let list = screen.place(first_row).center();
+    screen.frame(vec![Event::PointerMoved(list)]);
+    screen.frame(vec![Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: vec2(0.0, -400.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: Modifiers::NONE,
+    }]);
+    for _ in 0..60 {
+        screen.frame(Vec::new());
+    }
+    assert!(!screen.shows(first_row), "{:#?}", screen.labels());
+    screen.overlays.close_all();
+    screen.frame(Vec::new());
+    screen.click_metric(Metric::Cpu);
+    assert!(screen.shows(first_row), "{:#?}", screen.labels());
+
+    screen.click("Search applications");
+    screen.frame(vec![Event::Text("chro".to_owned())]);
+    // Undo keeps a text once it has stayed the same for a while.
+    screen.now.monotonic += Duration::from_secs(5);
+    screen.frame(Vec::new());
+    screen.overlays.close_all();
+    screen.frame(Vec::new());
+
+    screen.click_metric(Metric::Cpu);
+    screen.click("Search applications");
+    screen.press(Key::Z, Modifiers::COMMAND);
+    assert_eq!(screen.overlays.windows[0].table.search, "");
+}
+
+#[test]
 fn a_new_overlay_replaces_the_unpinned_one_and_keeps_pinned_ones() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.click_metric(Metric::Memory);
@@ -486,6 +549,33 @@ fn the_same_application_opens_from_every_overlay() {
 }
 
 #[test]
+fn processor_use_that_no_application_explains_is_mentioned() {
+    fn set_total(snapshot: &mut Snapshot, more_than_listed: f32) {
+        let table = snapshot.processes.reading.value().cloned();
+        let listed: f32 = table
+            .iter()
+            .flat_map(|table| &table.processes)
+            .filter_map(|process| process.cpu.value())
+            .sum();
+        let slot = &mut snapshot.slots.cpu;
+        if let Some((at, cpu)) = slot.last_good.take() {
+            let mut cpu = (*cpu).clone();
+            cpu.utilization = Reading::Available(listed + more_than_listed);
+            let cpu = Arc::new(cpu);
+            slot.reading = Reading::Available(Arc::clone(&cpu));
+            slot.last_good = Some((at, cpu));
+        }
+    }
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.advance(1, |snapshot| set_total(snapshot, 27.0));
+    assert!(screen.shows("27% is not listed"), "{:#?}", screen.labels());
+    // The two are not measured at the same instant.
+    screen.advance(1, |snapshot| set_total(snapshot, 3.0));
+    assert!(!screen.shows("not listed"));
+    assert!(screen.shows("share of all 16 threads"));
+}
+
+#[test]
 fn a_selected_row_stays_with_its_application() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.press(Key::ArrowDown, Modifiers::NONE);
@@ -551,7 +641,7 @@ fn a_restarted_application_is_offered_and_never_swapped_in() {
     screen.advance(2, |_| {});
     let restarted = ProcessKey {
         pid: 20_000,
-        started_at: chrome().started_at + 13_262,
+        start: chrome().start + 13_262,
     };
     for _ in 0..2 {
         screen.advance(2, |snapshot| {

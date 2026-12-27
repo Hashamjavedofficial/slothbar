@@ -610,7 +610,7 @@ fn battery() -> BatterySample {
 pub fn process(index: usize) -> ProcessKey {
     ProcessKey {
         pid: 1_000 + u32::try_from(index).expect("few processes"),
-        started_at: 5_000,
+        start: 5_000,
     }
 }
 
@@ -653,6 +653,7 @@ fn processes(second: u32) -> [Payload; 3] {
         .enumerate()
         .map(|(index, (name, cpu, memory))| ProcessSample {
             key: process(index),
+            started_at: Some(5_000),
             parent_pid: None,
             name: Arc::from(*name),
             cpu: ok((cpu * share(index)) as f32),

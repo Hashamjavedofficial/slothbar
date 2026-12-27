@@ -20,14 +20,14 @@ flowchart LR
 |---|---|---|
 | `core` | Contracts, counters, units, settings, engine | Depend on an interface, a database or a system API |
 | `collectors` | CPU, memory, disk and process collectors | Know about views |
-| `network` | Adapters, their selection and details, connections per process, internet quality | Send anything while quality checks are off, or log an address |
+| `network` | Adapters, their selection and details, connections per process, internet quality, speed tests, public address | Contact anyone before the user turns that feature on, or log an address |
 | `hardware` | GPU, sensor and battery providers | Write to hardware |
 | `native` | Safe wrappers over Windows calls. The only crate with unsafe code for measurements | Decide what a value means, or write to hardware |
 | `storage` | SQLite schema, recorder, queries, retention, backup, settings file | Decide what a total means |
 | `analytics` | Calendar periods, coverage, plans, forecasts and report formats | Read a clock, file or database |
 | `notifications` | Alert identity, deduplication and delivery | |
 | `usage` | Background service that turns history into usage, alerts and scheduled reports | Write history except through the recorder |
-| `platform` | Displays, taskbars, tray and strip hosting per system | Inject code into other processes |
+| `platform` | Displays, taskbars, tray or menu bar icon, start at sign-in, single copy and strip hosting per system | Inject code into other processes |
 | `theme` | Design tokens, fonts and shared drawing | |
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |

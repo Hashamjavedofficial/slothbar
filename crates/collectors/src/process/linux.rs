@@ -1,67 +1,248 @@
-//! Process facts from `/proc` that `sysinfo` leaves out.
+//! The process list from `/proc`.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs;
 use std::io;
 use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 
 use slothbar_core::sample::{ProcessKey, ProcessRole, ProcessSample};
-use slothbar_core::{Reading, Unavailable, UnavailableKind};
+use slothbar_core::{CollectorError, Reading, Timestamp, Unavailable, UnavailableKind};
 
-use super::super::roles;
+use super::rates::{Tracker, Usage};
+use super::roles;
 
-#[derive(Default)]
-pub(super) struct Detail {
-    /// What never changes while a process runs.
+/// Finding out what forked processes share takes about 3 milliseconds per gigabyte, so it is not
+/// done for every sample.
+const SHARED_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Milliseconds in a clock tick, the unit of processor time and start stamps. It is the same on
+/// every architecture that SlothBar supports.
+const TICK: u64 = 10;
+
+pub(super) struct Source {
+    /// When the computer started, in seconds since the Unix epoch.
+    booted_at: Option<u64>,
+    tracker: Tracker,
+    /// What rarely changes while a process runs.
     known: HashMap<ProcessKey, Identity>,
+    previous: Option<Timestamp>,
 }
 
 struct Identity {
+    /// The name as the kernel gives it. A process changes it when it starts another program.
+    short: Arc<str>,
     name: Arc<str>,
     role: Reading<ProcessRole>,
+    shared: Option<Shared>,
     seen: bool,
 }
 
-impl Detail {
-    pub(super) fn fill(&mut self, sample: &mut ProcessSample) {
-        let pid = sample.key.pid;
-        if let Ok(status) = fs::read_to_string(format!("/proc/{pid}/status")) {
-            let field = |name: &str| -> Option<u64> {
-                let rest = status.lines().find_map(|line| line.strip_prefix(name))?;
-                rest.split_whitespace().next()?.parse().ok()
-            };
-            sample.threads = Reading::from_option(
-                field("Threads:").and_then(|threads| u32::try_from(threads).ok()),
-            );
-            // Anonymous memory is private to the process, apart from pages that a child still
-            // shares with its parent after a fork.
-            sample.private_memory = Reading::from_option(
-                field("RssAnon:").map(|kilobytes| (kilobytes * 1024).min(sample.memory)),
-            );
-        }
-        let identity = self.known.entry(sample.key).or_insert_with(|| {
-            let name = full_name(pid, &sample.name);
-            let role = roles::is_known(&name)
-                .then(|| fs::read(format!("/proc/{pid}/cmdline")).ok())
-                .flatten()
-                .and_then(|line| {
-                    let line = String::from_utf8_lossy(&line).replace('\0', " ");
-                    roles::from_arguments(&name, &line)
-                });
-            Identity {
-                name,
-                role: Reading::from_option(role),
-                seen: true,
-            }
+/// What a process shares with the ones it was forked from or has forked.
+struct Shared {
+    measured_at: Timestamp,
+    /// Its anonymous memory at that time.
+    anonymous: u64,
+    /// The part of it that the other processes account for.
+    elsewhere: u64,
+}
+
+impl Shared {
+    fn is_outdated(&self, now: Timestamp, anonymous: u64) -> bool {
+        const MIB: u64 = 1 << 20;
+        now.elapsed_since(self.measured_at) >= SHARED_INTERVAL
+            || anonymous.abs_diff(self.anonymous) > self.anonymous / 8 + MIB
+    }
+}
+
+/// The number of bytes that a `/proc` file gives as `Name:  123 kB`.
+fn bytes(text: &str, name: &str) -> Option<u64> {
+    let kilobytes = text.lines().find_map(|line| line.strip_prefix(name))?;
+    let kilobytes: u64 = kilobytes.split_whitespace().next()?.parse().ok()?;
+    Some(kilobytes * 1024)
+}
+
+/// How much of a process's anonymous memory counts towards the processes it shares that memory
+/// with, from the text of `smaps_rollup`. The kernel divides each page evenly.
+fn counted_elsewhere(rollup: &str) -> Option<u64> {
+    Some(bytes(rollup, "Anonymous:")?.saturating_sub(bytes(rollup, "Pss_Anon:")?))
+}
+
+/// What `/proc/<pid>/stat` says about a process.
+struct Status {
+    key: ProcessKey,
+    short: Arc<str>,
+    parent_pid: u32,
+    cpu: Duration,
+}
+
+impl Status {
+    fn parse(pid: u32, text: &str) -> Option<Self> {
+        let key = ProcessKey::from_proc_stat(pid, text)?;
+        let (before, after) = text.rsplit_once(')')?;
+        let mut fields = after.split_whitespace();
+        // The process state comes first.
+        let parent_pid = fields.nth(1)?.parse().ok()?;
+        // Time in programs and time in the kernel, the 14th and 15th field of the line.
+        let user: u64 = fields.nth(9)?.parse().ok()?;
+        let kernel: u64 = fields.next()?.parse().ok()?;
+        Some(Self {
+            key,
+            short: Arc::from(before.split_once('(')?.1),
+            parent_pid,
+            cpu: Duration::from_millis((user + kernel) * TICK),
+        })
+    }
+}
+
+impl Source {
+    pub(super) fn open() -> Result<Self, CollectorError> {
+        let booted_at = fs::read_to_string("/proc/stat").ok().and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("btime ")?.trim().parse().ok())
         });
-        identity.seen = true;
-        sample.name = Arc::clone(&identity.name);
-        sample.role = identity.role.clone();
+        Ok(Self {
+            booted_at,
+            tracker: Tracker::default(),
+            known: HashMap::new(),
+            previous: None,
+        })
     }
 
-    pub(super) fn finish(&mut self) {
+    pub(super) fn read(
+        &mut self,
+        now: Timestamp,
+    ) -> Result<(Vec<ProcessSample>, bool), CollectorError> {
+        let entries = fs::read_dir("/proc")
+            .map_err(|_| CollectorError::Failed("Could not read the process list".to_owned()))?;
+        let elapsed = self
+            .previous
+            .replace(now)
+            .map(|then| now.elapsed_since(then));
+        let processors = crate::cpu::online()
+            .unwrap_or_else(|| thread::available_parallelism().map_or(1, usize::from));
+        let mut processes = Vec::with_capacity(self.known.len() + 16);
+        for entry in entries.flatten() {
+            // Threads are not listed here. Their time is already part of their process.
+            let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse().ok())
+            else {
+                continue;
+            };
+            // A process that has just ended is left out.
+            let Some(status) = fs::read(format!("/proc/{pid}/stat"))
+                .ok()
+                .and_then(|text| Status::parse(pid, &String::from_utf8_lossy(&text)))
+            else {
+                continue;
+            };
+            processes.push(self.describe(&status, now, elapsed, processors));
+        }
+        self.tracker.finish();
         self.known
             .retain(|_, identity| std::mem::take(&mut identity.seen));
+        Ok((processes, elapsed.is_some()))
+    }
+
+    fn describe(
+        &mut self,
+        status: &Status,
+        now: Timestamp,
+        elapsed: Option<Duration>,
+        processors: usize,
+    ) -> ProcessSample {
+        let key = status.key;
+        let disk = input_output(key.pid);
+        let (read, written) = *disk.as_ref().unwrap_or(&(0, 0));
+        let usage = Usage {
+            cpu: status.cpu,
+            read,
+            written,
+        };
+        let rates = self.tracker.observe(key, usage, elapsed, processors);
+        let (disk_read_rate, disk_write_rate) = match disk {
+            Ok(_) => (rates.read, rates.written),
+            Err(reason) => (reason.clone(), reason),
+        };
+
+        let identity = match self.known.entry(key) {
+            Entry::Occupied(known) => {
+                let known = known.into_mut();
+                if known.short != status.short {
+                    *known = Identity::read(key.pid, &status.short);
+                }
+                known
+            }
+            Entry::Vacant(new) => new.insert(Identity::read(key.pid, &status.short)),
+        };
+        identity.seen = true;
+
+        let details = fs::read_to_string(format!("/proc/{}/status", key.pid)).unwrap_or_default();
+        // Kernel threads have no memory of their own.
+        let memory = bytes(&details, "VmRSS:").unwrap_or(0);
+        let private = bytes(&details, "RssAnon:")
+            .map(|anonymous| identity.private(key.pid, anonymous, now).min(memory));
+        ProcessSample {
+            key,
+            started_at: self
+                .booted_at
+                .map(|booted_at| booted_at + key.start * TICK / 1000),
+            parent_pid: (status.parent_pid != 0).then_some(status.parent_pid),
+            name: Arc::clone(&identity.name),
+            cpu: rates.cpu,
+            memory,
+            private_memory: Reading::from_option(private),
+            role: identity.role.clone(),
+            threads: Reading::from_option(
+                details
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Threads:")?.trim().parse().ok()),
+            ),
+            disk_read_rate,
+            disk_write_rate,
+        }
+    }
+}
+
+impl Identity {
+    fn read(pid: u32, short: &Arc<str>) -> Self {
+        let name = full_name(pid, short);
+        let role = roles::is_known(&name)
+            .then(|| fs::read(format!("/proc/{pid}/cmdline")).ok())
+            .flatten()
+            .and_then(|line| {
+                let line = String::from_utf8_lossy(&line).replace('\0', " ");
+                roles::from_arguments(&name, &line)
+            });
+        Self {
+            short: Arc::clone(short),
+            name,
+            role: Reading::from_option(role),
+            shared: None,
+            seen: true,
+        }
+    }
+
+    /// The part of `anonymous` memory that this process accounts for.
+    fn private(&mut self, pid: u32, anonymous: u64, now: Timestamp) -> u64 {
+        let shared = self
+            .shared
+            .take()
+            .filter(|shared| !shared.is_outdated(now, anonymous))
+            .unwrap_or_else(|| Shared {
+                measured_at: now,
+                anonymous,
+                // Other users' processes do not allow this, and count in full.
+                elsewhere: fs::read_to_string(format!("/proc/{pid}/smaps_rollup"))
+                    .ok()
+                    .and_then(|rollup| counted_elsewhere(&rollup))
+                    .unwrap_or(0),
+            });
+        anonymous.saturating_sub(self.shared.insert(shared).elsewhere)
     }
 }
 
@@ -80,7 +261,7 @@ fn full_name(pid: u32, short: &Arc<str>) -> Arc<str> {
 }
 
 /// Bytes read and written that really came from or went to a disk.
-pub(super) fn input_output(pid: u32) -> Result<(u64, u64), Reading<f64>> {
+fn input_output(pid: u32) -> Result<(u64, u64), Reading<f64>> {
     let text = fs::read_to_string(format!("/proc/{pid}/io")).map_err(|error| {
         if error.kind() == io::ErrorKind::PermissionDenied {
             Unavailable::new(UnavailableKind::PermissionDenied)
@@ -96,4 +277,48 @@ pub(super) fn input_output(pid: u32) -> Result<(u64, u64), Reading<f64>> {
             .ok_or_else(Reading::unsupported)
     };
     Ok((field("read_bytes:")?, field("write_bytes:")?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MIB: u64 = 1 << 20;
+
+    #[test]
+    fn reads_a_line_with_an_odd_name() {
+        let line = "812 (a) b (c) S 44 812 812 0 -1 4194304 100 0 0 0 250 50 0 0 20 0 1 0 987654 0";
+        let status = Status::parse(812, line).expect("is complete");
+        assert_eq!((status.key.pid, status.key.start), (812, 987_654));
+        assert_eq!((&*status.short, status.parent_pid), ("a) b (c", 44));
+        assert_eq!(status.cpu, Duration::from_secs(3));
+        assert!(Status::parse(812, "812 (cut) S 44").is_none());
+    }
+
+    #[test]
+    fn pages_shared_after_a_fork_are_divided() {
+        // One of two processes that share 400 MiB and have 10 MiB each for themselves.
+        let rollup = "Rss: 430080 kB\nPss: 215040 kB\nPss_Anon: 215040 kB\n\
+                      Anonymous:      419840 kB\n";
+        assert_eq!(counted_elsewhere(rollup), Some(200 * MIB));
+        // Older kernels do not give this.
+        assert_eq!(counted_elsewhere("Rss: 5 kB\nAnonymous: 5 kB\n"), None);
+    }
+
+    #[test]
+    fn sharing_is_measured_again_after_a_while_or_a_clear_change() {
+        use slothbar_core::{Clock, ManualClock};
+        let clock = ManualClock::new(0);
+        let shared = Shared {
+            measured_at: clock.now(),
+            anonymous: 80 * MIB,
+            elsewhere: 0,
+        };
+        clock.advance(Duration::from_secs(9));
+        assert!(!shared.is_outdated(clock.now(), 90 * MIB));
+        assert!(shared.is_outdated(clock.now(), 92 * MIB));
+        assert!(shared.is_outdated(clock.now(), 0));
+        clock.advance(Duration::from_secs(1));
+        assert!(shared.is_outdated(clock.now(), 80 * MIB));
+    }
 }

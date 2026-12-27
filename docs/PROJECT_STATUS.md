@@ -18,6 +18,9 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Adapter types, addresses, gateway and link speed from the system | Real | Windows written and partly run under Wine, not run on Windows. macOS: addresses only |
 | Connections with their process | Real | Windows as above, and Wine does not report owners. macOS: missing |
 | Internet quality: latency, jitter, loss, name servers, outages | Tested with fixtures. Real pings only to nearby computers, because the test machine blocks others | Logic tested under Wine. Not run on Windows or macOS |
+| Speed tests: Measurement Lab's protocol and LibreSpeed | Real, against both projects' own server programs on a line limited to known speeds. Not against the public servers, which the test machine cannot reach | Same tests passed under Wine without encryption. Not run on Windows or macOS |
+| Public address and its changes | Real, against a stand-in service | Logic tested under Wine |
+| Wi-Fi signal and name | Signal tested with fixtures. Name missing | Windows written, never run with Wi-Fi. macOS: missing |
 | Process list with CPU, memory, threads, disk use and role in a browser or editor | Real | Windows: partly run under Wine. macOS: CPU and memory only |
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
@@ -33,15 +36,17 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
-
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
-| Taskbar strip and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
-| Starting at sign-in | Missing | Windows: written, with a switch in Settings, not run on Windows. macOS: missing |
-| Showing a notification | Missing | Windows: written, not run on Windows, and only data limit alerts use it. macOS: missing |
+| Taskbar strip | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
+| One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
+| Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
+| Start at sign-in, with a switch in Settings | Tested | Written, not run |
+| [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
 ## What does not exist yet
 
-Email reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
+Email reports, speeds per application and releases. Usage totals, data plans, reports, speed tests and the public address have no screen yet.
 
 ## Next
 
@@ -50,5 +55,6 @@ Email reports, speeds per application, speed tests, public IP address, packages 
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
 5. Try the strip and tray icon on that computer, with several displays and scales.
+6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

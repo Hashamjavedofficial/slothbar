@@ -8,6 +8,7 @@ System tools often show different numbers for the same thing. This page says wha
 |---|---|
 | Use | Share of time in which processors were not idle. 100% means that every logical processor was busy |
 | Use of a process | The same scale. A process that keeps one of eight processors busy shows 12.5% |
+| Processes together | Often less than the whole. A program that starts and ends between two samples counts in the total but is never listed, and so does work of the system that belongs to no process. Building software is a typical case |
 | Frequency on Windows | Rated speed times the current performance, so it can be above the rated speed |
 | Temperature | Linux: the package sensor. Windows: not available without a driver, which SlothBar does not ship |
 | Power | Whole packages. Windows: the `Energy Meter` counters, where the computer has them. Linux: energy counters that only an administrator can read |
@@ -24,7 +25,8 @@ System tools often show different numbers for the same thing. This page says wha
 | Compressed | What the compressed pages occupy, not their original size |
 | Pressure on Windows | The system's own low-memory signal, so it knows only "normal" and "critical" |
 | Pressure on Linux | From the share of time in which programs waited for memory |
-| Memory of a process | Includes shared pages, so adding up processes gives too much. The private part can be added up |
+| Memory of a process | Includes shared pages, so adding up processes gives too much |
+| Private memory of a process | Can be added up. On Linux, forked processes that still share memory each count their part, measured every 10 seconds. The kernel gives this only for your own programs. Memory that other users' programs share after a fork counts in each of them |
 
 ## Graphics
 

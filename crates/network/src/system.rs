@@ -101,7 +101,7 @@ fn routed_interfaces() -> Option<Vec<String>> {
     None
 }
 
-pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
+pub(crate) fn read_details(_wifi_name: bool) -> Result<AdapterDetailsSample, CollectorError> {
     let networks = Networks::new_with_refreshed_list().map_err(classify)?;
     let mut adapters: Vec<_> = networks
         .iter()
@@ -137,6 +137,11 @@ pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
             dns_servers().map(|servers| servers.iter().map(|server| server.ip()).collect()),
         ),
     })
+}
+
+/// Whether the connection is paid by volume, or `None` if unknown.
+pub(crate) fn metered() -> Option<bool> {
+    None
 }
 
 pub(crate) fn link_state() -> Result<LinkState, CollectorError> {
@@ -237,10 +242,15 @@ impl Owners {
         );
         pids.iter()
             .filter_map(|pid| {
-                let process = system.process(*pid)?;
+                #[cfg(target_os = "linux")]
+                let key = ProcessKey::from_proc_stat(
+                    pid.as_u32(),
+                    &std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?,
+                )?;
+                #[cfg(not(target_os = "linux"))]
                 let key = ProcessKey {
                     pid: pid.as_u32(),
-                    started_at: process.start_time(),
+                    start: system.process(*pid)?.start_time(),
                 };
                 Some((key.pid, key))
             })

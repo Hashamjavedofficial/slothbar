@@ -171,6 +171,7 @@ impl App {
         self.hidden = hidden;
         let root = |command| context.send_viewport_cmd_to(ViewportId::ROOT, command);
         root(ViewportCommand::Visible(!hidden));
+        slothbar_platform::window_visible(!hidden);
         if !hidden {
             root(ViewportCommand::Minimized(false));
             root(ViewportCommand::Focus);

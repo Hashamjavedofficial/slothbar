@@ -8,6 +8,7 @@ pub mod network;
 pub mod power;
 pub mod processes;
 pub mod processors;
+pub mod wifi;
 
 use std::io;
 

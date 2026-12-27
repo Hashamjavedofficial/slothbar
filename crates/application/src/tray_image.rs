@@ -3,7 +3,7 @@
 use slothbar_platform::tray::TrayImage;
 
 /// Sizes in pixels that desktops ask for at common display scales.
-const SIZES: [u32; 6] = [16, 20, 22, 24, 32, 48];
+const SIZES: [u32; 7] = [16, 20, 22, 24, 32, 36, 48];
 /// Samples per pixel edge, for smooth outlines.
 const SAMPLES: u32 = 4;
 /// Reaches a contrast of 3:1 on both light and dark panels, because most desktops do not say

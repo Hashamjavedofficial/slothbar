@@ -4,18 +4,18 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::io::{self, Write};
 use std::process::ExitCode;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use slothbar_analytics::calendar::Calendar;
 use slothbar_analytics::view::{StorageView, UsageView};
-use slothbar_core::settings::{ProbeTarget, QualitySettings};
+use slothbar_core::settings::{ProbeTarget, Settings, SpeedTestServer};
 use slothbar_core::usage::{PlanScope, ReportFormat};
 use slothbar_core::{Clock, Engine, Reading, Snapshot, SystemClock, Topic, UnavailableKind};
-use slothbar_network::{SharedQuality, SharedSelection};
+use slothbar_network::{Shared, SpeedTester};
 use slothbar_storage::{History, data_directory, load_settings};
 use slothbar_usage::UsageQueries;
 
@@ -34,7 +34,15 @@ enum Command {
     /// List network adapters and which ones automatic selection chose.
     Adapters,
     /// Show addresses, gateways, link speed and Wi-Fi signal of each adapter.
-    AdapterDetails,
+    AdapterDetails {
+        /// Include the name of the Wi-Fi network, which can reveal where the computer is.
+        #[arg(long)]
+        wifi_name: bool,
+    },
+    /// Show the address that other computers see. This asks an internet service.
+    PublicAddress,
+    /// Measure the speed of the internet connection. This can transfer several hundred megabytes.
+    SpeedTest(SpeedTestArguments),
     /// List open network connections and the processes that own them.
     Connections,
     /// Check the internet connection. This contacts the targets and your name server.
@@ -95,6 +103,27 @@ impl From<FormatName> for ReportFormat {
             FormatName::Pdf => Self::Pdf,
         }
     }
+}
+
+#[derive(Args)]
+struct SpeedTestArguments {
+    #[command(flatten)]
+    server: ServerChoice,
+    /// The most data to transfer, in megabytes.
+    #[arg(long, default_value_t = 500, value_parser = clap::value_parser!(u32).range(10..=10_000))]
+    limit: u32,
+}
+
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct ServerChoice {
+    /// Use the nearest server of Measurement Lab, a public research project. It publishes every
+    /// result together with your public IP address: <https://www.measurementlab.net/privacy/>.
+    #[arg(long)]
+    mlab: bool,
+    /// Use a LibreSpeed server, such as https://speed.example.com/.
+    #[arg(long, value_name = "ADDRESS")]
+    librespeed: Option<String>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -242,22 +271,26 @@ fn storage(queries: &UsageQueries) -> StorageView {
 }
 
 fn measure(command: Command) -> Result<(), Box<dyn Error>> {
-    let quality = SharedQuality::default();
-    if let Command::Quality { targets, .. } = &command {
-        let mut settings = QualitySettings {
-            enabled: true,
-            ..QualitySettings::default()
-        };
-        if !targets.is_empty() {
-            settings.targets = targets.iter().map(ToString::to_string).collect();
+    let mut settings = Settings::default();
+    match &command {
+        Command::SpeedTest(arguments) => return speed_test(arguments),
+        Command::Quality { targets, .. } => {
+            settings.quality.enabled = true;
+            if !targets.is_empty() {
+                settings.quality.targets = targets.iter().map(ToString::to_string).collect();
+            }
         }
-        quality.set(settings);
+        Command::PublicAddress => settings.public_address.enabled = true,
+        Command::AdapterDetails { wifi_name } => settings.wifi_name = *wifi_name,
+        _ => {}
     }
+    let network = Shared::default();
+    network.set(&settings);
     let (changed, changes) = mpsc::sync_channel(1);
     let engine = Engine::builder()
         .collectors(slothbar_collectors::all())
         .collectors(slothbar_hardware::all())
-        .collectors(slothbar_network::all(SharedSelection::default(), quality))
+        .collectors(slothbar_network::all(&network))
         .on_battery(slothbar_hardware::on_battery)
         .on_change(move || {
             // A full channel already has a wakeup waiting.
@@ -295,11 +328,29 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
             let snapshot = wait(&BTreeSet::from([Topic::Network]));
             print(&mut output, &snapshot.network.reading)?;
         }
-        Command::AdapterDetails => {
+        Command::AdapterDetails { .. } => {
             let _guard = engine.request(Topic::AdapterDetails);
             let snapshot = wait(&BTreeSet::from([Topic::AdapterDetails]));
             print(&mut output, &snapshot.adapter_details.reading)?;
         }
+        Command::PublicAddress => {
+            let _guard = engine.request(Topic::PublicAddress);
+            let answered = |snapshot: &Snapshot| match &snapshot.public_address.reading {
+                Reading::Available(sample) => [
+                    sample.v4.reason().map(|reason| reason.kind),
+                    sample.v6.reason().map(|reason| reason.kind),
+                ]
+                .iter()
+                .all(|missing| *missing != Some(UnavailableKind::Pending)),
+                Reading::Unavailable(reason) => reason.kind != UnavailableKind::Pending,
+            };
+            let deadline = Instant::now() + Duration::from_secs(15);
+            while !answered(&engine.snapshot()) && Instant::now() < deadline {
+                let _ = changes.recv_timeout(Duration::from_millis(100));
+            }
+            print(&mut output, &engine.snapshot().public_address.reading)?;
+        }
+        Command::SpeedTest(_) => unreachable!("handled above"),
         Command::Connections => {
             let _guard = engine.request(Topic::Connections);
             let snapshot = wait(&BTreeSet::from([Topic::Connections]));
@@ -344,6 +395,44 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
         Command::Usage | Command::Report { .. } | Command::History => {}
     }
     Ok(())
+}
+
+/// Runs one test and shows its progress on the error stream, so that the output stays JSON.
+fn speed_test(arguments: &SpeedTestArguments) -> Result<(), Box<dyn Error>> {
+    let mut settings = Settings::default().speed_test;
+    settings.server = Some(match &arguments.server.librespeed {
+        Some(address) => SpeedTestServer::LibreSpeed(address.clone()),
+        None => SpeedTestServer::MLab,
+    });
+    settings.limit_megabytes = arguments.limit;
+    let (changed, changes) = mpsc::sync_channel(1);
+    let tester = SpeedTester::new(
+        Arc::new(SystemClock::new()),
+        Shared::default().test_running,
+        &[],
+        move || {
+            let _ = changed.try_send(());
+        },
+        |_| {},
+    );
+    tester.set(settings);
+    tester
+        .start()
+        .map_err(|reason| reason.detail.unwrap_or_default())?;
+    loop {
+        let status = tester.status();
+        if let Some(result) = status.latest {
+            return print(&mut io::stdout().lock(), &Reading::Available(result));
+        }
+        if let Some(reason) = status.problem {
+            return Err(reason.detail.unwrap_or_default().into());
+        }
+        if let Some(test) = status.running {
+            let megabits = test.bits_per_second.unwrap_or_default() / 1e6;
+            eprintln!("{:?}: {megabits:.1} Mbit/s", test.phase);
+        }
+        changes.recv()?;
+    }
 }
 
 /// Prints a value, or fails with the reason why there is none.
@@ -406,6 +495,7 @@ fn topic_state(snapshot: &Snapshot, topic: Topic) -> Reading<()> {
         ProcessNetwork => process_network,
         Connections => connections,
         Quality => quality,
+        PublicAddress => public_address,
     };
     if snapshot.health.contains_key(&topic) {
         state

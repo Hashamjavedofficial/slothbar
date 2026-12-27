@@ -118,6 +118,7 @@ const fn topic_name(topic: Topic) -> &'static str {
         Topic::ProcessGpu => "GPU by application",
         Topic::ProcessNetwork => "Network by application",
         Topic::Quality => "Internet quality",
+        Topic::PublicAddress => "Public address",
         Topic::Connections => "Connections",
         Topic::AdapterDetails => "Adapter details",
     }

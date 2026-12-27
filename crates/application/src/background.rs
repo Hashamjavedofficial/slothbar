@@ -17,7 +17,7 @@ use slothbar_core::settings::Settings;
 use slothbar_core::{
     Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
 };
-use slothbar_network::{SharedQuality, SharedSelection};
+use slothbar_network::{Shared, SpeedTester};
 use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
 use slothbar_platform::awake::awake_time;
@@ -155,12 +155,15 @@ pub struct Background {
     /// The answer of the desktop, while it is awaited.
     desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
-    selection: SharedSelection,
-    quality: SharedQuality,
+    network: Shared,
+    // Runs scheduled tests. The dashboard will start tests and show results through it.
+    speed_tests: SpeedTester,
     file: Option<SettingsFile>,
     autostart: Option<Box<dyn Autostart>>,
     /// Topics that are measured for something on screen or for a record.
     demand: BTreeMap<Topic, DemandGuard>,
+    /// What the tray shows all the time.
+    tray_demand: BTreeMap<Topic, DemandGuard>,
 }
 
 impl Background {
@@ -205,13 +208,11 @@ impl Background {
             .ok()
         });
 
-        let selection = SharedSelection::default();
-        selection.set(settings.network.clone());
-        let quality = SharedQuality::default();
-        quality.set(settings.quality.clone());
+        let network = Shared::default();
+        network.set(&settings);
         let mut collectors = slothbar_collectors::all();
         collectors.extend(slothbar_hardware::all());
-        collectors.extend(slothbar_network::all(selection.clone(), quality.clone()));
+        collectors.extend(slothbar_network::all(&network));
         let topics = collectors
             .iter()
             .map(|collector| collector.topic())
@@ -254,6 +255,16 @@ impl Background {
             }
         }
         let engine = builder.start()?;
+        let on_change = waker.clone();
+        let speed_tests = SpeedTester::new(
+            Arc::clone(&clock),
+            network.test_running.clone(),
+            &[],
+            move || on_change.wake(),
+            // Results stay in memory until the history has a place for them.
+            |_| {},
+        );
+        speed_tests.set(settings.speed_test.clone());
         let usage = recorder.and_then(|(path, recorder)| {
             let on_change = waker.clone();
             let config = ServiceConfig {
@@ -304,11 +315,12 @@ impl Background {
             strip: None,
             desktop: None,
             instance: only,
-            selection,
-            quality,
+            network,
+            speed_tests,
             file,
             autostart: autostart.ok(),
             demand: BTreeMap::new(),
+            tray_demand: BTreeMap::new(),
         };
         background.measure([]);
         Ok(Some(background))
@@ -320,11 +332,9 @@ impl Background {
         if settings == self.settings {
             return;
         }
-        if settings.network != self.settings.network {
-            self.selection.set(settings.network.clone());
-        }
-        if settings.quality != self.settings.quality {
-            self.quality.set(settings.quality.clone());
+        self.network.set(&settings);
+        if settings.speed_test != self.settings.speed_test {
+            self.speed_tests.set(settings.speed_test.clone());
         }
         if settings.sampling != self.settings.sampling {
             self.engine.set_sampling(settings.sampling.clone());
@@ -358,11 +368,9 @@ impl Background {
         let mut wanted: BTreeSet<Topic> = topics.into_iter().collect();
         // The tray shows the transfer rate and history records it.
         wanted.insert(Topic::Network);
-        // These checks also build a record of outages, so they run without a window. They are off
-        // until the user turns them on.
-        if self.settings.quality.enabled && self.host.topics.contains(&Topic::Quality) {
-            wanted.insert(Topic::Quality);
-        }
+        // Outages and changes of the public address are found only while those checks run. They
+        // are off until the user turns them on.
+        wanted.extend(Shared::background_topics(&self.settings));
         self.demand.retain(|topic, _| wanted.contains(topic));
         for topic in wanted {
             self.demand
@@ -580,6 +588,13 @@ impl Background {
             requests.push(Request::Open);
         }
         if let Some(tray) = &mut self.tray {
+            let topics = tray.topics(&self.settings.layout);
+            self.tray_demand.retain(|topic, _| topics.contains(topic));
+            for topic in topics {
+                self.tray_demand
+                    .entry(topic)
+                    .or_insert_with(|| self.engine.request(topic));
+            }
             tray.update(
                 &self.engine.snapshot(),
                 self.clock.now(),
@@ -732,18 +747,19 @@ fn data_directory() -> Result<PathBuf, Notice> {
 }
 
 fn notifier() -> Box<dyn Notifier> {
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     return Box::new(slothbar_notifications::DesktopNotifier);
-    #[cfg(windows)]
-    return Box::new(TrayNotifier);
+    #[cfg(not(target_os = "macos"))]
+    return Box::new(ShellNotifier);
 }
 
-/// Shows alerts through the tray icon.
-#[cfg(windows)]
-struct TrayNotifier;
+/// Shows alerts through the desktop shell: the tray icon on Windows, and the notification service
+/// on Linux.
+#[cfg(not(target_os = "macos"))]
+struct ShellNotifier;
 
-#[cfg(windows)]
-impl Notifier for TrayNotifier {
+#[cfg(not(target_os = "macos"))]
+impl Notifier for ShellNotifier {
     fn show(&mut self, alert: &slothbar_notifications::Alert) -> Result<(), String> {
         slothbar_platform::notification::show(&alert.title, &alert.body)
             .map_err(|error| error.to_string())

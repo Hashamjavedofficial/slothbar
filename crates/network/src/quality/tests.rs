@@ -20,16 +20,20 @@ struct Broken {
     name_servers: bool,
     system_lookup: bool,
     pings: bool,
+    /// Every answer takes this much longer.
+    delay: Duration,
 }
 
 const GATEWAY: [u8; 4] = [192, 0, 2, 1];
 const TARGETS: [&str; 3] = ["198.51.100.1", "198.51.100.2:443", "198.51.100.3"];
 
 impl Fixture {
-    fn answer(&self, up: bool, millis: u64) -> Outcome {
+    fn answer(&self, up: bool, millis: u64, timeout: Duration) -> Outcome {
         self.sent.fetch_add(1, Ordering::SeqCst);
-        if up {
-            Outcome::Answered(Duration::from_millis(millis))
+        let delay = self.broken().delay;
+        thread::sleep(delay.min(timeout));
+        if up && delay <= timeout {
+            Outcome::Answered(Duration::from_millis(millis) + delay)
         } else {
             Outcome::Lost
         }
@@ -41,33 +45,39 @@ impl Fixture {
 }
 
 impl Prober for Fixture {
-    fn echo(&self, address: SocketAddr, _: Duration) -> Outcome {
+    fn echo(&self, address: SocketAddr, timeout: Duration) -> Outcome {
         let broken = self.broken();
         if broken.pings {
             return Outcome::Unusable(Unavailable::new(UnavailableKind::PermissionDenied));
         }
         if address.ip() == IpAddr::from(GATEWAY) {
-            return self.answer(!broken.gateway, 1);
+            return self.answer(!broken.gateway, 1, timeout);
         }
         let first = address.ip().to_string() == TARGETS[0];
-        self.answer(!broken.internet && !(first && broken.first_target), 20)
+        self.answer(
+            !broken.internet && !(first && broken.first_target),
+            20,
+            timeout,
+        )
     }
 
-    fn connect(&self, address: SocketAddr, _: Duration) -> Outcome {
+    fn connect(&self, address: SocketAddr, timeout: Duration) -> Outcome {
         assert_eq!(address.port(), 443);
-        self.answer(!self.broken().internet, 30)
+        self.answer(!self.broken().internet, 30, timeout)
     }
 
-    fn query(&self, server: SocketAddr, name: &str, _: Duration) -> Outcome {
+    fn query(&self, server: SocketAddr, name: &str, timeout: Duration) -> Outcome {
         assert_eq!((server.port(), name), (53, "example.com"));
         let broken = self.broken();
-        self.answer(!broken.internet && !broken.name_servers, 5)
+        self.answer(!broken.internet && !broken.name_servers, 5, timeout)
     }
 
-    fn look_up(&self, _: &str, _: Duration) -> Option<IpAddr> {
+    fn look_up(&self, _: &str, timeout: Duration) -> Option<IpAddr> {
         let broken = self.broken();
         self.sent.fetch_add(1, Ordering::SeqCst);
-        (!broken.internet && !broken.system_lookup).then_some([198, 51, 100, 9].into())
+        thread::sleep(broken.delay.min(timeout));
+        (!broken.internet && !broken.system_lookup && broken.delay <= timeout)
+            .then_some([198, 51, 100, 9].into())
     }
 }
 
@@ -309,4 +319,85 @@ fn the_number_of_targets_is_limited() {
     });
     let sample = harness.round(Broken::default());
     assert_eq!(sample.targets.len(), QualitySettings::MAX_TARGETS);
+}
+
+#[test]
+fn checks_pause_during_a_speed_test_without_ending_the_uptime() {
+    let mut harness = Harness::new();
+    let before = harness.round(Broken::default());
+    let sent = harness.network.sent.load(Ordering::SeqCst);
+
+    harness.collector.test_running.set(true);
+    // Longer than the time after which missing rounds count as a gap in monitoring.
+    for _ in 0..12 {
+        let paused = harness.round(Broken::default());
+        assert!(paused.explanation.contains("speed test"));
+    }
+    assert_eq!(harness.network.sent.load(Ordering::SeqCst), sent);
+
+    harness.collector.test_running.set(false);
+    let after = harness.round(Broken::default());
+    assert_eq!(after.up_since, before.up_since);
+    assert!(!after.explanation.contains("speed test"));
+}
+
+#[test]
+fn a_target_that_loses_whole_rounds_shows_its_loss() {
+    let one_down = Broken {
+        first_target: true,
+        ..Broken::default()
+    };
+    let mut harness = Harness::new();
+    harness.round(Broken::default());
+    let half = harness.round(one_down);
+    assert_eq!(half.targets[0].loss_percent, Reading::Available(50.0));
+    assert_eq!(half.targets[1].loss_percent, Reading::Available(0.0));
+
+    let mut last = half;
+    for _ in 0..LOSS_ROUNDS {
+        last = harness.round(one_down);
+    }
+    assert_ne!(
+        last.targets[0].loss_percent,
+        Reading::Available(0.0),
+        "nothing has answered for {LOSS_ROUNDS} rounds"
+    );
+    assert_eq!(
+        last.loss_percent,
+        Reading::Available(0.0),
+        "the connection itself lost nothing"
+    );
+}
+
+#[test]
+fn a_slow_connection_is_not_an_outage() {
+    let mut harness = Harness::new();
+    let slow = Broken {
+        delay: Duration::from_millis(1000),
+        ..Broken::default()
+    };
+    harness.round(slow);
+    let sample = harness.round(slow);
+    assert_eq!(sample.state, ConnectionState::Online);
+    assert_eq!(sample.loss_percent, Reading::Available(0.0));
+    assert!(sample.dns_millis.value().is_some());
+}
+
+#[test]
+fn a_slow_name_lookup_is_not_a_lost_probe() {
+    let mut harness = Harness::new();
+    harness.settings.set(QualitySettings {
+        enabled: true,
+        targets: vec!["a.example".to_owned(), "b.example".to_owned()],
+        ..QualitySettings::default()
+    });
+    let slow = Broken {
+        delay: Duration::from_millis(1000),
+        ..Broken::default()
+    };
+    harness.round(Broken::default());
+    harness.round(slow);
+    let sample = harness.round(slow);
+    assert_eq!(sample.loss_percent, Reading::Available(0.0));
+    assert!(sample.outages.is_empty(), "{:?}", sample.outages);
 }

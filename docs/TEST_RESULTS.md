@@ -40,21 +40,25 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:**
-
-| Fault | Expected | Shown |
-|---|---|---|
-| Loss of a target whose probes in a round are all lost while another target answers | 35.7%, and a dead target | 0% for both |
-| Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
-| Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
-| Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
-| Connections per process after the clock was set by 3 seconds (Linux) | 2 of 2 processes matched | 0 of 2 |
-| A second program that gets the same process ID within one second (Linux) | No value yet | 18%, mixed from both programs |
-| Programs that end between two samples | 28% of the processor | 0.9% in the process list, without a note |
+**Found and corrected:** programs that end between two samples used 28% of the processor, and the process list showed 0.9% without a note. The list cannot contain them, so the CPU overlay now says how much is not listed. Six other faults are corrected: [packet loss of single targets](#27-december-2026-internet-quality-against-known-delay-and-loss), and [memory, processor share, disk rates and process identity](#27-december-2026-corrections-after-the-accuracy-check).
 
 **Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, Wi-Fi, IPv6, and real sleep and resume.
+
+## 27 December 2026, internet quality against known delay and loss
+
+**Linux x64**, addresses on a tunnel that answers after a fixed delay and drops a known share of the probes. The dropped probes were counted on the tunnel:
+
+| Case | Loss on the tunnel | Loss shown |
+|---|---|---|
+| Steady 40 ms, and 30 and 50 ms in turn | 0% | 0% |
+| Random loss, one address alone | 25.0% | 25.0% |
+| Loss in bursts next to a healthy address | 35.7% | 35.7% for that address, 0% for the connection |
+| An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
+| Answers after 700 and 950 ms | 0% | 0%, with the right latency |
+
+**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
 
 ## 27 December 2026, overlays and inspector
 
@@ -193,3 +197,77 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 **Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
 
 **Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.
+
+## 27 December 2026, tray, menu bar and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
+| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
+| The Xfce panel is killed and started again | The icon came back and worked |
+| The Xfce panel is gone for good | The window opened again after 15 seconds |
+| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
+| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
+| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
+| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
+| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
+| AppImage | Its window opened. The bundled libraries were used |
+
+**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files, and remove with `/DELETEDATA` | All 17 checks passed |
+| Answering Yes and No to the question about deleting data | Yes left only a saved report. No kept everything |
+| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
+
+**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
+
+**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.
+
+## 27 December 2026, speed tests and public address
+
+**Linux x64**, with the server programs of [Measurement Lab](https://github.com/m-lab/ndt-server) and [LibreSpeed](https://github.com/librespeed/speedtest-go) in a separate network namespace. The kernel limited the line to 100 Mbit/s down and 20 Mbit/s up. These limits include packet headers, so about 95 and 19 Mbit/s of data are the most that can arrive.
+
+| Check | Download | Upload |
+|---|---|---|
+| Measurement Lab's protocol, encrypted | 95.6 Mbit/s | 19.2 Mbit/s |
+| Measurement Lab's protocol, not encrypted | 95.7 Mbit/s | 19.2 Mbit/s |
+| LibreSpeed, encrypted | 95.5 Mbit/s | 19.7 Mbit/s |
+| Measurement Lab's protocol with a 20 MB limit | 96.3 Mbit/s, 10.5 MB used | 19.2 Mbit/s, 10.5 MB used |
+| LibreSpeed with a 20 MB limit | 89.0 Mbit/s, 10.1 MB used | 32.0 Mbit/s, 10.0 MB used |
+
+The last upload is wrong because the test ended while buffers were still filling. Results that hit the limit are marked and left out of the comparison with the plan.
+
+| Check | Expected | Result |
+|---|---|---|
+| A server with an unknown certificate, for speed tests and the public address | Refused | Refused |
+| A web server that is not LibreSpeed | A clear message | Correct |
+| The public address from a stand-in for the default service | The address, with a reason for missing IPv6 | Correct |
+| `cargo test --workspace` | All pass | All passed, one test skipped because it needs a server |
+
+**Windows code under Wine 9:** both speed tests ran without encryption, with 95.7 and 95.5 Mbit/s down and 19.2 Mbit/s up. Encrypted connections failed, because Wine could not complete the certificate check that Windows provides. In `slothbar-network` only the known socket owner test failed.
+
+**Not tested:** the public servers of Measurement Lab and ipify, which the test machine cannot reach, anything on Windows or macOS itself, encrypted connections on Windows, Wi-Fi, metered connections, IPv6, and speeds above 100 Mbit/s.
+
+## 27 December 2026, corrections after the accuracy check
+
+Checked with the scripts of the accuracy check on Linux x64 (virtual machine, 4 logical processors):
+
+| Finding | Before | Now |
+|---|---|---|
+| Private memory of six forked processes that use 410 MB together | 2,433 MB | 408 MB |
+| One busy thread of four, with SlothBar limited to one processor | 100% | 25.0% |
+| Disk rate after a view was closed during a large copy | An average over the closed time | No value until the second sample |
+| A second program with the same process id within one second | Taken for the first one | Recognized as new |
+| Owner of a connection against the process list | Could differ after the clock was set | The same stamp in two separate runs. The clock was not set in this test |
+
+Processor power had the same fault as the disks and is corrected too. No test machine has a readable energy counter.
+
+On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
+
+Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.

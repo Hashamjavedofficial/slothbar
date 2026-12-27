@@ -48,15 +48,13 @@ impl<N: Notifier + ?Sized> Notifier for Box<N> {
     }
 }
 
-/// Shows alerts through the desktop's own notifications.
-///
-/// Windows is not covered: it accepts them only from an installed application, so the tray icon
-/// shows them there.
-#[cfg(not(windows))]
+/// Shows alerts through the notification center of macOS. On other systems the desktop shell
+/// shows them.
+#[cfg(target_os = "macos")]
 #[derive(Debug, Default)]
 pub struct DesktopNotifier;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 impl Notifier for DesktopNotifier {
     fn show(&mut self, alert: &Alert) -> Result<(), String> {
         notify_rust::Notification::new()

@@ -3,7 +3,7 @@
 //! Units are part of each field's name or documentation. Percentages run from 0 to 100. A field
 //! that some systems cannot measure is a [`Reading`], so its absence always has a reason.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -524,15 +524,33 @@ pub struct ProcessTable {
 
 /// Identifies one process for its whole life.
 ///
-/// The start time makes the identity safe when the operating system reuses a process id.
+/// The start stamp makes the identity safe when the operating system reuses a process id.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
 )]
 pub struct ProcessKey {
     /// Operating system process id.
     pub pid: u32,
-    /// Start time in seconds since the Unix epoch.
-    pub started_at: u64,
+    /// When it started, as the operating system records it: clock ticks since the computer started
+    /// on Linux, units of 100 nanoseconds on Windows and seconds on macOS. Setting the clock does
+    /// not change it.
+    ///
+    /// Later processes have larger stamps, as long as the clock is not set back on Windows or
+    /// macOS. It means nothing else, so show
+    /// [`ProcessSample::started_at`] instead.
+    pub start: u64,
+}
+
+impl ProcessKey {
+    /// Reads the identity of a Linux process from the text of its `/proc/<pid>/stat`.
+    #[must_use]
+    pub fn from_proc_stat(pid: u32, stat: &str) -> Option<Self> {
+        // The name is in parentheses and can contain spaces and parentheses itself. The start
+        // follows as the 22nd field, and the name is the second.
+        let (_, fields) = stat.rsplit_once(')')?;
+        let start = fields.split_whitespace().nth(19)?.parse().ok()?;
+        Some(Self { pid, start })
+    }
 }
 
 /// One process.
@@ -540,7 +558,9 @@ pub struct ProcessKey {
 pub struct ProcessSample {
     /// Identity.
     pub key: ProcessKey,
-    /// Parent process id. Check start times before treating it as a relationship.
+    /// Start time in seconds since the Unix epoch, for display.
+    pub started_at: Option<u64>,
+    /// Parent process id. Check start stamps before treating it as a relationship.
     pub parent_pid: Option<u32>,
     /// Executable name.
     pub name: Arc<str>,
@@ -550,7 +570,8 @@ pub struct ProcessSample {
     /// Resident memory in bytes. Shared pages are counted in every process that maps them, so
     /// adding up processes gives too much.
     pub memory: u64,
-    /// The part of `memory` that no other process shares. Adding this up counts nothing twice.
+    /// The part of `memory` that belongs to this process alone, so that adding it up counts nothing
+    /// twice. On Linux, forked processes that still share a page each count their part of it.
     pub private_memory: Reading<u64>,
     /// What the process does within a multi-process application.
     pub role: Reading<ProcessRole>,
@@ -699,6 +720,31 @@ impl TcpState {
     }
 }
 
+/// The addresses that other computers see. Personal data: hide them in privacy mode and never store
+/// them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAddressSample {
+    /// The IPv4 address.
+    pub v4: Reading<Ipv4Addr>,
+    /// The IPv6 address. Many connections have none.
+    pub v6: Reading<Ipv6Addr>,
+    /// When the service last answered, in milliseconds since the Unix epoch.
+    pub checked_at: Option<i64>,
+    /// The latest change since monitoring began. `at` identifies it.
+    pub change: Option<PublicAddressChange>,
+}
+
+/// A public address that was replaced by another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAddressChange {
+    /// When it was noticed, in milliseconds since the Unix epoch.
+    pub at: i64,
+    /// The previous address.
+    pub from: IpAddr,
+    /// The new address.
+    pub to: IpAddr,
+}
+
 /// Internet quality from active probes. Times are in milliseconds since the Unix epoch.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct QualitySample {
@@ -781,4 +827,21 @@ pub enum ConnectionState {
     Offline,
     /// Not enough evidence.
     Uncertain,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_linux_identity_survives_odd_program_names() {
+        let stat = "812 (tricky) S 1 (x) R 1 812 812 0 -1 4194304 100 0 0 0 5 3 0 0 20 0 1 0 \
+                    987654 2000 300 18446744073709551615";
+        let key = ProcessKey {
+            pid: 812,
+            start: 987_654,
+        };
+        assert_eq!(ProcessKey::from_proc_stat(812, stat), Some(key));
+        assert_eq!(ProcessKey::from_proc_stat(812, "812 (cut off) S 1"), None);
+    }
 }

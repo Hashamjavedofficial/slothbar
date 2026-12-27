@@ -110,6 +110,11 @@ impl Verdicts {
         };
     }
 
+    /// A round was left out on purpose, which is not a gap in monitoring.
+    pub(super) fn skip(&mut self, now: Timestamp) {
+        self.notice_gap(now);
+    }
+
     fn notice_gap(&mut self, now: Timestamp) {
         let mut interval = None;
         if let Some((then, earlier)) = self.previous {
