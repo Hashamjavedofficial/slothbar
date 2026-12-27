@@ -46,20 +46,6 @@ fn root_properties() -> fdo::Result<Properties> {
     Ok([("children-display".to_owned(), owned("submenu")?)].into())
 }
 
-/// Whether only texts differ, so that an open menu can stay open.
-pub fn same_structure(before: &[TrayMenuItem], after: &[TrayMenuItem]) -> bool {
-    before.len() == after.len()
-        && before.iter().zip(after).all(|pair| match pair {
-            (
-                TrayMenuItem::Command { command: a, .. },
-                TrayMenuItem::Command { command: b, .. },
-            ) => a == b,
-            (TrayMenuItem::Text(_), TrayMenuItem::Text(_))
-            | (TrayMenuItem::Separator, TrayMenuItem::Separator) => true,
-            _ => false,
-        })
-}
-
 /// The lines of `after` that differ from `before`, with their properties.
 pub fn changed(
     before: &[TrayMenuItem],

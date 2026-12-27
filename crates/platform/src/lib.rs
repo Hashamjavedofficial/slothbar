@@ -10,15 +10,22 @@ pub mod instance;
 pub mod tray;
 
 // Each module provides `shell`, `create_tray`, `autostart` and `claim_instance`.
+#[cfg(any(target_os = "macos", test))]
+mod launch_agent;
 #[cfg(windows)]
 #[path = "unsupported.rs"]
 mod os;
 #[cfg(target_os = "linux")]
 #[path = "linux/mod.rs"]
 mod os;
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+#[path = "macos/mod.rs"]
+mod os;
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 #[path = "unsupported.rs"]
 mod os;
+#[cfg(unix)]
+mod panels;
 #[cfg(unix)]
 mod unix;
 
@@ -138,6 +145,15 @@ impl Shell for WindowOnlyShell {
     fn poll_events(&mut self) -> Vec<ShellEvent> {
         Vec::new()
     }
+}
+
+/// Tells the system whether SlothBar has a visible window. macOS then shows it in the Dock and the
+/// application switcher, or only in the menu bar.
+pub fn window_visible(visible: bool) {
+    #[cfg(target_os = "macos")]
+    os::window_visible(visible);
+    #[cfg(not(target_os = "macos"))]
+    let _ = visible;
 }
 
 /// The integration for the current desktop.

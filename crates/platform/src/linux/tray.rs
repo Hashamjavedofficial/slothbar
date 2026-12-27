@@ -18,7 +18,7 @@ use zbus::{
 use super::menu::{self, Menu};
 use crate::ShellError;
 use crate::geometry::Rect;
-use crate::tray::{Tray, TrayEvent, TrayImage, TrayState, Wake};
+use crate::tray::{Tray, TrayEvent, TrayFeatures, TrayImage, TrayState, Wake, same_structure};
 
 const PATH: &str = "/StatusNotifierItem";
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
@@ -118,7 +118,7 @@ impl Tray for StatusNotifier {
         if before == *state {
             return Ok(());
         }
-        if !menu::same_structure(&before.menu, &state.menu) {
+        if !same_structure(&before.menu, &state.menu) {
             self.shared.revision.fetch_add(1, Ordering::AcqRel);
         }
         // The worker talks to the bus, so the interface never waits for it. A full queue means
@@ -135,13 +135,17 @@ impl Tray for StatusNotifier {
         self.shared.available.load(Ordering::Acquire)
     }
 
-    fn shows_text(&self) -> bool {
+    fn features(&self) -> TrayFeatures {
         // Only GNOME's AppIndicator extension and Unity draw the label. No panel announces it.
-        std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktops| {
+        let text = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktops| {
             desktops
                 .split(':')
                 .any(|desktop| matches!(desktop, "GNOME" | "Unity"))
-        })
+        });
+        TrayFeatures {
+            text,
+            metrics: false,
+        }
     }
 }
 
@@ -174,7 +178,7 @@ async fn announce(
         Item::x_ayatana_new_label(&item, text, text).await?;
     }
     let menu = SignalEmitter::new(connection, menu::PATH)?;
-    if !menu::same_structure(&before.menu, &after.menu) {
+    if !same_structure(&before.menu, &after.menu) {
         Menu::layout_updated(&menu, revision, 0).await?;
     } else if before.menu != after.menu {
         let updated = menu::changed(&before.menu, &after.menu)?;
@@ -607,6 +611,7 @@ mod tests {
                 .collect(),
             template: false,
             text: Some(rate.to_owned()),
+            metrics: Vec::new(),
             tooltip: format!("SlothBar\n{rate}"),
             menu: vec![
                 TrayMenuItem::Text(rate.to_owned()),

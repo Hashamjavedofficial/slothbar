@@ -1,0 +1,58 @@
+//! macOS.
+//!
+//! AppKit may be used only on the main thread, so everything here must be called there.
+
+mod displays;
+#[expect(
+    unsafe_code,
+    reason = "AppKit calls back through selectors and takes raw pixels"
+)]
+mod menu_bar;
+
+use std::path::Path;
+
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+
+use crate::autostart::Autostart;
+use crate::launch_agent::LaunchAgent;
+use crate::tray::{Tray, TrayState, Wake};
+use crate::{Shell, ShellError};
+
+pub(crate) use crate::unix::claim_instance;
+
+fn main_thread() -> Result<MainThreadMarker, ShellError> {
+    MainThreadMarker::new()
+        .ok_or_else(|| ShellError::System("this must run on the main thread".to_owned()))
+}
+
+pub(crate) fn shell() -> Box<dyn Shell> {
+    Box::new(displays::MacShell::default())
+}
+
+pub(crate) fn create_tray(state: &TrayState, wake: Wake) -> Result<Box<dyn Tray>, ShellError> {
+    Ok(Box::new(menu_bar::MenuBar::new(
+        state,
+        wake,
+        main_thread()?,
+    )))
+}
+
+pub(crate) fn autostart(executable: &Path) -> Result<Box<dyn Autostart>, ShellError> {
+    Ok(Box::new(LaunchAgent::new(executable)?))
+}
+
+pub(crate) fn window_visible(visible: bool) {
+    let Ok(main_thread) = main_thread() else {
+        return;
+    };
+    let application = NSApplication::sharedApplication(main_thread);
+    if visible {
+        application.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        // Works on every supported version, unlike its replacement.
+        #[expect(deprecated)]
+        application.activateIgnoringOtherApps(true);
+    } else {
+        application.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+}
