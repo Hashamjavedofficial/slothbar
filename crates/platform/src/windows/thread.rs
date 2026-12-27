@@ -324,7 +324,7 @@ fn on_change(reason: usize) {
         }
         if let Some(strip) = &mut state.strip {
             if reason == REASON_SHELL {
-                strip.watch_shell();
+                strip.shell_restarted();
             }
             strip.survey_soon();
         }
