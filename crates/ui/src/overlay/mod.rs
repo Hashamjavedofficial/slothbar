@@ -37,7 +37,8 @@ use window::Window;
 const SAME_CLICK: Duration = Duration::from_millis(250);
 
 /// While a window opens, the desktop can move the focus back and forth. Losing it this soon is not
-/// a click somewhere else, so the overlay asks for it again.
+/// a click somewhere else, so the overlay asks for it again. It also asks again if the desktop has
+/// not given it the focus at all, because without it neither Escape nor a click elsewhere closes it.
 const SETTLING: Duration = Duration::from_millis(500);
 
 /// A history that a graph can show.
@@ -465,13 +466,13 @@ impl Overlays {
             return;
         }
         for window in &mut self.windows {
-            if !window.was_focused || window.pinned || window.closing {
+            if window.pinned || window.closing {
                 continue;
             }
             let shown_since = *window.shown_since.get_or_insert(now);
             if now.elapsed_since(shown_since) < SETTLING {
                 window.focus_requested = true;
-            } else {
+            } else if window.was_focused {
                 window.closing = true;
                 self.lost_focus = Some((window.kind, now));
             }

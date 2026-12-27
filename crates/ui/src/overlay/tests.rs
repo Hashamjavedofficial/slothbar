@@ -326,6 +326,21 @@ fn losing_the_focus_closes_only_what_is_not_pinned() {
 }
 
 #[test]
+fn an_overlay_without_the_focus_asks_again_and_then_stays() {
+    let mut screen = Screen::open(Metric::Gpu);
+    screen.overlays.windows[0].focus_requested = false;
+    screen.overlays.dismiss_unfocused(screen.now);
+    assert!(screen.overlays.windows[0].focus_requested);
+
+    // It never had the focus, so nothing shows that the user has turned to something else.
+    screen.now.monotonic += Duration::from_secs(1);
+    screen.overlays.windows[0].focus_requested = false;
+    screen.overlays.dismiss_unfocused(screen.now);
+    let window = &screen.overlays.windows[0];
+    assert!(!window.focus_requested && !window.closing);
+}
+
+#[test]
 fn the_inspector_opens_beside_its_overlay_and_on_the_screen() {
     let screen = |left, right| Some(egui::Rangef::new(left, right));
     let at = |left, monitor| super::beside(egui::Rangef::new(left, left + 420.0), 555.0, monitor);
