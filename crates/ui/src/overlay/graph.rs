@@ -201,7 +201,12 @@ impl Axis {
 
     pub fn time_at(self, x: f32) -> Duration {
         let part = f64::from(((x - self.rect.left()) / self.rect.width()).clamp(0.0, 1.0));
-        Duration::from_secs_f64((self.end - self.span * (1.0 - part)).max(0.0))
+        Duration::from_secs_f64((self.end - self.span * (1.0 - part)).max(self.earliest()))
+    }
+
+    /// The middle of the first step, because its start belongs to the step before.
+    fn earliest(self) -> f64 {
+        (self.end - self.span + self.step / 2.0).max(0.0)
     }
 
     /// The position of `at`, or `None` if it is outside the range.
@@ -227,8 +232,7 @@ impl Axis {
             });
             if steps != 0.0 {
                 let from = cursor.map_or(self.end, |at| at.as_secs_f64());
-                let earliest = (self.end - self.span).max(0.0);
-                let to = (from + steps * self.step).clamp(earliest, self.end);
+                let to = (from + steps * self.step).clamp(self.earliest(), self.end);
                 *cursor = Some(Duration::from_secs_f64(to));
             }
         }

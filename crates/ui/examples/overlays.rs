@@ -3,7 +3,8 @@
 //!     cargo run -p slothbar-ui --example overlays -- [light|dark|contrast] [VIEW ...]
 //!
 //! A view is `network`, `cpu`, `ram`, `gpu` or `inspector`. Without one, all of them open. Add
-//! `past` to select an earlier moment and `limited` for a computer that reports little.
+//! `past` to select an earlier moment, `limited` for a computer that reports little, and `small`
+//! for the smallest size.
 
 mod sample;
 
@@ -15,6 +16,7 @@ use slothbar_core::layout::Metric;
 use slothbar_core::overlay::OverlaySettings;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Demand, Payload, Reading, Topic, Update};
+use slothbar_theme::tokens::overlay;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overlay::{DataUsage, Inputs, Overlays, Series};
 
@@ -170,7 +172,7 @@ fn main() -> eframe::Result {
     let views = ["network", "cpu", "ram", "gpu", "inspector"];
     let all = !views.iter().any(|view| has(view));
     let chosen: Vec<&str> = views.into_iter().filter(|view| all || has(view)).collect();
-    let (past, limited) = (has("past"), has("limited"));
+    let (past, limited, small) = (has("past"), has("limited"), has("small"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([420.0, 80.0])
@@ -200,7 +202,12 @@ fn main() -> eframe::Result {
                         continue;
                     }
                 };
-                let place = Rect::from_min_size(pos2(left, 110.0), overlays.size(metric));
+                let size = if small {
+                    egui::vec2(overlay::MIN_WIDTH, overlay::MIN_HEIGHT)
+                } else {
+                    overlays.size(metric)
+                };
+                let place = Rect::from_min_size(pos2(left, 110.0), size);
                 left = place.right() + 10.0;
                 overlays.activate(metric, Some(place), sample::at(Duration::ZERO));
                 overlays.pin_all();
