@@ -63,6 +63,9 @@ impl From<Page> for Destination {
 /// The title of the main window.
 pub const NAME: &str = "SlothBar";
 
+/// The log target of what `slothbar-bench` measures.
+pub const TIMING: &str = "slothbar::timing";
+
 /// How a window ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ending {
@@ -90,6 +93,8 @@ pub struct App {
     last_page: Option<Page>,
     /// Size of the window before it became compact.
     full_size: Option<egui::Vec2>,
+    /// Whether a benchmark still waits to hear about the first frame.
+    reports_first_frame: bool,
 }
 
 impl App {
@@ -127,6 +132,8 @@ impl App {
             appearance: None,
             last_page: None,
             full_size: None,
+            reports_first_frame: main_window.is_some()
+                && tracing::enabled!(target: TIMING, tracing::Level::DEBUG),
         };
         if let Some(destination) = main_window {
             app.set_hidden(context, false);
@@ -343,6 +350,15 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        if self.reports_first_frame {
+            // The first frame is on the screen once the second one begins.
+            if context.cumulative_frame_nr() > 0 {
+                self.reports_first_frame = false;
+                tracing::debug!(target: TIMING, "the first frame is shown");
+            } else {
+                context.request_repaint();
+            }
+        }
         let requests = self.background.borrow_mut().poll();
         for request in requests {
             self.serve(context, request);

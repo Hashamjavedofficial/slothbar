@@ -32,6 +32,7 @@ flowchart LR
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |
 | `cli` | `slothbar-cli` | |
+| `bench` | `slothbar-bench`: repeatable measurements and leak checks | Be part of a release |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
 Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.

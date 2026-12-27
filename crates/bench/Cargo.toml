@@ -1,0 +1,31 @@
+[package]
+name = "slothbar-bench"
+description = "Repeatable measurements of what SlothBar itself uses. Not part of a release"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+egui.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+slothbar-collectors.workspace = true
+slothbar-core.workspace = true
+slothbar-hardware.workspace = true
+slothbar-network.workspace = true
+slothbar-storage.workspace = true
+slothbar-theme.workspace = true
+slothbar-ui.workspace = true
+slothbar-widgets.workspace = true
+sysinfo.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+slothbar-native.workspace = true
