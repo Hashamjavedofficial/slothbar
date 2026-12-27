@@ -17,12 +17,12 @@ As of 27 December 2026. Details and limits are in the sections below.
 
 | Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
 |---|---|---|
-| Background CPU, 0.3% | Met: 0.10% to 0.11% | Met: 0.04% without a window, 0.14% with the floating widget |
-| Background memory, 35 MB | Met by private memory (27 to 29 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident). Not met with the floating widget (120 MB) |
+| Background CPU, 0.3% | Met: 0.10% to 0.11% | Met: 0.04% without a window, 0.05% with the floating widget |
+| Background memory, 35 MB | Met by private memory (27 to 29 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident). Met with the floating widget (23 MB) |
 | Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.6% with the dashboard, [since all collectors keep one beat](#27-december-2026-repeated-runs-and-leak-checks) |
-| Active memory, 75 MB | Not met: about 120 MB private with one overlay | Not met: 126 MB resident, of which 41 MB belongs to SlothBar alone |
+| Active memory, 75 MB | Not met: about 120 MB private with one overlay. [Changed since](#27-december-2026-overlays-without-a-graphics-driver), not measured again | Met with an overlay: 27 MB. Not met with the dashboard: 126 MB resident, of which 41 MB belongs to SlothBar alone |
 | Start, 1 second | Not measured | Met: 0.1 s |
-| Overlay, 100 ms | Not met: 251 to 501 ms until the window appears | Met: 10 to 20 ms while another SlothBar window is open |
+| Overlay, 100 ms | Not met: 132 to 521 ms until the window appears. Changed since, not measured again | Met: 21 to 24 ms from the floating widget |
 
 ## How to measure
 
@@ -218,6 +218,30 @@ Release build on the same virtual machine, with `cargo run --release -p slothbar
 A simulated year, measured shortly before graphics processors had their own history, was as large as 60 days were then: 30 MB. The size stays level because old detail moves to coarser levels. Opening the database takes part of the startup budget, and a slow disk will need longer.
 
 The release window ran for 40 seconds with history, a plan and the process list on: 120 MB resident with the same software renderer, and 23 threads. This is one short run.
+
+### 27 December 2026, overlays without a graphics driver
+
+Overlays and the floating widget are now drawn by the processor while the main window is closed ([decision 29](TECHNICAL_DECISIONS.md#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional)). Release builds before (1e922c75) and after the change, on the Ubuntu virtual machine with 4 processors, Xvfb and Openbox. One run each.
+
+| Real application, started with `--background` | Before | After |
+|---|---|---|
+| Floating widget: resident memory, of its own | 120 MB, 38 MB | 23 MB, 3 MB |
+| With the network overlay: the same | 123 MB, 39 MB | 27 MB, 4 MB |
+| After five overlays were opened and closed | 123 MB, 39 MB | 26 MB, 5 MB |
+| Threads with the widget | 31 | 22 |
+| Processor time of the widget in 10 seconds | 40 ms | 20 ms |
+| Until an overlay is shown, 6 times | 9 to 15 ms | 21 to 24 ms |
+
+Before, the driver and an invisible window were already loaded for the widget, so opening another window was quick. Now the time includes laying the overlay out once before its window exists.
+
+| CPU overlay with sample data | OpenGL | Without |
+|---|---|---|
+| Resident memory, of its own | 119 MB, 41 MB | 20 MB, 5 MB |
+| Processor time for 250 pointer movements over it in about 5 seconds | 5190 ms | 680 ms |
+
+The first windows of a new process, which no other window prepared: a small test window (`cargo run --release -p slothbar-window --example repeat`) was shown after 19 to 20 ms every time, and memory stayed level. Under Wine 9 the same took 59 ms once and then 26 to 28 ms. Two overlays with sample data took 24 MB of its own there, against 67 MB with OpenGL.
+
+**How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The laptop has to show what the change saves there. Memory that the main window's driver took is still not given back when the main window closes: 124 MB resident afterwards.
 
 ### 27 December 2026, first runs on real Windows
 

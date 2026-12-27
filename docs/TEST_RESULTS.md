@@ -2,6 +2,23 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, overlays without a graphics driver
+
+**Linux x64** (virtual machine, Openbox), by the author of the change. Nobody else has checked it yet.
+
+| Check | Result |
+|---|---|
+| Three overlays with still sample data, compared with the OpenGL picture | No color differs by more than 2 of 255 |
+| Moving, resizing, arrow keys, Enter, Escape, fast typing, menus and closing by a click elsewhere, with real key presses and sample data | As before |
+| The application in the background: floating widget, an overlay opened from it 6 times, the dashboard opened from the overlay and closed again | Worked |
+| A window opened and closed 30 times on one event loop | Shown every time. Threads and memory level |
+| An overlay with sample data under Wayland (Weston 13) | Drawn correctly. Its corners are square and light, because `softbuffer` does not pass on transparency there |
+| `scripts/smoke_window.sh` | Passed |
+
+**Windows build under Wine 9**, with sample data: overlays, inspector, arrow keys, Enter and Escape worked. A window opened and closed 20 times appeared every time.
+
+**Not tested:** real Windows, where the rounded corners depend on how Windows treats a transparent window without OpenGL. Also a screen reader, macOS, and a display with another scale.
+
 ## 27 December 2026, tabs and choices for screen readers
 
 On the Windows 11 computer, UI Automation offered the settings sections and the layout presets as switches. The cause was the state that SlothBar reported for them. Tabs, sections, devices, presets and the metrics of a layout now report that they are selected, and which list they belong to. An automated test checks that on four pages, and another one opens the settings, a section and a preset the way a screen reader does.

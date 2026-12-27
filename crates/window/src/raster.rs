@@ -356,7 +356,7 @@ fn multiply(a: Color32, b: Color32) -> Color32 {
     Color32::from_rgba_premultiplied(red, green, blue, alpha)
 }
 
-const fn packed(color: Color32) -> u32 {
+pub(crate) const fn packed(color: Color32) -> u32 {
     let [red, green, blue, alpha] = color.to_array();
     u32::from_be_bytes([alpha, red, green, blue])
 }

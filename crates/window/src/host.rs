@@ -24,7 +24,7 @@ use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{Theme, Window, WindowId};
 
 use crate::UserEvent;
-use crate::raster::{Canvas, Textures};
+use crate::raster::{Canvas, Textures, packed};
 
 /// Drawing more often than this would not be visible.
 const FRAME: Duration = Duration::from_millis(15);
@@ -112,6 +112,8 @@ struct Windows {
     scale: f32,
     started: Instant,
     closing: bool,
+    /// Whether windows cannot be transparent.
+    opaque: bool,
 }
 
 /// A window, or the wish for one.
@@ -128,6 +130,8 @@ struct Frame {
     input: egui_winit::State,
     window: Arc<Window>,
     shown: bool,
+    /// What shows through transparent pixels, if the system ignores transparency.
+    backdrop: egui::Color32,
 }
 
 impl Windows {
@@ -139,6 +143,7 @@ impl Windows {
             scale: 1.0,
             started: Instant::now(),
             closing: false,
+            opaque: false,
         }
     }
 
@@ -230,6 +235,9 @@ impl Windows {
             viewport.info.events.clear();
             if let Some(frame) = &mut viewport.frame {
                 let primitives = context.tessellate(shapes, pixels_per_point);
+                if self.opaque {
+                    frame.backdrop = context.global_style().visuals.panel_fill;
+                }
                 frame.show();
                 if let Err(error) = frame.draw(|canvas| {
                     canvas.draw(&primitives, &self.textures, pixels_per_point);
@@ -300,7 +308,7 @@ impl Frame {
         };
         self.surface.resize(width, height)?;
         let mut pixels = self.surface.buffer_mut()?;
-        pixels.fill(0);
+        pixels.fill(packed(self.backdrop));
         paint(&mut Canvas {
             pixels: &mut pixels,
             width: size.width as usize,
@@ -420,6 +428,7 @@ impl<P: Program> Host<P> {
             input,
             window,
             shown: false,
+            backdrop: egui::Color32::TRANSPARENT,
         })
     }
 
@@ -475,6 +484,7 @@ impl<P: Program> ApplicationHandler<UserEvent> for Host<P> {
         {
             let mut windows = self.windows.borrow_mut();
             windows.theme = event_loop.system_theme();
+            windows.opaque = is_wayland(event_loop);
             let monitor = event_loop.primary_monitor();
             windows.scale = monitor.map_or(1.0, |monitor| monitor.scale_factor() as f32);
         }
@@ -557,4 +567,15 @@ impl<P> Host<P> {
         let now = Instant::now();
         self.due = Some(self.due.map_or(now, |due| due.min(now)));
     }
+}
+
+/// `softbuffer` does not pass transparency on to Wayland, so rounded corners would be black.
+#[cfg(target_os = "linux")]
+fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
+    winit::platform::wayland::ActiveEventLoopExtWayland::is_wayland(event_loop)
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn is_wayland(_: &ActiveEventLoop) -> bool {
+    false
 }

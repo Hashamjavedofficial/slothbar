@@ -32,6 +32,7 @@ flowchart LR
 | `theme` | Design tokens, fonts and shared drawing | |
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |
+| `window` | egui windows drawn by the processor, for overlays and the floating widget | Load a graphics driver, or know what it shows |
 | `cli` | `slothbar-cli` | |
 | `bench` | `slothbar-bench`: repeatable measurements and leak checks | Be part of a release |
 | `application` | `slothbar`: connects everything | Contain business rules |
@@ -104,7 +105,7 @@ An alert is identified by its rule, plan, period and threshold. It is recorded a
 
 One per collector, one aggregator, one for the usage service and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
 
-`Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. The floating widget and pinned overlays then continue in an event loop of their own, whose main window is one transparent pixel off the screen. Without a tray icon or the floating widget, closing the window quits, so that SlothBar never runs out of reach. While no window is open, `main` waits on a `Bell`, which on Windows also answers messages. Without that, closed windows would stay, and programs that send a message to every window would wait for SlothBar.
+`Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. The floating widget and pinned overlays then continue in windows from `crates/window`, which the processor draws. While the main window is open, eframe draws them with the graphics driver that is loaded anyway. A process can have only one event loop, so both take turns on it. Without a tray icon or the floating widget, closing the window quits, so that SlothBar never runs out of reach. While no window is open, `main` waits on a `Bell`, which on Windows also answers messages. Without that, closed windows would stay, and programs that send a message to every window would wait for SlothBar.
 
 ## Windows taskbar
 
