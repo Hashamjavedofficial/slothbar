@@ -204,12 +204,12 @@ pub fn hang_line(painter: &Painter, left_top: Pos2, width: f32, color: Color32) 
     painter.rect_filled(Rect::from_min_size(left_top, vec2(width, stroke::BAR)), 0.0, color);
 }
 
-/// Shared time cursor: three claws over the hang line and one hairline through every lane.
+/// Shared time cursor: a three-part grip over the hang line and one hairline through every lane.
 pub fn cursor(painter: &Painter, x: f32, bar_top: f32, bottom: f32, p: &Palette) {
     painter.vline(x.round() + 0.5, bar_top..=bottom, Stroke::new(stroke::HAIRLINE, p.text));
     for dx in [-6.0, 0.0, 6.0] {
-        let claw = Rect::from_min_size(pos2(x + dx - 2.0, bar_top - 5.0), vec2(4.0, 13.0));
-        painter.rect_filled(claw, 2.0, p.text);
+        let grip = Rect::from_min_size(pos2(x + dx - 2.0, bar_top - 5.0), vec2(4.0, 13.0));
+        painter.rect_filled(grip, 2.0, p.text);
     }
 }
 

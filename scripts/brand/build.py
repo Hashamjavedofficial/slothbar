@@ -42,14 +42,12 @@ def lockup(mark, ink):
     s = 1.28
     x = 1024 + 96 + 27 * s
     w = x + M.WORD_W * s + 27 * s + 24
-    return M.svg(f'{mark}<g transform="translate({x:.1f} 432) scale({s})">{M.word(ink)}</g>', round(w), 1024, "SlothBar")
+    return M.svg(f'{mark}<g transform="translate({x:.1f} 320) scale({s})">{M.word(ink)}</g>', round(w), 1024, "SlothBar")
 
 
 def scene(w, h, s, mx, my, wx, wy, ws, tag, tagsize):
-    """The mark hanging from a bar that crosses the whole image."""
-    by = my + 206 * s
-    b = M.rect(0, 0, w, h, 0, M.FOREST) + M.rect(0, by, w, 66 * s, 0, M.TEAL)
-    b += f'<g transform="translate({mx} {my}) scale({s})">{M.mark(fur="#3B6F5B", bar=M.TEAL, claw=M.IVORY, graph=M.AMBER)}</g>'
+    """The face on forest. The background is the fur."""
+    b = M.rect(0, 0, w, h, 0, M.FOREST) + f'<g transform="translate({mx} {my}) scale({s})">{M.bare_face()}</g>'
     b += f'<g transform="translate({wx} {wy}) scale({ws})">{M.word(M.IVORY)}</g>'
     return M.svg(b + outline(tag, "IBMPlexSans-Regular.ttf", tagsize, wx - 20 * ws, wy + 300 * ws + tagsize * 1.75, "#C9D6CC"), w, h)
 
@@ -58,7 +56,7 @@ def main():
     for d in (BRAND, TRAY, UI):
         d.mkdir(parents=True, exist_ok=True)
     light = M.mark()
-    dark = M.mark(fur=M.MOSS, bar=M.IVORY, graph=M.AMBER)
+    dark = M.mark(fur=M.MOSS)
     mono, rev = M.one_color(), M.one_color(True)
     files = {
         "logo.svg": lockup(light, M.FOREST),
@@ -70,11 +68,12 @@ def main():
         "logomark-monochrome.svg": M.svg(f'<path d="{mono}" fill="currentColor"/>', title="SlothBar"),
         "logomark-monochrome-reversed.svg": M.svg(f'<path d="{rev}" fill="#FFFFFF"/>', title="SlothBar"),
         "logomark-asleep.svg": M.svg(M.mark(asleep=True), title="SlothBar, paused"),
-        "logomark-asleep-dark.svg": M.svg(M.mark(fur=M.MOSS, bar=M.IVORY, graph=M.AMBER, asleep=True), title="SlothBar, paused"),
+        "logomark-asleep-dark.svg": M.svg(M.mark(fur=M.MOSS, asleep=True), title="SlothBar, paused"),
         "wordmark.svg": M.svg(f'<g transform="translate(27 27)">{M.word(M.FOREST)}</g>', M.WORD_W + 54, 354, "SlothBar"),
+        "logomark-face.svg": M.svg(M.bare_face(), title="SlothBar"),
         "app-icon.svg": M.svg(M.tile(), title="SlothBar"),
     }
-    for n in M.SMALL_TILE:
+    for n in M.SMALL:
         files[f"app-icon-{n}.svg"] = M.small_tile(n)
     for name, s in files.items():
         (BRAND / name).write_text(s, encoding="utf-8", newline="\n")
@@ -89,8 +88,8 @@ def main():
     macs = dict(zip((32, 64, 128, 256, 512, 1024), render([(mac, n) for n in (32, 64, 128, 256, 512, 1024)])))
     macs[1024].save(BRAND / "macos.icns", append_images=[macs[n] for n in macs if n != 1024])
 
-    banner = scene(1280, 320, .285, 110, 4, 500, 112, .36, "Everything at a glance.", 32)
-    social = scene(1280, 640, .52, 64, 26, 630, 270, .32, "Everything at a glance.", 36)
+    banner = scene(1280, 320, .36, 90, -30, 520, 90, .38, "Everything at a glance.", 32)
+    social = scene(1280, 640, .62, 10, -7, 650, 238, .31, "Everything at a glance.", 36)
     app, linux, bn, so, tl, td = render([(big, 1024), (big, 512), (banner, 2560), (social, 1280),
                                          (M.tray(32, "light", "idle"), 32), (M.tray(32, "dark", "idle"), 32)])
     app.save(BRAND / "app-icon.png"); linux.save(BRAND / "linux.png")

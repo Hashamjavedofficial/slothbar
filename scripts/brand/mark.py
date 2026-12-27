@@ -2,16 +2,18 @@
 import math
 import pathops
 
-FOREST, FUR, IVORY = "#17352B", "#2D5C4A", "#F4EFE2"
-TEAL, TEAL_DEEP = "#5DB0A2", "#3F8F86"
-AMBER, AMBER_DEEP = "#E9AE3C", "#E0A030"
-MOSS = "#4E8573"
+FOREST, IVORY, MOSS = "#17352B", "#F4EFE2", "#4E8573"
+TEAL, AMBER = "#3F8F86", "#E0A030"
 
-HEAD = "M0-150C95-150 190-105 190 10C190 105 105 160 0 160C-105 160-190 105-190 10C-190-105-95-150 0-150Z"
-PATCH_L = "M-60-38C-20-30-22 28-62 46C-100 64-176 92-184 58C-190 20-118-50-60-38Z"
-PATCH_R = "M60-38C20-30 22 28 62 46C100 64 176 92 184 58C190 20 118-50 60-38Z"
-NOSE = "M-40 52C-40 34 40 34 40 52C40 76 18 88 0 88C-18 88-40 76-40 52Z"
-SMILE = "M-46 112C-22 130 22 130 46 112"
+HEAD = "M512 96C780 96 948 272 948 532C948 782 762 928 512 928C262 928 76 782 76 532C76 272 244 96 512 96Z"
+FACE = "M512 212C722 212 868 344 868 548C868 740 712 844 512 844C312 844 156 740 156 548C156 344 302 212 512 212Z"
+NOSE = "M452 660C452 630 572 630 572 660C572 700 542 718 512 718C482 718 452 700 452 660Z"
+SMILE = "M446 756C478 780 546 780 578 756"
+
+# Each eye is a gauge: centre x, share of the scale that is filled, tilt. The tilt gives the sloth's droop.
+EYE_Y, EYE_R, EYE_W, HUB, NEEDLE = 514, 112, 58, 34, 24
+START, SWEEP = 165, 210
+EYES = ((348, .32, -16), (676, .66, 16))
 
 
 def svg(body, w=1024, h=1024, title=None):
@@ -23,78 +25,83 @@ def rect(x, y, w, h, r, fill):
     return f'<rect x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="{r:g}" fill="{fill}"/>'
 
 
-def face(cx, cy, s, mask, ink, asleep=False):
-    if asleep:
-        eyes = "".join(
-            f'<path d="M{x-19} 4Q{x} 22 {x+19} 4" fill="none" stroke="{mask}" stroke-width="11" stroke-linecap="round"/>'
-            for x in (-72, 72))
-    else:
-        eyes = f'<circle cx="-72" cy="6" r="17" fill="{mask}"/><circle cx="72" cy="6" r="17" fill="{mask}"/>'
-    return (f'<g transform="translate({cx} {cy}) scale({s})"><path d="{HEAD}" fill="{mask}"/>'
-            f'<path d="{PATCH_L}" fill="{ink}"/><path d="{PATCH_R}" fill="{ink}"/>{eyes}'
-            f'<path d="{NOSE}" fill="{ink}"/>'
-            f'<path d="{SMILE}" fill="none" stroke="{ink}" stroke-width="13" stroke-linecap="round"/></g>')
+def polar(cx, cy, r, deg):
+    a = math.radians(deg)
+    return cx + r * math.cos(a), cy + r * math.sin(a)
 
 
-def body_path(top):
-    """Head and both arms. Outer edges drop straight from the bar; inner edges leave a notch beside the crown."""
-    o, i = 136, 336
-    m = lambda x: 1024 - x
-    return (f"M{o} {top}V610C{o} 838 300 972 512 972C724 972 {m(o)} 838 {m(o)} 610V{top}H{m(i)}V392"
-            f"C{m(i)} 414 {m(i)-22} 420 {m(i)-42} 412C604 386 560 376 512 376C464 376 420 386 {i+42} 412"
-            f"C{i+22} 420 {i} 414 {i} 392V{top}Z")
+def arc(cx, cy, r, a0, a1):
+    (x0, y0), (x1, y1) = polar(cx, cy, r, a0), polar(cx, cy, r, a1)
+    return f"M{x0:.2f} {y0:.2f}A{r:g} {r:g} 0 {int(a1 - a0 > 180)} 1 {x1:.2f} {y1:.2f}"
 
 
-def claws(xs, top, heights, below, w, fill):
-    return "".join(rect(x - w / 2, top - h, w, h + below, w / 2, fill) for x, h in zip(xs, heights))
+def stroke(d, w, c):
+    return f'<path d="{d}" fill="none" stroke="{c}" stroke-width="{w:g}" stroke-linecap="round"/>'
 
 
-LEFT, RIGHT = (162, 236, 310), (714, 788, 862)
+def stripe(side):
+    """The dark stripe from the eye to the fur. It is what makes the face a sloth."""
+    x = lambda v: f"{512 + side * (v - 512):g}"
+    d = (f"M{x(806)} 486C{x(818)} 530 {x(850)} 556 {x(900)} 560V680H{x(858)}V700"
+            f"C{x(812)} 694 {x(766)} 660 {x(748)} 590L{x(770)} 560Z")
+    return _d(pathops.op(_path(d), _grown(FACE, 6), pathops.PathOp.INTERSECTION, fix_winding=True))
 
 
-def mark(fur=FOREST, bar=TEAL_DEEP, claw=None, graph=AMBER_DEEP, mask=IVORY, ink=FOREST, asleep=False):
+def gauge_parts(cx, v, tilt):
+    a0, a1 = START + tilt, START + tilt + SWEEP
+    a = a0 + SWEEP * v
+    x, y = polar(cx, EYE_Y, EYE_R - EYE_W / 2 - 16, a)
+    return a0, a, a1, f"M{cx} {EYE_Y}L{x:.2f} {y:.2f}"
+
+
+def face(mask=IVORY, ink=FOREST, fills=(TEAL, AMBER), asleep=False):
+    b = f'<path d="{FACE}" fill="{mask}"/><path d="{stripe(-1)}" fill="{ink}"/><path d="{stripe(1)}" fill="{ink}"/>'
+    for (cx, v, tilt), fill in zip(EYES, fills):
+        if asleep:  # closed lids sit where the lower rim of the gauge would be
+            b += stroke(arc(cx, EYE_Y - 26, 106, 6, 174), 46, ink)
+            continue
+        a0, a, a1, needle = gauge_parts(cx, v, tilt)
+        b += stroke(arc(cx, EYE_Y, EYE_R, a0, a1), EYE_W, ink) + stroke(arc(cx, EYE_Y, EYE_R, a0, a), EYE_W, fill)
+        b += stroke(needle, NEEDLE, ink) + f'<circle cx="{cx}" cy="{EYE_Y}" r="{HUB}" fill="{ink}"/>'
+    return b + f'<path d="{NOSE}" fill="{ink}"/>' + stroke(SMILE, 19, ink)
+
+
+def mark(fur=FOREST, asleep=False):
     """Free-standing mark, for use without a tile."""
-    by, bh = 206, 66
-    return (f'<path d="{body_path(by + bh - 1)}" fill="{fur}"/>' + rect(24, by, 976, bh, bh / 2, bar)
-            + claws(LEFT, by, (46, 46, 46), bh + 50, 52, claw or fur)
-            + claws(RIGHT, by, (46, 46, 46) if asleep else (46, 96, 146), bh + 50, 52, graph)
-            + face(512, 672, 1.58, mask, ink, asleep))
+    return f'<path d="{HEAD}" fill="{fur}"/>' + face(asleep=asleep)
+
+
+def bare_face(asleep=False):
+    """The face alone, for forest backgrounds, where the background becomes the fur."""
+    return face(asleep=asleep)
 
 
 def tile(radius=228, inset=0):
-    """App icon. The bar runs edge to edge, like a taskbar."""
-    by, bh = 226, 66
-    b = (f'<clipPath id="t">{rect(0, 0, 1024, 1024, radius, "#000")}</clipPath><g clip-path="url(#t)">'
-         + rect(0, 0, 1024, 1024, 0, FOREST) + f'<path d="{body_path(by + 20)}" fill="{FUR}"/>'
-         + rect(0, by, 1024, bh, 0, TEAL)
-         + claws((166, 236, 306), by, (46, 46, 46), bh + 46, 48, IVORY)
-         + claws((718, 788, 858), by, (46, 92, 138), bh + 46, 48, AMBER)
-         + face(512, 672, 1.58, IVORY, FOREST) + "</g>")
+    """App icon. The tile itself is the fur."""
+    b = rect(0, 0, 1024, 1024, radius, FOREST) + f'<g transform="translate(-61.4 -78) scale(1.12)">{face()}</g>'
     if inset:
-        s = (1024 - 2 * inset) / 1024
-        b = f'<g transform="translate({inset} {inset}) scale({s:.6g})">{b}</g>'
+        b = f'<g transform="translate({inset} {inset}) scale({(1024 - 2 * inset) / 1024:.6g})">{b}</g>'
     return b
 
 
-# --- one-color marks -------------------------------------------------------
+# --- one-color marks --------------------------------------------------------
 
-def _parse(d, s=1.0, tx=0.0, ty=0.0):
+def _path(d):
     from fontTools.svgLib.path import parse_path
-    from fontTools.pens.transformPen import TransformPen
     p = pathops.Path()
-    parse_path(d, TransformPen(p.getPen(), (s, 0, 0, s, tx, ty)))
+    parse_path(d, p.getPen())
     return p
 
 
-def _capsule(x, y, w, h):
-    r = w / 2
-    k = r * 0.5523
-    return _parse(f"M{x} {y+r}C{x} {y+r-k} {x+r-k} {y} {x+r} {y}C{x+r+k} {y} {x+w} {y+r-k} {x+w} {y+r}V{y+h-r}"
-                  f"C{x+w} {y+h-r+k} {x+r+k} {y+h} {x+r} {y+h}C{x+r-k} {y+h} {x} {y+h-r+k} {x} {y+h-r}Z")
+def _stroked(d, w):
+    p = _path(d)
+    p.stroke(w, pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN, 4)
+    p.convertConicsToQuads()
+    return p
 
 
-def _circle(cx, cy, r):
-    return _capsule(cx - r, cy - r, 2 * r, 2 * r)
+def _grown(d, w):
+    return pathops.op(_path(d), _stroked(d, w), pathops.PathOp.UNION, fix_winding=True)
 
 
 def _d(path):
@@ -105,112 +112,89 @@ def _d(path):
 
 
 def one_color(reversed_=False):
-    """Single path. The face mask is always the lighter area, so the two polarities are built differently."""
+    """Single path. The face is always the lighter area, so the two polarities are built differently.
+    The needles alone show the reading, because there is no color to fill the gauge."""
     U, X = pathops.PathOp.UNION, pathops.PathOp.DIFFERENCE
     op = lambda a, b, k: pathops.op(a, b, k, fix_winding=True)
-    s, cx, cy, by, bh = 1.58, 512, 672, 206, 66
-    f = lambda d: _parse(d, s, cx, cy)
-    smile = f(SMILE)
-    smile.stroke(13 * s, pathops.LineCap.ROUND_CAP, pathops.LineJoin.ROUND_JOIN, 4)
-    smile.convertConicsToQuads()
-    ink = op(op(f(PATCH_L), f(PATCH_R), U), op(f(NOSE), smile, U), U)
-    for ex in (-72, 72):
-        ink = op(ink, _circle(cx + ex * s, cy + 6 * s, 17 * s), X)
-    paws = pathops.Path()
-    for xs, hs in ((LEFT, (46, 46, 46)), (RIGHT, (46, 96, 146))):
-        for x, h in zip(xs, hs):
-            paws = op(paws, _capsule(x - 26, by - h, 52, h + bh + 50), U)
-    bar = pathops.Path()
-    for x, w in ((24, 94), (354, 316), (906, 94)):
-        bar = op(bar, _capsule(x, by, w, bh) if w <= bh else _parse(
-            f"M{x+33} {by}H{x+w-33}C{x+w+11} {by} {x+w+11} {by+bh} {x+w-33} {by+bh}H{x+33}C{x-11} {by+bh} {x-11} {by} {x+33} {by}Z"), U)
+    ink = op(_path(NOSE), _stroked(SMILE, 19), U)
+    for side in (-1, 1):
+        ink = op(ink, _path(stripe(side)), U)
+    for cx, v, tilt in EYES:
+        a0, _, a1, needle = gauge_parts(cx, v, tilt)
+        ink = op(ink, _stroked(arc(cx, EYE_Y, EYE_R, a0, a1), EYE_W), U)
+        ink = op(ink, _stroked(needle, NEEDLE), U)
+        ink = op(ink, _path(f"M{cx-HUB} {EYE_Y}A{HUB} {HUB} 0 1 1 {cx+HUB} {EYE_Y}A{HUB} {HUB} 0 1 1 {cx-HUB} {EYE_Y}Z"), U)
     if reversed_:
-        gap = _parse(HEAD, s + .13, cx, cy)
-        shape = op(op(_parse(body_path(by + bh + 14)), gap, X), op(f(HEAD), ink, X), U)
-    else:
-        shape = op(op(_parse(body_path(by + bh + 14)), f(HEAD), X), ink, U)
-    return _d(op(op(shape, paws, U), bar, U))
+        return _d(op(op(_path(HEAD), _grown(FACE, 44), X), op(_path(FACE), ink, X), U))
+    return _d(op(op(_path(HEAD), _path(FACE), X), ink, U))
 
 
 # --- small sizes: redrawn on the pixel grid, not scaled ----------------------
+# face: centre and half-size. eye: x offset from centre, y, radius, line width, pupil radius. nose: y, half-size
 
-SMALL_TILE = {
-    16: dict(rad=3.5, by=3, bh=2, cw=1, l=(2, 4, 6), r=(9, 11, 13), up=(1, 2, 3), bot=6, arm=(2, 14), face=(8, 10.75, 5.5, 4.4), eye=0, nose=1.05, notch=6),
-    20: dict(rad=4.5, by=4, bh=2, cw=1, l=(3, 5, 7), r=(12, 14, 16), up=(1, 2, 3), bot=7, arm=(3, 17), face=(10, 13.25, 6.6, 5.2), eye=0, nose=1.1, notch=8),
-    24: dict(rad=5.5, by=5, bh=2, cw=1, l=(4, 6, 8), r=(15, 17, 19), up=(1, 2, 4), bot=8, arm=(3, 21), face=(12, 16, 7.8, 6.2), eye=.7, nose=1.05, notch=9),
-    32: dict(rad=7, by=7, bh=2, cw=2, l=(4, 7, 10), r=(20, 23, 26), up=(1, 3, 5), bot=11, arm=(4, 28), face=(16, 21, 10, 7.8), eye=1, nose=1, notch=12),
+SMALL = {
+    16: dict(face=(8, 8.5, 7, 6), eye=(3.3, 8, 2, 1.5, .75), nose=(11.4, 1.1, .8), rad=3.5),
+    20: dict(face=(10, 10.5, 8.7, 7.5), eye=(4, 10, 2.5, 1.7, .95), nose=(14.1, 1.3, .95), rad=4.5),
+    24: dict(face=(12, 12.6, 10.4, 9), eye=(4.7, 12, 3, 1.9, 1.1), nose=(16.9, 1.6, 1.1), rad=5.5),
+    32: dict(face=(16, 16.8, 13.8, 12), eye=(6.1, 16, 4, 2.3, 1.4), nose=(22.4, 2, 1.4), rad=7),
 }
 
 
-def small_face(cx, cy, hw, hh, mask, ink, eye, nose):
-    q = f'<ellipse cx="{cx}" cy="{cy}" rx="{hw:.2f}" ry="{hh:.2f}" fill="{mask}"/>'
-    for s in (-1, 1):
-        x, y = cx + s * hw * .6, cy + hh * .02
-        q += (f'<ellipse cx="{x:.2f}" cy="{y:.2f}" rx="{hw*.42:.2f}" ry="{hh*.25:.2f}" '
-              f'transform="rotate({s*27} {x:.2f} {y:.2f})" fill="{ink}"/>')
-        if eye:
-            q += f'<circle cx="{cx+s*hw*.44:.2f}" cy="{cy-hh*.08:.2f}" r="{eye}" fill="{mask}"/>'
-    return q + f'<ellipse cx="{cx}" cy="{cy+hh*.4:.2f}" rx="{hw*.19*nose:.2f}" ry="{hh*.15*nose:.2f}" fill="{ink}"/>'
+def small_face(n, mask, ink, fills, lids=False, shares=(.4, .6), scale=1.0):
+    g = SMALL[n]
+    cx, cy, hw, hh = g["face"]
+    dx, ey, r, w, pupil = g["eye"]
+    b = f'<ellipse cx="{cx}" cy="{cy}" rx="{hw}" ry="{hh}" fill="{mask}"/>'
+    for i, s in enumerate((-1, 1)):
+        x, tilt = cx + s * dx, 16 * s
+        # stripe from the outer end of the eye to the edge of the face
+        b += stroke(f"M{x + s*r*.9:.2f} {ey + r*.55:.2f}L{cx + s*(hw - .4):.2f} {ey + r*1.15:.2f}", w * 1.15, ink)
+        if lids:
+            b += stroke(f"M{x-r:.2f} {ey:.2f}Q{x:.2f} {ey+r*.9:.2f} {x+r:.2f} {ey:.2f}", w, ink)
+            continue
+        a0, a1 = START + tilt, START + tilt + SWEEP
+        b += stroke(arc(round(x, 2), ey, r, a0, a1), w, ink)
+        if fills[i]:
+            b += stroke(arc(round(x, 2), ey, r, a0, a0 + SWEEP * shares[i]), w, fills[i])
+        b += f'<circle cx="{x:.2f}" cy="{ey + r*.12:.2f}" r="{pupil}" fill="{ink}"/>'
+    y, nw, nh = g["nose"]
+    return b + f'<ellipse cx="{cx}" cy="{y}" rx="{nw}" ry="{nh}" fill="{ink}"/>'
 
 
 def small_tile(n):
-    g = SMALL_TILE[n]
-    a, z = g["arm"]
-    cx, cy, hw, hh = g["face"]
-    top, bot = g["by"] + g["bh"], min(n - .4, cy + hh + n / 26)
-    li = g["l"][2] + g["cw"]
-    b = rect(0, 0, n, n, g["rad"], FOREST)
-    b += (f'<path d="M{a} {top}V{cy}C{a} {cy+hh*.8:.2f} {cx-hw*.65:.2f} {bot:.2f} {cx} {bot:.2f}'
-          f'C{cx+hw*.65:.2f} {bot:.2f} {z} {cy+hh*.8:.2f} {z} {cy}V{top}H{n-li}V{g["notch"]}H{li}V{top}Z" fill="{FUR}"/>')
-    b += rect(0, g["by"], n, g["bh"], 0, TEAL)
-    for i in range(3):
-        b += rect(g["l"][i], g["by"] - 1, g["cw"], g["bot"] - g["by"] + 1, 0, IVORY)
-        t = g["by"] - g["up"][i]
-        b += rect(g["r"][i], t, g["cw"], g["bot"] - t, 0, AMBER)
-    return svg(b + small_face(cx, cy, hw, hh, IVORY, FOREST, g["eye"], g["nose"]), n, n)
+    return svg(rect(0, 0, n, n, SMALL[n]["rad"], FOREST) + small_face(n, IVORY, FOREST, (TEAL, AMBER)), n, n)
 
 
-TRAY = {
-    16: dict(by=1, bh=2, paw=3, px=2, face=(8, 10, 6, 5), crown=5, nose=1.05, eye=0),
-    20: dict(by=1, bh=3, paw=4, px=2, face=(10, 12.5, 7.5, 6.2), crown=6, nose=1.1, eye=0),
-    24: dict(by=2, bh=3, paw=5, px=2, face=(12, 15, 9, 7.5), crown=7, nose=1.05, eye=.8),
-    32: dict(by=3, bh=4, paw=6, px=3, face=(16, 20, 11.8, 9.6), crown=10, nose=1, eye=1.1),
-}
-# theme name = the taskbar it sits on
+# theme name = the taskbar it sits on. The face stays light in both, so the eye colors do not change.
 TRAY_COLOR = {
-    "light": dict(fur=FOREST, mask="#F8F5EC", ink=FOREST, bar="#6F7975", down="#154FAF", up="#D8604A", alert="#B3261E", off="#7E8179"),
-    "dark": dict(fur="#6FA892", mask=IVORY, ink=FOREST, bar="#B9BDB6", down="#4A9CFF", up="#FF7A45", alert="#FF8A7A", off="#7A8581"),
-    "contrast-white": dict(fur="#FFFFFF", mask="#FFFFFF", ink="#000000", bar="#FFFFFF", down="#FFFFFF", up="#FFFFFF", alert="#FFFFFF", off="#FFFFFF"),
-    "contrast-black": dict(fur="#000000", mask="#FFFFFF", ink="#000000", bar="#000000", down="#000000", up="#000000", alert="#000000", off="#000000"),
+    "light": dict(fur=FOREST, mask="#F8F5EC", ink=FOREST, down="#1F63D6", up="#D8502F", alert="#B3261E", off="#7E8179", ring="#ECEDE8"),
+    "dark": dict(fur="#6FA892", mask=IVORY, ink=FOREST, down="#1F63D6", up="#D8502F", alert="#FF8A7A", off="#7A8581", ring="#1C2120"),
+    "contrast-white": dict(fur="#FFFFFF", mask="#FFFFFF", ink="#000000", down="#000000", up="#000000", alert="#FFFFFF", off="#FFFFFF", ring="#000000"),
+    "contrast-black": dict(fur="#000000", mask="#FFFFFF", ink="#000000", down="#000000", up="#000000", alert="#000000", off="#000000", ring="#FFFFFF"),
 }
 TRAY_STATES = ("idle", "down", "up", "both", "paused", "alert")
 
 
 def tray(n, theme, state):
-    """No tile. Each paw is one block. The bar is the activity lamp: left half download, right half upload.
-    An active half is also one grid step thicker, so the state survives without color."""
-    g, c = TRAY[n], TRAY_COLOR[theme]
-    step = max(1, n // 16)
-    dn, up = state in ("down", "both"), state in ("up", "both")
-    fur = c["off"] if state == "paused" else c["fur"]
-    m, by, bh = n / 2, g["by"], g["bh"]
-    if state == "paused":
-        b = rect(0, by, g["px"], bh, 0, c["off"]) + rect(n - g["px"], by, g["px"], bh, 0, c["off"])
-    else:
-        b = rect(0, by, m, bh + step * dn, 0, c["down"] if dn else c["bar"])
-        b += rect(m, by, m, bh + step * up, 0, c["up"] if up else c["bar"])
-    a, w = g["px"], g["paw"]
-    cx, cy, hw, hh = g["face"]
-    bot = min(n, cy + hh + n / 18)
-    b += (f'<path d="M{a} {by-1}V{cy}C{a} {cy+hh*.85:.2f} {cx-hw*.6:.2f} {bot:.2f} {cx} {bot:.2f}'
-          f'C{cx+hw*.6:.2f} {bot:.2f} {n-a} {cy+hh*.85:.2f} {n-a} {cy}V{by-1}H{n-a-w}V{g["crown"]}H{a+w}V{by-1}Z" fill="{fur}"/>')
-    ink = c["off"] if state == "paused" and theme == "light" else c["ink"]
-    b += small_face(cx, cy, hw * .92, hh * .9, c["mask"], ink, g["eye"], g["nose"])
+    """No tile. Each eye is a lamp: left for download, right for upload.
+    A busy eye is a solid colored dome instead of an open arc, so the state survives without color."""
+    c = TRAY_COLOR[theme]
+    m = n / 2
+    b = f'<ellipse cx="{m}" cy="{m}" rx="{m}" ry="{m * .96:.2f}" fill="{c["off"] if state == "paused" else c["fur"]}"/>'
+    ink = c["off"] if state == "paused" and theme in ("light", "dark") else c["ink"]
+    s = .9  # leave a visible ring of fur
+    inner = small_face(n, c["mask"], ink, (None, None), lids=state == "paused")
+    cx, cy = SMALL[n]["face"][:2]
+    dx, ey, r, w, _ = SMALL[n]["eye"]
+    for side, on, key in ((-1, state in ("down", "both"), "down"), (1, state in ("up", "both"), "up")):
+        if on:
+            x, q = cx + side * dx, r + w / 2
+            inner += (f'<path d="M{x-q:.2f} {ey+r*.7:.2f}V{ey:.2f}A{q:.2f} {q:.2f} 0 0 1 {x+q:.2f} {ey:.2f}V{ey+r*.7:.2f}Z" fill="{c[key]}"/>')
+    b += f'<g transform="translate({cx*(1-s):.3f} {cy*(1-s):.3f}) scale({s})">{inner}</g>'
     if state == "alert":
-        r = n * .19
-        ring = {"light": "#F3F3F3", "dark": "#1C1C1C", "contrast-white": "#000000", "contrast-black": "#FFFFFF"}[theme]
-        x = y = n - r - .2
-        b += f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{r+step:.2f}" fill="{ring}"/><circle cx="{x:.2f}" cy="{y:.2f}" r="{r:.2f}" fill="{c["alert"]}"/>'
+        q, step = n * .19, max(1, n // 16)
+        x = n - q - .2
+        b += f'<circle cx="{x:.2f}" cy="{x:.2f}" r="{q+step:.2f}" fill="{c["ring"]}"/><circle cx="{x:.2f}" cy="{x:.2f}" r="{q:.2f}" fill="{c["alert"]}"/>'
     return svg(b, n, n)
 
 
