@@ -243,10 +243,11 @@ impl Owners {
         pids.iter()
             .filter_map(|pid| {
                 #[cfg(target_os = "linux")]
-                let key = ProcessKey::from_proc_stat(
-                    pid.as_u32(),
-                    &std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?,
-                )?;
+                let stat = std::fs::read(format!("/proc/{pid}/stat")).ok()?;
+                // The name in it can be cut inside a letter.
+                #[cfg(target_os = "linux")]
+                let key =
+                    ProcessKey::from_proc_stat(pid.as_u32(), &String::from_utf8_lossy(&stat))?;
                 #[cfg(not(target_os = "linux"))]
                 let key = ProcessKey {
                     pid: pid.as_u32(),

@@ -12,7 +12,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 |---|---|---|
 | Engine: scheduling, isolation, demand, pause, shutdown | Tested | Automated tests in CI |
 | CPU use per core, frequency, load, uptime | Real, compared with the kernel's counters under load | CI sample only |
-| CPU core types, temperature and power | Tested with fixtures. The test machine has none | Windows: written, not run on Windows. No temperature there. macOS: missing |
+| CPU core types, temperature and power | Tested with fixtures. The test machine has none | Windows: power shown on one computer, not compared. No temperature there. macOS: missing |
 | Memory, installed and cached memory, compression, pressure | Real, compared with system tools | Windows: partly run under Wine. macOS: used and total only |
 | Adapter rates, automatic selection, VPN copies excluded | Real, no VPN present | CI sample only |
 | Adapter types, addresses, gateway and link speed from the system | Real | Windows written and partly run under Wine, not run on Windows. macOS: addresses only |
@@ -24,7 +24,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Process list with CPU, memory, threads, disk use and role in a browser or editor | Real | Windows: partly run under Wine. macOS: CPU and memory only |
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
-| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: the device list ran under Wine, the counters did not run anywhere. macOS: total use only |
+| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use shown on one computer, not compared. The rest was not looked at there. macOS: total use only |
 | GPU use per application | Missing | Windows: written, not run on Windows. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
