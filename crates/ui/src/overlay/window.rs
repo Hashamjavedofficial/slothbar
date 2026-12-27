@@ -358,7 +358,10 @@ impl Window {
     pub fn drag_area(&mut self, canvas: &Canvas<'_>, height: f32, now: Timestamp) {
         let area = Rect::from_min_size(canvas.rect.min, vec2(canvas.rect.width(), height));
         let id = canvas.ui.scope_id().with("move");
-        if canvas.ui.interact(area, id, Sense::DRAG).drag_started() {
+        // Sensing clicks too makes this wait for movement. Otherwise pressing a button of the title
+        // row would already start to move the window, because buttons sense no drags.
+        let sense = Sense::CLICK | Sense::DRAG;
+        if canvas.ui.interact(area, id, sense).drag_started() {
             canvas
                 .ui
                 .ctx()
