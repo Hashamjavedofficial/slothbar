@@ -16,7 +16,7 @@ A phase is finished only when its exit evidence is recorded, not when its code i
 | 6 | Four interactive overlays | 4, 5 | v0.2.0 | Not started |
 | 7 | Unified application inspector | 6 | v0.2.0 | Not started |
 | 8 | Widget placement and personalization | 5, 6 | v0.2.0 | In progress |
-| 9 | Historical analytics, database and quotas | 3, 7 | v0.3.0 | Not started |
+| 9 | Historical analytics, database and quotas | 3, 7 | v0.3.0 | In progress |
 | 10 | Advanced hardware and network monitoring | 9 | v0.4.0 to v0.7.0 | Not started |
 | 11 | macOS and Linux refinement | 8, and 10 for parity | v0.8.0 | Not started |
 | 12 | Performance and extended reliability | 10, 11 | Candidate for v0.9.0 | Not started |

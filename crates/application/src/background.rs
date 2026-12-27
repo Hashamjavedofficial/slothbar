@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -18,12 +18,15 @@ use slothbar_core::{
     Clock, DemandGuard, Engine, Reading, SessionId, SystemClock, Topic, Unavailable,
 };
 use slothbar_network::{SharedQuality, SharedSelection};
+use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
+use slothbar_platform::awake::awake_time;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
-use slothbar_storage::{History, TrafficRecorder, load_settings};
+use slothbar_storage::{History, Recorder, RecorderOptions, load_settings};
 use slothbar_ui::{Action, Host, Notice};
+use slothbar_usage::{ServiceConfig, UsageService};
 
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
@@ -137,6 +140,8 @@ pub struct Background {
     pub shell: Box<dyn Shell>,
     /// Wakes the window or `main`.
     pub waker: Waker,
+    /// Saved usage, plans, alerts and reports. `None` if nothing can be saved.
+    pub usage: Option<UsageService>,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
     /// The answer of the desktop, while it is awaited.
@@ -212,17 +217,50 @@ impl Background {
             .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
+        let mut recorder = None;
         if let Some(directory) = &directory {
-            match open_history(directory) {
-                Ok(history) => {
+            let path = directory.join("history.db");
+            match History::open_or_recover(&path) {
+                Ok((history, recovery)) => {
+                    notices.extend(recovery.map(|recovery| {
+                        let text = match recovery.restored_from {
+                            Some(_) => "The history was damaged, so the last backup was restored.",
+                            None => {
+                                "The history was damaged and there was no backup, so it starts again."
+                            }
+                        };
+                        problem(text.to_owned())
+                    }));
                     let session = SessionId(clock.now().unix_millis);
-                    builder = builder.sink(TrafficRecorder::new(history, session));
+                    let options = RecorderOptions {
+                        retention: settings.usage.retention,
+                        applications: settings.application_history,
+                    };
+                    let new = Recorder::with_options(history, session, options, awake_time);
+                    builder = builder.sink(new.clone());
+                    recorder = Some((path, new));
                 }
                 Err(error) => {
                     notices.push(problem(format!("History is not being saved: {error}")));
                 }
             }
         }
+        let engine = builder.start()?;
+        let usage = recorder.and_then(|(path, recorder)| {
+            let on_change = waker.clone();
+            let config = ServiceConfig {
+                path,
+                recorder,
+                clock: Arc::clone(&clock),
+                system_zone: TimeZone::try_system().unwrap_or(TimeZone::UTC),
+                notifier: notifier(),
+                demand: engine.demand(),
+                on_change: Box::new(move || on_change.wake()),
+            };
+            UsageService::start(config, &settings)
+                .map_err(|error| notices.push(problem(format!("Usage is not available: {error}"))))
+                .ok()
+        });
         let shell = slothbar_platform::current();
         let desktop = Desktop::read(shell.as_ref(), false);
         let autostart = std::env::current_exe()
@@ -243,13 +281,14 @@ impl Background {
             notices,
         };
         let mut background = Self {
-            engine: builder.start()?,
+            engine,
             clock,
             settings,
             host,
             activity,
             shell,
             waker,
+            usage,
             tray: None,
             strip: None,
             desktop: None,
@@ -349,6 +388,14 @@ impl Background {
         if !self.host.notices.contains(&notice) {
             self.host.notices.push(notice);
         }
+    }
+
+    /// Problems with saving, plans or reports, for the window to show.
+    pub fn usage_problems(&self) -> Vec<String> {
+        self.usage
+            .as_ref()
+            .map(|usage| usage.view().problems.clone())
+            .unwrap_or_default()
     }
 
     /// Creates the tray icon if there is none. On macOS, call this once the event loop runs.
@@ -510,6 +557,7 @@ impl Background {
         drop(self.strip);
         drop(self.tray);
         drop(self.demand);
+        drop(self.usage);
         self.engine.shutdown(Duration::from_secs(2));
     }
 }
@@ -586,37 +634,31 @@ impl Desktop {
 
 /// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.
 fn data_directory() -> Result<PathBuf, Notice> {
-    let directory = match std::env::var_os("SLOTHBAR_DATA_DIR") {
-        Some(directory) => PathBuf::from(directory),
-        None => {
-            let missing = "No home folder was found, so nothing will be saved.";
-            default_data_directory().ok_or_else(|| problem(missing.to_owned()))?
-        }
-    };
+    let directory = slothbar_storage::data_directory().ok_or_else(|| {
+        problem("No home folder was found, so nothing will be saved.".to_owned())
+    })?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| problem(format!("The data folder could not be created: {error}")))?;
     Ok(directory)
 }
 
-fn default_data_directory() -> Option<PathBuf> {
-    let absolute = |name| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    if cfg!(windows) {
-        absolute("LOCALAPPDATA").map(|path| path.join("SlothBar"))
-    } else if cfg!(target_os = "macos") {
-        std::env::home_dir().map(|home| home.join("Library/Application Support/SlothBar"))
-    } else {
-        absolute("XDG_DATA_HOME")
-            .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")))
-            .map(|path| path.join("slothbar"))
-    }
+fn notifier() -> Box<dyn Notifier> {
+    #[cfg(not(windows))]
+    return Box::new(slothbar_notifications::DesktopNotifier);
+    #[cfg(windows)]
+    return Box::new(TrayNotifier);
 }
 
-fn open_history(directory: &Path) -> Result<History, slothbar_storage::StorageError> {
-    History::open(&directory.join("history.db"))
+/// Shows alerts through the tray icon.
+#[cfg(windows)]
+struct TrayNotifier;
+
+#[cfg(windows)]
+impl Notifier for TrayNotifier {
+    fn show(&mut self, alert: &slothbar_notifications::Alert) -> Result<(), String> {
+        slothbar_platform::notification::show(&alert.title, &alert.body)
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(test)]

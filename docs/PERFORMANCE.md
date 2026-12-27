@@ -78,6 +78,25 @@ Release build for Windows under Wine 9 on the first virtual machine, one-second 
 
 This build came before the Windows graphics collector. With it, the same background state takes 78 MB of private and 148 MB of proportional memory under Wine, because asking for graphics devices loads Wine's software renderer. Whether real Windows loads anything comparable has to be measured there.
 
+### 27 December 2026, history
+
+Release build on the same virtual machine, with `cargo run --release -p slothbar-storage --example history_benchmark`. It simulates 60 days with three adapters, metrics, and 250 processes in the last week. Queries are the median of five runs with a warm disk cache.
+
+| Measurement | Result |
+|---|---|
+| Recording, including the simulation | 0.8 s per simulated day |
+| Slowest single write, with hourly maintenance | 61 ms |
+| Database size | 33.8 MB |
+| Traffic totals for everything | 39 ms |
+| Traffic chart per day | 89 ms |
+| Processor chart for 24 hours | 0.4 ms |
+| Applications at a past moment | 0.06 ms |
+| Open with an integrity check | 129 ms |
+
+A simulated year, measured shortly before graphics processors had their own history, was as large as 60 days were then: 30 MB. The size stays level because old detail moves to coarser levels. Opening the database takes part of the startup budget, and a slow disk will need longer.
+
+The release window ran for 40 seconds with history, a plan and the process list on: 120 MB resident with the same software renderer, and 23 threads. This is one short run.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.

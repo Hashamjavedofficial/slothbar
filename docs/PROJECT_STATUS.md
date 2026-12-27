@@ -26,6 +26,9 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
 | Network totals per minute | Tested | Automated tests in CI |
+| History levels, retention, backup and recovery | Tested, short real run | Lint only until CI runs |
+| Data plans, forecasts and alerts | Tested, real alert to a stand-in service | Windows alerts go through the tray icon: written, not run on Windows |
+| CSV, JSON and PDF reports | Tested, real files | Lint only until CI runs |
 | Command line tool | Real | CI sample only |
 | Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
@@ -34,11 +37,11 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
 | Taskbar strip and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
 | Starting at sign-in | Missing | Windows: written, with a switch in Settings, not run on Windows. macOS: missing |
-| Showing a notification | Missing | Windows: written, not run on Windows, and nothing in the program uses it yet. macOS: missing |
+| Showing a notification | Missing | Windows: written, not run on Windows, and only data limit alerts use it. macOS: missing |
 
 ## What does not exist yet
 
-History page, quotas, reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
+Email reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
 
 ## Next
 

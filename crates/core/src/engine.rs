@@ -245,75 +245,81 @@ impl MetricHistory {
 
     fn record(&mut self, update: &Update) {
         let Ok(payload) = &update.result else { return };
-        let mut push = |metric, value: f64| {
+        metric_values(payload, |metric, value| {
             let index = self.series.iter().position(|(key, _)| *key == metric);
             let index = index.unwrap_or_else(|| {
                 self.series.push((metric, History::new(self.capacity)));
                 self.series.len() - 1
             });
             self.series[index].1.push(update.at, value);
-        };
-        match payload {
-            Payload::Cpu(cpu) => {
-                if let Some(value) = cpu.utilization.value() {
-                    push(Metric::Cpu, f64::from(*value));
-                }
-                if let Some(value) = cpu.temperature_celsius.value() {
-                    push(Metric::Temperature, f64::from(*value));
-                }
-            }
-            Payload::Memory(memory) => {
-                if let Some(value) = memory.used_percent().value() {
-                    push(Metric::Memory, f64::from(*value));
-                }
-            }
-            Payload::Network(network) => {
-                if let Some(rate) = network.selected_rate().value() {
-                    push(Metric::Download, rate.received);
-                    push(Metric::Upload, rate.transmitted);
-                }
-            }
-            Payload::Quality(quality) => {
-                if let Some(value) = quality.latency_millis.value() {
-                    push(Metric::Latency, *value);
-                }
-            }
-            Payload::Gpu(gpu) => {
-                for device in &gpu.devices {
-                    let Some(value) = device.utilization.value() else {
-                        continue;
-                    };
-                    let index = self.gpus.iter().position(|(key, _)| *key == device.id);
-                    let index = index.unwrap_or_else(|| {
-                        self.gpus
-                            .push((device.id.clone(), History::new(self.capacity)));
-                        self.gpus.len() - 1
-                    });
-                    self.gpus[index].1.push(update.at, f64::from(*value));
-                }
-                let busiest = gpu
-                    .devices
-                    .iter()
-                    .filter_map(|device| device.utilization.value().copied())
-                    .reduce(f32::max);
-                if let Some(value) = busiest {
-                    push(Metric::Gpu, f64::from(value));
-                }
-            }
-            Payload::DiskActivity(disks) => {
-                if let Some(rate) = disks.total_rate().value() {
-                    push(Metric::Disk, rate.read + rate.written);
-                }
-            }
-            Payload::Battery(sample) => {
-                if let [battery] = sample.batteries.as_slice()
-                    && let Some(value) = battery.charge_percent.value()
-                {
-                    push(Metric::Battery, f64::from(*value));
-                }
-            }
-            _ => {}
+        });
+        let Payload::Gpu(gpu) = payload else { return };
+        for device in &gpu.devices {
+            let Some(value) = device.utilization.value() else {
+                continue;
+            };
+            let index = self.gpus.iter().position(|(key, _)| *key == device.id);
+            let index = index.unwrap_or_else(|| {
+                self.gpus
+                    .push((device.id.clone(), History::new(self.capacity)));
+                self.gpus.len() - 1
+            });
+            self.gpus[index].1.push(update.at, f64::from(*value));
         }
+    }
+}
+
+/// Calls `push` with every metric that `payload` has a value for, in the units described at
+/// [`MetricHistory::series`]. Charts in memory and saved history both use it, so they agree.
+pub fn metric_values(payload: &Payload, mut push: impl FnMut(Metric, f64)) {
+    match payload {
+        Payload::Cpu(cpu) => {
+            if let Some(value) = cpu.utilization.value() {
+                push(Metric::Cpu, f64::from(*value));
+            }
+            if let Some(value) = cpu.temperature_celsius.value() {
+                push(Metric::Temperature, f64::from(*value));
+            }
+        }
+        Payload::Memory(memory) => {
+            if let Some(value) = memory.used_percent().value() {
+                push(Metric::Memory, f64::from(*value));
+            }
+        }
+        Payload::Network(network) => {
+            if let Some(rate) = network.selected_rate().value() {
+                push(Metric::Download, rate.received);
+                push(Metric::Upload, rate.transmitted);
+            }
+        }
+        Payload::Quality(quality) => {
+            if let Some(value) = quality.latency_millis.value() {
+                push(Metric::Latency, *value);
+            }
+        }
+        Payload::Gpu(gpu) => {
+            let busiest = gpu
+                .devices
+                .iter()
+                .filter_map(|device| device.utilization.value().copied())
+                .reduce(f32::max);
+            if let Some(value) = busiest {
+                push(Metric::Gpu, f64::from(value));
+            }
+        }
+        Payload::DiskActivity(disks) => {
+            if let Some(rate) = disks.total_rate().value() {
+                push(Metric::Disk, rate.read + rate.written);
+            }
+        }
+        Payload::Battery(sample) => {
+            if let [battery] = sample.batteries.as_slice()
+                && let Some(value) = battery.charge_percent.value()
+            {
+                push(Metric::Battery, f64::from(*value));
+            }
+        }
+        _ => {}
     }
 }
 

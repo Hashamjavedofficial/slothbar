@@ -4,7 +4,7 @@
 
 SlothBar is being built for one moment: your computer slows down, you click the busy metric on the taskbar, see which program is responsible, and get back to work.
 
-> **Early development.** There is no release to download yet. The measurement engine, a command line tool, a basic window and its overlays work today. The Windows taskbar strip and tray icon are written, and have not run on real Windows yet. Quotas and reports do not exist yet. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
+> **Early development.** There is no release to download yet. The measurement engine, a command line tool, a basic window and its overlays work today. The Windows taskbar strip and tray icon are written, and have not run on real Windows yet. Data plans, alerts and reports work through the settings file and the command line, and have no screens yet. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
 
 ## What it will be
 
@@ -29,6 +29,14 @@ cargo run --release -p slothbar-cli -- quality    # contacts other computers
 
 The command line tool prints JSON. It uses the same engine as the window.
 
+These commands read the history that the window saved:
+
+```sh
+cargo run --release -p slothbar-cli -- usage
+cargo run --release -p slothbar-cli -- report 2026-12-01 2026-12-31 --format pdf > december.pdf
+cargo run --release -p slothbar-cli -- history
+```
+
 ## Settings and data
 
 | System | Folder |
@@ -37,7 +45,28 @@ The command line tool prints JSON. It uses the same engine as the window.
 | macOS | `~/Library/Application Support/SlothBar` |
 | Linux | `$XDG_DATA_HOME/slothbar`, or `~/.local/share/slothbar` |
 
-SlothBar keeps your settings and profiles in `settings.toml` in that folder, and saves network totals per minute in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
+SlothBar keeps your settings and profiles in `settings.toml` in that folder, and saves history in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
+
+### Data plans
+
+A plan in `settings.toml` counts traffic against a limit and warns at 50, 75, 90 and 100 percent. Limits are in bytes. Leave a limit out for no limit.
+
+```toml
+application_history = false      # true saves which applications were busy
+
+[usage]
+time_zone = "Asia/Karachi"       # left out: the system's time zone
+
+[usage.reports]
+enabled = true
+cycle = { every = "month", day = 1 }
+
+[[usage.plans]]
+id = "home"
+name = "Home"
+cycle = { every = "month", day = 31 }   # the last day in shorter months
+limits = { combined = 200000000000 }    # also: download, upload
+```
 
 SlothBar makes no network connections unless you turn on its internet quality checks. [Security and privacy](SECURITY.md) has the details.
 

@@ -91,3 +91,27 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 ## 17. Notifications go through the tray icon (2026-12-27)
 
 **Why:** Windows shows them as ordinary notifications without a package identity or a shortcut in the Start menu, which newer interfaces need. They have no buttons, which SlothBar does not need.
+
+## 18. `jiff` for calendars and time zones (2026-12-27)
+
+**Why:** billing periods need correct daylight saving rules, and dates such as the 31st in a short month. `jiff` handles both. Its bundled time zone database gives every system the same answers, including Windows, which has no standard one. The cost is a larger program.
+
+## 19. Levels of detail that never overlap (2026-12-27)
+
+**Why:** if the same traffic were kept at several levels at once, every query would have to choose the right one. A mistake there counts bytes twice or not at all. Moving rows in one transaction makes every total a plain sum that can be checked to the byte.
+
+**Cost:** an old period has only the detail that is left.
+
+## 20. Missing time is measured, not assumed (2026-12-27)
+
+**Why:** traffic stops while a computer sleeps, but not while only SlothBar is closed. Comparing the wall clock with the time the computer was awake tells the two apart. Without this, a forecast would treat a night asleep as missing data, or a day without SlothBar as a day without traffic.
+
+## 21. `pdf-writer` for PDF reports (2026-12-27)
+
+**Why:** small, free of unsafe code, and enough for tables and bars with the standard PDF fonts. A layout engine would add megabytes for one page style.
+
+**Limit:** the standard fonts cover Western European text only.
+
+## 22. `notify-rust` for desktop alerts on Linux and macOS (2026-12-27)
+
+**Why:** it uses each desktop's own service. On Windows, alerts go through the tray icon ([decision 17](#17-notifications-go-through-the-tray-icon-2026-12-27)).
