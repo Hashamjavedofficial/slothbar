@@ -26,7 +26,20 @@ The network collector alone, measured the same way after adapter types and route
 
 **How to read this:** the engine is far below the budget. The window is not, but the machine had no GPU, so drawing ran on a software renderer whose code and buffers count as memory here. This says nothing reliable about Windows with a real GPU. One short run also cannot show leaks or variation.
 
-**Not measured:** startup, overlay latency, disk writes, wakeups, battery use, and anything on Windows or macOS.
+### 27 December 2026, opening an overlay
+
+Release build on the same virtual machine with software drawing, CPU overlay, 3 runs each, from the request to the first finished frame.
+
+| Situation | Time |
+|---|---|
+| The main window is open | 10 ms, 10 ms, 10 ms |
+| Only the tray is there | 194 ms (first run after the build), 61 ms, 61 ms |
+
+The first frame of a list with 500 processes takes about 3 ms to lay out, and later frames less than 0.3 ms, without drawing.
+
+**How to read this:** without a main window, most of the time goes into creating a window and its graphics context. That depends on the graphics driver, so it has to be measured again on Windows.
+
+**Not measured:** startup, overlay latency on Windows, disk writes, wakeups, battery use, and anything on Windows or macOS.
 
 ### 27 December 2026, hardware collectors
 

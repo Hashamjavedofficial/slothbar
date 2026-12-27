@@ -21,3 +21,6 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Network totals per minute in a local SQLite database.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
 - A basic window that shows live readings and the busiest processes.
+- Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
+- An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
+- Privacy mode in the network overlay, which hides addresses.

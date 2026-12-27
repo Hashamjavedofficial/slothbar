@@ -28,10 +28,11 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Network totals per minute | Tested | Automated tests in CI |
 | Command line tool | Real | CI sample only |
 | Basic window | Real, on a virtual display | Not opened yet |
+| Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 
 ## What does not exist yet
 
-Taskbar strip, tray icon, overlays, inspector, settings screen, quotas, reports, speeds per application, speed tests, public IP address, notifications, start at login, packages and releases.
+Taskbar strip, tray icon, settings screen, quotas, reports, speeds per application, speed tests, public IP address, notifications, start at login, packages and releases.
 
 ## Next
 
