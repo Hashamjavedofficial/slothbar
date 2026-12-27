@@ -7,7 +7,7 @@ use slothbar_analytics::calendar::Period;
 use slothbar_core::usage::{Cycle, PlanScope, ReportFormat, Retention};
 use slothbar_storage::{DeleteScope, DeletionPreview, StorageError};
 use slothbar_ui::Notice;
-use slothbar_ui::records::{Answers, Deletion, Forget, Periods, Question, Reply};
+use slothbar_ui::records::{Answers, Deletion, Forget, Periods, Question, Reply, SPEED_TEST_DAYS};
 use slothbar_usage::{Answer, UsageQueries, UsageService};
 
 /// Why there are no answers without a database.
@@ -234,6 +234,10 @@ fn answer(
             first_day,
             last_day,
         } => Reply::Usage(dates(queries, scope, *first_day, *last_day, now)?),
+        Question::SpeedTests => {
+            let since = now - SPEED_TEST_DAYS * DAY;
+            Reply::SpeedTests(queries.history().speed_tests(since, i64::MAX)?)
+        }
         Question::Connection(range) => Reply::Connection(queries.connection(*range)?),
         Question::Activity(at) => Reply::Activity(queries.past_activity(*at, now, retention)?),
     };

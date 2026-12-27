@@ -6,7 +6,11 @@ use slothbar_analytics::TimeRange;
 use slothbar_analytics::calendar::Period;
 use slothbar_analytics::usage::RangeUsage;
 use slothbar_analytics::view::{ConnectionHistory, PastActivity};
+use slothbar_core::speed::SpeedTestResult;
 use slothbar_core::usage::{Cycle, PlanScope};
+
+/// How far back the results of speed tests are shown.
+pub const SPEED_TEST_DAYS: i64 = 90;
 
 /// Something a page wants to know from saved history.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +37,8 @@ pub enum Question {
     Connection(TimeRange),
     /// What ran at a moment, in UTC milliseconds.
     Activity(i64),
+    /// The speed tests of the last [`SPEED_TEST_DAYS`] days.
+    SpeedTests,
     /// How much would be deleted.
     Deletion(Forget),
 }
@@ -46,6 +52,8 @@ pub enum Reply {
     Connection(ConnectionHistory),
     /// To [`Question::Activity`].
     Activity(PastActivity),
+    /// To [`Question::SpeedTests`], oldest first.
+    SpeedTests(Vec<SpeedTestResult>),
     /// To [`Question::Deletion`].
     Deletion(Deletion),
 }
@@ -94,6 +102,15 @@ impl Answers {
             .iter()
             .find(|(asked, _)| asked == question)
             .map(|(_, answer)| answer.as_ref().map_err(String::as_str))
+    }
+
+    /// Saved results of speed tests, oldest first. Empty until they are known.
+    #[must_use]
+    pub fn speed_tests(&self) -> &[SpeedTestResult] {
+        match self.get(&Question::SpeedTests) {
+            Some(Ok(Reply::SpeedTests(results))) => results,
+            _ => &[],
+        }
     }
 
     /// How much `what` would delete, once that is known.

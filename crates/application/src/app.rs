@@ -254,6 +254,8 @@ impl App {
             Action::SetPaused(paused) => self.background.borrow_mut().set_paused(paused),
             Action::SetAutostart(enabled) => self.background.borrow_mut().set_autostart(enabled),
             Action::Delete(what) => self.background.borrow_mut().delete(what),
+            Action::StartSpeedTest => self.background.borrow_mut().start_speed_test(),
+            Action::StopSpeedTest => self.background.borrow().stop_speed_test(),
             Action::ExportReport {
                 title,
                 scope,
@@ -402,6 +404,7 @@ impl eframe::App for App {
         }
         let now = background.clock.now();
         let history = |metric, since| points(&background, metric, now, since);
+        let speed_test = background.speed_test();
         let usage = background.usage.as_ref().map(UsageService::view);
         let view = View {
             snapshot: &snapshot,
@@ -414,6 +417,7 @@ impl eframe::App for App {
             host: &background.host,
             records: background.records.answers(),
             usage: usage.as_deref(),
+            speed_test: &speed_test,
         };
         let mut actions = Vec::new();
         if !self.hidden {

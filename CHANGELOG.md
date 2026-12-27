@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Speed tests on the network page, with the results of the last 90 days, a graph and the comparison with the internet plan. Before Measurement Lab is used, SlothBar explains that it publishes the results and asks.
+- The public address on the network page, and settings for it, the internet plan and the Wi-Fi name.
 - Measurement engine with one worker per collector, demand-driven sampling, bounded history and clean shutdown.
 - Processor, memory, disk, storage, process, temperature and network adapter readings.
 - Core types, processor power, installed, cached and compressed memory, memory pressure, disk operations and activity, where the system gives them.

@@ -360,6 +360,18 @@ fn limit(ui: &mut Ui, view: &View<'_>, name: &str, bytes: &mut Option<u64>) {
         UnitBase::Decimal => (1e9, " GB"),
         UnitBase::Binary => (1_073_741_824.0, " GiB"),
     };
+    optional_amount(ui, view, name, bytes, (size, unit), "Unlimited");
+}
+
+/// A number in units of a given size, or nothing.
+pub(super) fn optional_amount(
+    ui: &mut Ui,
+    view: &View<'_>,
+    name: &str,
+    bytes: &mut Option<u64>,
+    (size, unit): (f64, &str),
+    none: &str,
+) {
     ui.horizontal(|ui| {
         let mut on = bytes.is_some();
         let tick = ui.checkbox(&mut on, "");
@@ -369,7 +381,7 @@ fn limit(ui: &mut Ui, view: &View<'_>, name: &str, bytes: &mut Option<u64>) {
         }
         let _ = tick.accessible_name(name);
         let Some(bytes) = bytes else {
-            ui.label(caption("Unlimited", view.palette));
+            ui.label(caption(none, view.palette));
             return;
         };
         let mut amount = *bytes as f64 / size;
