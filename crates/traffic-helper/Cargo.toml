@@ -1,0 +1,15 @@
+[package]
+name = "slothbar-traffic-helper"
+description = "Counts bytes per process on Windows with administrator rights, and nothing else"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[target.'cfg(windows)'.dependencies]
+slothbar-native.workspace = true

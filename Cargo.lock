@@ -3380,6 +3380,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "slothbar-traffic-helper"
+version = "0.1.0-dev"
+dependencies = [
+ "slothbar-native",
+]
+
+[[package]]
 name = "slothbar-ui"
 version = "0.1.0-dev"
 dependencies = [

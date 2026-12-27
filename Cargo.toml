@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-default-members = ["crates/application", "crates/cli"]
+default-members = ["crates/application", "crates/cli", "crates/traffic-helper"]
 
 [workspace.package]
 version = "0.1.0-dev"
@@ -20,6 +20,7 @@ slothbar-platform = { path = "crates/platform" }
 slothbar-hardware = { path = "crates/hardware" }
 slothbar-storage = { path = "crates/storage" }
 slothbar-theme = { path = "crates/theme" }
+slothbar-traffic-helper = { path = "crates/traffic-helper" }
 slothbar-ui = { path = "crates/ui" }
 slothbar-widgets = { path = "crates/widgets" }
 

@@ -2,12 +2,15 @@
 
 pub mod apps;
 pub mod counters;
+pub mod elevation;
 pub mod gpu;
 pub mod memory;
 pub mod network;
+pub mod pipe;
 pub mod power;
 pub mod processes;
 pub mod processors;
+pub mod trace;
 pub mod wifi;
 
 use std::io;
