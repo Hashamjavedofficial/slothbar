@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use crate::reading::Reading;
+use crate::reading::{Reading, Unavailable};
 use crate::sample::{
     GpuEngineKind, ProcessGpu, ProcessGpuTable, ProcessKey, ProcessNetwork, ProcessNetworkTable,
     ProcessRole, ProcessSample, ProcessTable, TransferRate,
@@ -107,6 +107,17 @@ pub struct NetworkUsage {
     pub connections: Reading<u32>,
 }
 
+impl From<&ProcessNetwork> for NetworkUsage {
+    fn from(entry: &ProcessNetwork) -> Self {
+        Self {
+            rate: entry.rate.clone(),
+            received: entry.received.clone(),
+            transmitted: entry.transmitted.clone(),
+            connections: entry.connections.clone(),
+        }
+    }
+}
+
 /// Groups `processes` and adds up what each group uses.
 ///
 /// `gpu` and `network` are the matching per-process tables, or why there are none. `device`
@@ -131,6 +142,12 @@ pub fn group(
         Reading::Available(table) => table.entries.iter().map(|e| (e.process, e)).collect(),
         Reading::Unavailable(_) => HashMap::new(),
     };
+
+    let absent = absent_usage(
+        network
+            .value()
+            .map_or(&ProcessNetworkTable::default(), |t| t),
+    );
 
     // A BTreeMap gives the result a stable order.
     let mut groups: BTreeMap<ProcessKey, Vec<&ProcessSample>> = BTreeMap::new();
@@ -161,9 +178,11 @@ pub fn group(
                             Reading::Unavailable(reason) => reason.clone().into(),
                         },
                         network: match network {
-                            Reading::Available(_) => Reading::Available(network_usage(
-                                network_entries.get(&process.key).copied(),
-                            )),
+                            Reading::Available(_) => Reading::Available(
+                                network_entries
+                                    .get(&process.key)
+                                    .map_or_else(|| absent.clone(), |entry| (*entry).into()),
+                            ),
                             Reading::Unavailable(reason) => reason.clone().into(),
                         },
                     },
@@ -268,32 +287,46 @@ fn total(
             Reading::Available(_) => Reading::Available(gpu_usage(gpu_entries)),
             Reading::Unavailable(reason) => reason.clone().into(),
         },
-        network: sum(
-            usage().map(|u| u.network.clone()),
-            network_usage(None),
-            |a, b| NetworkUsage {
-                rate: sum(
-                    [a.rate, b.rate].into_iter(),
-                    TransferRate::default(),
-                    |a, b| TransferRate {
-                        received: a.received + b.received,
-                        transmitted: a.transmitted + b.transmitted,
-                    },
-                ),
-                received: sum([a.received, b.received].into_iter(), 0, u64::saturating_add),
-                transmitted: sum(
-                    [a.transmitted, b.transmitted].into_iter(),
-                    0,
-                    u64::saturating_add,
-                ),
-                connections: sum(
-                    [a.connections, b.connections].into_iter(),
-                    0,
-                    u32::saturating_add,
-                ),
+        network: network_total(members),
+    }
+}
+
+/// Adds up each network value on its own. A provider can count connections without being allowed
+/// to measure bytes, and those bytes must stay missing.
+fn network_total(members: &[Member]) -> Reading<NetworkUsage> {
+    let mut known = Vec::with_capacity(members.len());
+    for member in members {
+        match &member.usage.network {
+            Reading::Available(usage) => known.push(usage),
+            Reading::Unavailable(reason) => return reason.clone().into(),
+        }
+    }
+    let known = || known.iter();
+    Reading::Available(NetworkUsage {
+        rate: sum(
+            known().map(|usage| usage.rate.clone()),
+            TransferRate::default(),
+            |a, b: TransferRate| TransferRate {
+                received: a.received + b.received,
+                transmitted: a.transmitted + b.transmitted,
             },
         ),
-    }
+        received: sum(
+            known().map(|usage| usage.received.clone()),
+            0,
+            u64::saturating_add,
+        ),
+        transmitted: sum(
+            known().map(|usage| usage.transmitted.clone()),
+            0,
+            u64::saturating_add,
+        ),
+        connections: sum(
+            known().map(|usage| usage.connections.clone()),
+            0,
+            u32::saturating_add,
+        ),
+    })
 }
 
 /// Combines entries of one or more processes. Shares of the same engine add up, and different
@@ -357,28 +390,43 @@ fn gpu_usage(entries: &[&ProcessGpu]) -> GpuUsage {
     }
 }
 
-/// A process that is missing from a working table used no network.
-fn network_usage(entry: Option<&ProcessNetwork>) -> NetworkUsage {
-    match entry {
-        Some(entry) => NetworkUsage {
-            rate: entry.rate.clone(),
-            received: entry.received.clone(),
-            transmitted: entry.transmitted.clone(),
-            connections: entry.connections.clone(),
-        },
-        None => NetworkUsage {
-            rate: Reading::Available(TransferRate::default()),
-            received: Reading::Available(0),
-            transmitted: Reading::Available(0),
-            connections: Reading::Available(0),
-        },
+/// What to report for a process that is not in `table`.
+///
+/// It used no network, so each value is zero, but only if the provider measures that value at
+/// all. Otherwise the value is missing for the same reason as everywhere else.
+fn absent_usage(table: &ProcessNetworkTable) -> NetworkUsage {
+    fn absent<'a, T: 'a>(
+        mut readings: impl Iterator<Item = &'a Reading<T>> + Clone,
+        fallback: Option<&Unavailable>,
+        zero: T,
+    ) -> Reading<T> {
+        if readings.clone().any(|reading| reading.value().is_some()) {
+            return Reading::Available(zero);
+        }
+        match readings.find_map(Reading::reason).or(fallback) {
+            Some(reason) => reason.clone().into(),
+            None => Reading::Available(zero),
+        }
+    }
+    let entries = table.entries.iter();
+    // With no entries, the unattributed rate still tells whether bytes are measured.
+    let bytes = table.unattributed.reason();
+    NetworkUsage {
+        rate: absent(
+            entries.clone().map(|entry| &entry.rate),
+            bytes,
+            TransferRate::default(),
+        ),
+        received: absent(entries.clone().map(|entry| &entry.received), bytes, 0),
+        transmitted: absent(entries.clone().map(|entry| &entry.transmitted), bytes, 0),
+        connections: absent(entries.map(|entry| &entry.connections), None, 0),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reading::{Unavailable, UnavailableKind};
+    use crate::reading::UnavailableKind;
 
     fn process(pid: u32, started_at: u64, parent: u32, name: &str, cpu: f32) -> ProcessSample {
         ProcessSample {
@@ -513,5 +561,66 @@ mod tests {
             apps[0].usage.network.reason().map(|reason| reason.kind),
             Some(UnavailableKind::PermissionDenied)
         );
+    }
+
+    #[test]
+    fn connections_without_measured_bytes_never_show_zero_speed() {
+        let denied = || Unavailable::new(UnavailableKind::PermissionDenied);
+        let table = |entries| {
+            Reading::Available(Arc::new(ProcessNetworkTable {
+                entries,
+                unattributed: denied().into(),
+                ..ProcessNetworkTable::default()
+            }))
+        };
+        let entry = ProcessNetwork {
+            process: ProcessKey {
+                pid: 10,
+                started_at: 100,
+            },
+            rate: denied().into(),
+            received: denied().into(),
+            transmitted: denied().into(),
+            connections: Reading::Available(3),
+        };
+        // Process 11 belongs to the same application and has no connections.
+        let processes = ProcessTable {
+            processes: vec![
+                process(10, 100, 1, "a", 0.0),
+                process(11, 101, 10, "a", 0.0),
+            ],
+        };
+        for (entries, connections) in [(vec![entry], 3), (Vec::new(), 0)] {
+            let apps = group(&processes, &Reading::unsupported(), &table(entries), None);
+            let members = apps[0].members.iter().map(|member| &member.usage);
+            for usage in members.chain([&apps[0].usage]) {
+                let network = usage.network.value().expect("has a reading");
+                assert_eq!(
+                    network.rate.reason().map(|reason| reason.kind),
+                    Some(UnavailableKind::PermissionDenied)
+                );
+                assert!(network.received.value().is_none());
+            }
+            let total = apps[0].usage.network.value().expect("has a reading");
+            assert_eq!(total.connections, Reading::Available(connections));
+        }
+    }
+
+    #[test]
+    fn a_process_without_traffic_is_zero_when_bytes_are_measured() {
+        let network = ProcessNetworkTable {
+            unattributed: Reading::Available(TransferRate::default()),
+            ..ProcessNetworkTable::default()
+        };
+        let apps = group(
+            &ProcessTable {
+                processes: vec![process(10, 100, 1, "a", 0.0)],
+            },
+            &Reading::unsupported(),
+            &Reading::Available(Arc::new(network)),
+            None,
+        );
+        let usage = apps[0].usage.network.value().expect("has a reading");
+        assert_eq!(usage.rate, Reading::Available(TransferRate::default()));
     }
 }

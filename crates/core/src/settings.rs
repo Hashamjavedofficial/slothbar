@@ -58,6 +58,7 @@ impl Settings {
     pub fn normalize(&mut self) {
         self.units.precision = self.units.precision.min(3);
         self.layout.normalize();
+        self.overlays.normalize();
         let mut names: Vec<String> = Vec::new();
         self.profiles.retain_mut(|profile| {
             profile.name = profile.name.trim().to_owned();

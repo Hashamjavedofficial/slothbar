@@ -1,4 +1,6 @@
 //! Names and icons of applications, looked up only for the rows a view shows.
+//!
+//! [`crate::applications`] decides which processes belong to one application.
 
 use std::sync::Arc;
 

@@ -151,6 +151,16 @@ pub struct OverlaySettings {
 }
 
 impl OverlaySettings {
+    /// Brings remembered sizes into a range that stays usable on any screen.
+    pub(crate) fn normalize(&mut self) {
+        for view in self.views.values_mut() {
+            if let Some([width, height]) = &mut view.size {
+                *width = (*width).clamp(240, 4096);
+                *height = (*height).clamp(160, 4096);
+            }
+        }
+    }
+
     /// The remembered state of `kind`, or its defaults.
     #[must_use]
     pub fn view(&self, kind: OverlayKind) -> OverlayPreferences {
@@ -186,5 +196,15 @@ mod tests {
         let loaded: OverlaySettings = toml::from_str(&text).expect("parses");
         assert_eq!(loaded, settings);
         assert_eq!(loaded.view(OverlayKind::Cpu).sort, AppColumn::Cpu);
+    }
+
+    #[test]
+    fn a_size_from_an_edited_file_stays_usable() {
+        let mut settings = OverlaySettings::default();
+        let mut cpu = settings.view(OverlayKind::Cpu);
+        cpu.size = Some([0, u32::MAX]);
+        settings.views.insert(OverlayKind::Cpu, cpu);
+        settings.normalize();
+        assert_eq!(settings.view(OverlayKind::Cpu).size, Some([240, 4096]));
     }
 }
