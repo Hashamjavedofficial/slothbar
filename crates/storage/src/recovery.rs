@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Backup, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, backup::Backup, params};
 
 use crate::{History, StorageError, schema};
 
@@ -184,7 +184,7 @@ fn copy_whole(from: &Path, to: &Path) -> Result<(), StorageError> {
     Ok(copied?)
 }
 
-pub(crate) fn open_copy(path: &Path) -> Result<Connection, StorageError> {
+fn open_copy(path: &Path) -> Result<Connection, StorageError> {
     Ok(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -199,28 +199,37 @@ fn verify(path: &Path) -> Result<(), StorageError> {
 
 pub(crate) fn back_up_to(connection: &Connection, target: &Path) -> Result<(), StorageError> {
     let temporary = with_suffix(target, ".new");
-    remove_if_present(&temporary)?;
-    let written = (|| {
-        let name = temporary.to_str().ok_or_else(|| {
-            StorageError::Io(std::io::Error::new(
-                ErrorKind::InvalidInput,
-                "the folder name is not valid text",
-            ))
-        })?;
-        connection.execute("VACUUM INTO ?1", params![name])?;
-        verify(&temporary)?;
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&temporary)?
-            .sync_all()?;
-        fs::rename(&temporary, target)?;
-        Ok(())
-    })();
+    let written = copy_database(connection, &temporary)
+        .and_then(|()| verify(&temporary))
+        .and_then(|()| put_in_place(&temporary, target));
     if written.is_err() {
         // The error matters more than a leftover file, which the next backup removes.
         let _ = fs::remove_file(&temporary);
     }
     written
+}
+
+/// Writes a compact copy of the database to `target`, in place of an unfinished earlier one.
+fn copy_database(connection: &Connection, target: &Path) -> Result<(), StorageError> {
+    remove_if_present(target)?;
+    remove_if_present(&with_suffix(target, "-journal"))?;
+    let name = target.to_str().ok_or_else(|| {
+        StorageError::Io(std::io::Error::new(
+            ErrorKind::InvalidInput,
+            "the folder name is not valid text",
+        ))
+    })?;
+    connection.execute("VACUUM INTO ?1", params![name])?;
+    Ok(())
+}
+
+/// Moves a finished file to `target` once it is on the disk.
+fn put_in_place(finished: &Path, target: &Path) -> Result<(), StorageError> {
+    fs::OpenOptions::new()
+        .write(true)
+        .open(finished)?
+        .sync_all()?;
+    Ok(fs::rename(finished, target)?)
 }
 
 pub(crate) fn backup_path(database: &Path) -> PathBuf {
@@ -310,7 +319,7 @@ fn is_copy(database: &Path, file: &Path) -> bool {
         .strip_prefix(&*stem.to_string_lossy())
         .and_then(|rest| rest.strip_prefix('.'))
         .and_then(|rest| {
-            ["", "-wal", "-shm", ".new"]
+            ["", "-wal", "-shm", "-journal", ".new", ".new-journal"]
                 .iter()
                 .find_map(|suffix| rest.strip_suffix(suffix)?.strip_suffix(".db"))
         })
@@ -325,6 +334,43 @@ fn is_copy(database: &Path, file: &Path) -> bool {
                 rest.is_empty() || rest.strip_prefix('-').is_some_and(is_number)
             })
         })
+}
+
+/// Runs `change` on a copy and leaves nothing of the old content in the file, if `needed` says that
+/// there is something to do.
+///
+/// A new file is prepared and then takes the place of the copy. If the program stops halfway, the
+/// copy is as it was, and the next call starts again.
+pub(crate) fn change_copy(
+    copy: &Path,
+    needed: impl FnOnce(&Connection) -> Result<bool, StorageError>,
+    change: impl FnOnce(&Transaction<'_>) -> Result<(), StorageError>,
+) -> Result<(), StorageError> {
+    // An interrupted change of an earlier version can have left a journal. SQLite undoes that
+    // change when it may write, and otherwise refuses to read.
+    let connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    if !needed(&connection)? {
+        return Ok(());
+    }
+    let replacement = with_suffix(copy, ".new");
+    let prepared = (|| {
+        copy_database(&connection, &replacement)?;
+        drop(connection);
+        let mut new = Connection::open_with_flags(&replacement, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        // An unfinished file is thrown away, so nothing has to be written down to undo changes.
+        new.pragma_update(None, "journal_mode", "MEMORY")?;
+        let transaction = new.transaction()?;
+        change(&transaction)?;
+        transaction.commit()?;
+        new.execute_batch("VACUUM")?;
+        drop(new);
+        put_in_place(&replacement, copy)
+    })();
+    if prepared.is_err() {
+        // The error matters more than a leftover file, which the next attempt removes.
+        let _ = fs::remove_file(&replacement);
+    }
+    prepared
 }
 
 pub(crate) fn remove_copies(database: &Path) -> Result<(), StorageError> {

@@ -1,9 +1,10 @@
 //! Breaks, wrong dates and the rules that decide when old history may expire.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rusqlite::Connection;
 use slothbar_core::sample::{
     InterfaceKind, InterfaceSample, NetworkSample, ProcessKey, ProcessSample, ProcessTable,
     ResolvedSelection,
@@ -142,6 +143,22 @@ fn a_clock_that_is_often_wrong_does_not_become_trusted() {
     }
 }
 
+/// SlothBar is used for the first time while the date is wrong, and the same date comes back.
+#[test]
+fn a_wrong_date_at_the_first_use_is_not_trusted() {
+    let mut recorder = Recorder::new(History::in_memory().expect("opens"), SessionId(2));
+    let mut monotonic = 0;
+    let wrong = NOW + 8000 * DAY;
+    run(&mut recorder, &mut monotonic, wrong, 70);
+    run(&mut recorder, &mut monotonic, NOW + 60 * MINUTE, 70);
+    let before = received(&recorder, "lan");
+    run(&mut recorder, &mut monotonic, wrong + 120 * MINUTE, 70);
+    assert!(
+        received(&recorder, "lan") >= before,
+        "recent history expired"
+    );
+}
+
 /// Records `history` for two minutes from [`NOW`] on, while a program with a telling name runs.
 fn record_applications(history: History) -> Recorder {
     let options = RecorderOptions {
@@ -237,4 +254,64 @@ fn application_history_expires_in_copies() {
         assert_eq!(traffic(file), before);
     }
     assert!(fs::read(&damaged).expect("reads") == evidence);
+}
+
+/// Leaves `file` as it is when the program is killed while it deletes from it. SQLite keeps what it
+/// needs to undo the deletion in a journal next to the file.
+fn interrupt_a_deletion(file: &Path) -> PathBuf {
+    let journal = PathBuf::from(format!("{}-journal", file.display()));
+    let aside = |path: &Path| PathBuf::from(format!("{}.aside", path.display()));
+    let connection = Connection::open(file).expect("opens");
+    connection
+        .execute_batch(
+            "PRAGMA cache_size = 1; BEGIN; DELETE FROM process_minute; DELETE FROM process;
+             CREATE TABLE filler AS WITH RECURSIVE number (n) AS
+             (SELECT 1 UNION ALL SELECT n + 1 FROM number WHERE n < 200)
+             SELECT randomblob(4000) FROM number;",
+        )
+        .expect("deletes");
+    fs::copy(file, aside(file)).expect("copies");
+    fs::copy(&journal, aside(&journal)).expect("copies the journal");
+    drop(connection);
+    fs::rename(aside(file), file).expect("moves");
+    fs::rename(aside(&journal), &journal).expect("moves the journal");
+    journal
+}
+
+/// A history with a copy from before a restore, whose cleanup was interrupted.
+fn with_interrupted_copy(folder: &Path) -> (Recorder, PathBuf, PathBuf) {
+    let path = folder.join("history.db");
+    let recorder = record_applications(History::open(&path).expect("opens"));
+    recorder
+        .with_history(History::back_up)
+        .expect("makes a backup");
+    recorder.restore_backup().expect("restores");
+    let copy = path.with_file_name("history.before-restore.db");
+    let journal = interrupt_a_deletion(&copy);
+    (recorder, copy, journal)
+}
+
+/// The next cleanup must finish what the interrupted one began.
+#[test]
+fn an_interrupted_cleanup_of_a_copy_is_repeated() {
+    let folder = tempfile::tempdir().expect("creates a directory");
+    let (mut recorder, copy, _) = with_interrupted_copy(folder.path());
+    let mut monotonic = 120_000;
+    run(&mut recorder, &mut monotonic, NOW + 8 * DAY, 200);
+    let rows: i64 = Connection::open(&copy)
+        .and_then(|copy| {
+            copy.query_row("SELECT count(*) FROM process_minute", [], |row| row.get(0))
+        })
+        .expect("reads");
+    assert_eq!(rows, 0, "the copy keeps application history");
+}
+
+/// The journal of an interrupted cleanup can contain the names of programs.
+#[test]
+fn deleting_history_removes_the_journal_of_a_copy() {
+    let folder = tempfile::tempdir().expect("creates a directory");
+    let (recorder, copy, journal) = with_interrupted_copy(folder.path());
+    recorder.delete(&DeleteScope::Everything).expect("deletes");
+    assert!(!copy.exists());
+    assert!(!journal.exists(), "the journal stays");
 }

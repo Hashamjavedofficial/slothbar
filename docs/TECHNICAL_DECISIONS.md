@@ -110,7 +110,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** traffic stops while a computer sleeps, but not while only SlothBar is closed. Comparing the wall clock with the time the computer was awake tells the two apart. Without this, a forecast would treat a night asleep as missing data, or a day without SlothBar as a day without traffic. While SlothBar runs, the comparison uses the system's own count of time since the start and not the wall clock, because a corrected date is not time without power.
 
-**A date that jumps is not trusted at once.** Retention deletes history by date, so a clock that is years ahead for an hour could delete everything. If the date is more than three days from the previous cleanup, traffic and metrics are not moved or deleted until it was seen there on three days of use, each at most 60 days after the one before. The price is that old history stays a little longer after a break. Application history is private and has no such delay, so a wrong clock can delete it early.
+**A date that jumps is not trusted at once.** Retention deletes history by date, so a clock that is years ahead for an hour could delete everything. If the date is more than three days from the previous cleanup, traffic and metrics are not moved or deleted until it was seen there on three days of use, each at most 60 days after the one before. A new history starts the same way. The price is that old history stays a little longer after a break. Application history is private and has no such delay, so a wrong clock can delete it early.
 
 ## 21. `pdf-writer` for PDF reports (2026-12-27)
 

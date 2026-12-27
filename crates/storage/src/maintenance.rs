@@ -1,7 +1,6 @@
 use std::fs;
-use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, Transaction, params};
+use rusqlite::{Connection, Transaction, params};
 use slothbar_core::SourceId;
 use slothbar_core::usage::Retention;
 
@@ -109,14 +108,20 @@ impl History {
         retention: Retention,
     ) -> Result<(), StorageError> {
         let days = i64::from(retention.limited().application_days);
-        let transaction = self.connection.transaction()?;
         let before = (now.div_euclid(DAY_MILLIS) - days) * MINUTES_PER_DAY;
-        delete_applications(&transaction, before)?;
-        transaction.commit()?;
+        self.overwriting_deleted(|connection| {
+            let transaction = connection.transaction()?;
+            delete_applications(&transaction, before)?;
+            Ok(transaction.commit()?)
+        })?;
         if let Some(path) = &self.path {
             for copy in recovery::intact_copies(path)? {
                 // An unreadable copy must not stop the cleanup of the history itself.
-                if let Err(error) = expire_applications_in_copy(&copy, before) {
+                if let Err(error) = recovery::change_copy(
+                    &copy,
+                    |connection| has_applications(connection, before),
+                    |transaction| delete_applications(transaction, before),
+                ) {
                     tracing::warn!(%error, "a copy keeps old application history");
                 }
             }
@@ -187,12 +192,7 @@ impl History {
 
     /// Deletes `scope` from the database and removes the copies that still contain it.
     pub(crate) fn delete(&mut self, scope: &DeleteScope) -> Result<(), StorageError> {
-        // Overwrite deleted content, so that it cannot be read back from the file.
-        self.connection.pragma_update(None, "secure_delete", true)?;
-        let deleted = self.delete_rows(scope);
-        self.connection
-            .pragma_update(None, "secure_delete", false)?;
-        deleted?;
+        self.overwriting_deleted(|connection| delete_rows(connection, scope))?;
         if let Some(path) = &self.path {
             recovery::remove_copies(path)?;
         }
@@ -206,62 +206,16 @@ impl History {
         Ok(())
     }
 
-    fn delete_rows(&mut self, scope: &DeleteScope) -> Result<(), StorageError> {
-        let transaction = self.connection.transaction()?;
-        match scope {
-            DeleteScope::Everything => transaction.execute_batch(
-                "DELETE FROM traffic_minute; DELETE FROM traffic_hour; DELETE FROM traffic_day;
-                 DELETE FROM source;
-                 DELETE FROM metric_minute; DELETE FROM metric_hour; DELETE FROM metric_day;
-                 DELETE FROM span; DELETE FROM alert; DELETE FROM outage;
-                 DELETE FROM speed_test;
-                 DELETE FROM process_minute; DELETE FROM process_minute_summary;
-                 DELETE FROM process;",
-            )?,
-            DeleteScope::Before(moment) => {
-                for (level, width) in LEVELS {
-                    for table in ["traffic", "metric"] {
-                        transaction.execute(
-                            &format!("DELETE FROM {table}_{level} WHERE {level} < ?1"),
-                            [divide_up(*moment, width)],
-                        )?;
-                    }
-                }
-                delete_applications(&transaction, divide_up(*moment, 60_000))?;
-                // Stretches overlap if the clock was set back. Keep the longest rest of each kind.
-                transaction.execute(
-                    "INSERT INTO span (kind, start_ms, end_ms)
-                     SELECT kind, ?1, max(end_ms) FROM span
-                     WHERE start_ms < ?1 AND end_ms > ?1 GROUP BY kind
-                     ON CONFLICT DO UPDATE SET end_ms = max(end_ms, excluded.end_ms)",
-                    [moment],
-                )?;
-                transaction.execute("DELETE FROM span WHERE start_ms < ?1", [moment])?;
-                transaction.execute("DELETE FROM outage WHERE started_ms < ?1", [moment])?;
-                transaction.execute("DELETE FROM speed_test WHERE finished_ms < ?1", [moment])?;
-            }
-            DeleteScope::Source(source) => {
-                for (level, _) in LEVELS {
-                    transaction.execute(
-                        &format!(
-                            "DELETE FROM traffic_{level}
-                             WHERE source_id = (SELECT id FROM source WHERE key = ?1)"
-                        ),
-                        [source.as_str()],
-                    )?;
-                }
-                transaction.execute("DELETE FROM source WHERE key = ?1", [source.as_str()])?;
-            }
-            DeleteScope::Applications => {
-                delete_applications(&transaction, i64::MAX)?;
-                transaction.execute(
-                    "DELETE FROM span WHERE kind = ?1",
-                    [crate::SpanKind::Applications.code()],
-                )?;
-            }
-        }
-        transaction.commit()?;
-        Ok(())
+    /// Runs `delete` so that SQLite overwrites what it deletes, instead of leaving it in the file.
+    fn overwriting_deleted(
+        &mut self,
+        delete: impl FnOnce(&mut Connection) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
+        self.connection.pragma_update(None, "secure_delete", true)?;
+        let deleted = delete(&mut self.connection);
+        self.connection
+            .pragma_update(None, "secure_delete", false)?;
+        deleted
     }
 
     /// The disk space in use. Zero for a database in memory.
@@ -336,25 +290,71 @@ fn roll_up(
     Ok(())
 }
 
-fn expire_applications_in_copy(copy: &Path, before: i64) -> Result<(), StorageError> {
-    // Copies hardly ever have something to delete, so look without changing the file.
-    let has_old = {
-        let connection = recovery::open_copy(copy)?;
-        // The first version of the database had no application history.
-        connection.table_exists(None, "process_minute")?
-            && connection
-                .prepare("SELECT 1 FROM process_minute WHERE minute < ?1 LIMIT 1")?
-                .exists([before])?
-    };
-    if has_old {
-        let mut connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        // Overwrite deleted content, so that it cannot be read back from the file.
-        connection.pragma_update(None, "secure_delete", true)?;
-        let transaction = connection.transaction()?;
-        delete_applications(&transaction, before)?;
-        transaction.commit()?;
+fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), StorageError> {
+    let transaction = connection.transaction()?;
+    match scope {
+        DeleteScope::Everything => transaction.execute_batch(
+            "DELETE FROM traffic_minute; DELETE FROM traffic_hour; DELETE FROM traffic_day;
+                 DELETE FROM source;
+                 DELETE FROM metric_minute; DELETE FROM metric_hour; DELETE FROM metric_day;
+                 DELETE FROM span; DELETE FROM alert; DELETE FROM outage;
+                 DELETE FROM speed_test;
+                 DELETE FROM process_minute; DELETE FROM process_minute_summary;
+                 DELETE FROM process;",
+        )?,
+        DeleteScope::Before(moment) => {
+            for (level, width) in LEVELS {
+                for table in ["traffic", "metric"] {
+                    transaction.execute(
+                        &format!("DELETE FROM {table}_{level} WHERE {level} < ?1"),
+                        [divide_up(*moment, width)],
+                    )?;
+                }
+            }
+            delete_applications(&transaction, divide_up(*moment, 60_000))?;
+            // Stretches overlap if the clock was set back. Keep the longest rest of each kind.
+            transaction.execute(
+                "INSERT INTO span (kind, start_ms, end_ms)
+                     SELECT kind, ?1, max(end_ms) FROM span
+                     WHERE start_ms < ?1 AND end_ms > ?1 GROUP BY kind
+                     ON CONFLICT DO UPDATE SET end_ms = max(end_ms, excluded.end_ms)",
+                [moment],
+            )?;
+            transaction.execute("DELETE FROM span WHERE start_ms < ?1", [moment])?;
+            transaction.execute("DELETE FROM outage WHERE started_ms < ?1", [moment])?;
+            transaction.execute("DELETE FROM speed_test WHERE finished_ms < ?1", [moment])?;
+        }
+        DeleteScope::Source(source) => {
+            for (level, _) in LEVELS {
+                transaction.execute(
+                    &format!(
+                        "DELETE FROM traffic_{level}
+                             WHERE source_id = (SELECT id FROM source WHERE key = ?1)"
+                    ),
+                    [source.as_str()],
+                )?;
+            }
+            transaction.execute("DELETE FROM source WHERE key = ?1", [source.as_str()])?;
+        }
+        DeleteScope::Applications => {
+            delete_applications(&transaction, i64::MAX)?;
+            transaction.execute(
+                "DELETE FROM span WHERE kind = ?1",
+                [crate::SpanKind::Applications.code()],
+            )?;
+        }
     }
+    transaction.commit()?;
     Ok(())
+}
+
+/// Whether there is application history from before the minute `before`.
+fn has_applications(connection: &Connection, before: i64) -> Result<bool, StorageError> {
+    // The first version of the database had none.
+    Ok(connection.table_exists(None, "process_minute")?
+        && connection
+            .prepare("SELECT 1 FROM process_minute WHERE minute < ?1 LIMIT 1")?
+            .exists([before])?)
 }
 
 fn delete_applications(transaction: &Transaction<'_>, before: i64) -> Result<(), StorageError> {

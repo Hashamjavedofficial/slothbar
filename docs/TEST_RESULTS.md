@@ -45,6 +45,9 @@ The rules for deleting old history, checked again after their correction. Linux 
 
 **Found and fixed since:** copies made before a restore or an update kept application history for good. A damaged file that was set aside still does.
 
+- A cleanup of such a copy that was killed was never repeated, its journal stayed after deleting all history, and a few names stayed readable in unused parts of the file. The cleaned copy is now prepared in a file of its own. Killed 180 times, 177 of them halfway, and then left alone once, every copy was clean and whole.
+- The random calendars found one more case in a later run: if SlothBar was first used with a wrong date and that date came back, recent history was deleted. A new history now begins without a trusted date.
+
 **Not tested:** Windows, macOS and a real computer whose clock is changed.
 
 ## 27 December 2026, closing with unsaved changes

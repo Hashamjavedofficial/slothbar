@@ -111,8 +111,6 @@ pub(crate) struct State {
     traffic_spans: SpanTracker,
     application_spans: SpanTracker,
     seen: Option<Seen>,
-    /// When an earlier run last measured something.
-    seen_before: Option<i64>,
     metric_seen: BTreeMap<MetricKey, Timestamp>,
     quality_spans: SpanTracker,
     /// The latest outages, by when they started.
@@ -125,7 +123,7 @@ pub(crate) struct State {
     minute: Option<i64>,
     /// Rows of earlier minutes have left memory. Writing to them again needs a new session key.
     closed_before: i64,
-    first_update: Option<Timestamp>,
+    first_update: Option<Duration>,
     maintained_at: Option<Duration>,
     /// Whether old history stays as it is, because the user's choice is not known.
     keeps_everything: bool,
@@ -176,7 +174,6 @@ impl Recorder {
             traffic_spans: SpanTracker::default(),
             application_spans: SpanTracker::default(),
             seen,
-            seen_before: seen.map(|seen| seen.at),
             metric_seen: BTreeMap::new(),
             quality_spans: SpanTracker::default(),
             outages: BTreeMap::new(),
@@ -358,7 +355,7 @@ impl State {
             self.limit_pending();
             self.failure = result.err().map(|error| error.to_string());
         }
-        self.first_update.get_or_insert(update.at);
+        self.first_update.get_or_insert(update.at.monotonic);
 
         if let Ok(Payload::Network(network)) = &update.result {
             self.see(update.at);
@@ -623,8 +620,7 @@ impl State {
         let since = |then: Option<Duration>| then.map(|then| now.monotonic.saturating_sub(then));
         let due = match since(self.maintained_at) {
             Some(passed) => passed >= MAINTENANCE_INTERVAL,
-            None => since(self.first_update.map(|first| first.monotonic))
-                .is_some_and(|passed| passed >= MAINTENANCE_DELAY),
+            None => since(self.first_update).is_some_and(|passed| passed >= MAINTENANCE_DELAY),
         };
         if due && !self.keeps_everything {
             self.maintained_at = Some(now.monotonic);
@@ -642,14 +638,9 @@ impl State {
     /// Whether the clock is near the time of the previous maintenance, or was seen elsewhere on
     /// enough days. A clock that is years ahead for an hour would otherwise expire all history.
     fn trusts_clock(&self, now: i64) -> Result<bool, StorageError> {
-        let known = match self.history.state(TRUSTED_CLOCK)? {
-            Some(known) => Some(known),
-            // The first maintenance of this database.
-            None => self
-                .seen_before
-                .or(self.first_update.map(|first| first.unix_millis)),
-        };
-        if known.is_some_and(|known| known.abs_diff(now) > PLAUSIBLE_CLOCK_STEP) {
+        // Nothing is known about the clock at first, so a new history begins with a doubt too.
+        let known = self.history.state(TRUSTED_CLOCK)?;
+        if known.is_none_or(|known| known.abs_diff(now) > PLAUSIBLE_CLOCK_STEP) {
             let day = |millis: i64| millis.div_euclid(DAY_MILLIS);
             let earlier = self
                 .history
