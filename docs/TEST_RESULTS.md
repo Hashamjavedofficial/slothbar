@@ -12,9 +12,31 @@ By the author of the change. Nobody else has checked it yet.
 
 **Not tested:** the Windows prompt and measured speeds in the overlay on real Windows.
 
+## 27 December 2026, independent check of overlays without a graphics driver
+
+Release builds of commit 6df7c1f6.
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), with live readings and started with `--background`:
+
+| Check | Result |
+|---|---|
+| 22 checks with real clicks and keys: opening, switching, focus, Escape in the search, a menu and the inspector, fast typing, moving, resizing, title buttons, pinning, two overlays, 10 fast clicks | All passed. Passed again with the main window open, and after it was closed |
+| Opening the main window from a pinned overlay, and closing it again | The overlay and the widget stay at their places |
+| Rounded corners with a compositor (xcompmgr) | Smooth |
+| 150% scaling: widget, network overlay with its menu, inspector | Text, sizes and places correct |
+| Until an overlay is on screen, 7 times | 16 to 20 ms. The old one was gone after 34 to 36 ms |
+| 240 openings | 22 threads and 19 open files before and after. Memory went from 27.9 to 29.5 MB |
+| `cargo test --workspace` | 536 passed, 0 failed, 3 ignored |
+
+**Windows build under Wine 9** with a stand-in taskbar, on a changed copy without UI Automation: overlays opened from the strip and from the floating widget at the right places, switched and closed. The inspector, search, Escape and pinning worked after the overlay had been given the focus by hand, because Wine often did not. An overlay was on screen after 15 to 34 ms. Only the very first one after installing the build took 739 ms, and three later fresh starts did not repeat that.
+
+**Seen, not caused by this change:** while the main window is open, the older drawing shows a black line and black corners around overlays on this machine, with a compositor too. The driver here is a software renderer, so another computer may not show it.
+
+**Not tested:** real Windows, with its transparency, focus, memory and opening time. Also Wayland, macOS, a second display and a screen reader.
+
 ## 27 December 2026, overlays without a graphics driver
 
-**Linux x64** (virtual machine, Openbox), by the author of the change:
+**Linux x64** (virtual machine, Openbox), by the author of the change. The independent check is [above](#27-december-2026-independent-check-of-overlays-without-a-graphics-driver).
 
 | Check | Result |
 |---|---|
