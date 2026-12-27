@@ -103,7 +103,7 @@ fn contacted(settings: &Settings) -> Vec<String> {
     let mut lines = Vec::new();
     if settings.quality.enabled {
         lines.push(format!(
-            "Internet quality checks contact {}, and look up {}.",
+            "Internet quality checks contact {} and your router, and ask the name servers of your system for {}.",
             network::server_names(&settings.quality.targets),
             settings.quality.dns_name
         ));
