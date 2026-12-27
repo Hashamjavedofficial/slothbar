@@ -1,0 +1,560 @@
+//! Creates the windows and keeps them up to date.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashSet};
+use std::num::NonZeroU32;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use egui::viewport::ViewportOutput;
+use egui::{
+    Context, FullOutput, ImmediateViewport, OrderedViewportIdMap, RawInput, Rect, TexturesDelta,
+    Ui, ViewportBuilder, ViewportCommand, ViewportEvent, ViewportId, ViewportInfo,
+};
+use egui_winit::accesskit_winit;
+use softbuffer::Surface;
+use winit::application::ApplicationHandler;
+use winit::error::EventLoopError;
+use winit::event::{StartCause, WindowEvent};
+use winit::event_loop::{
+    ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy, OwnedDisplayHandle,
+};
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
+use winit::window::{Theme, Window, WindowId};
+
+use crate::UserEvent;
+use crate::raster::{Canvas, Textures};
+
+/// Drawing more often than this would not be visible.
+const FRAME: Duration = Duration::from_millis(15);
+/// How long to wait for the system to confirm that the windows are gone.
+const LAST_WORDS: Duration = Duration::from_millis(500);
+
+/// What runs in [`run`].
+pub trait Program {
+    /// Runs one frame. `ui` belongs to no window and is never drawn. Show windows with
+    /// [`Context::show_viewport_immediate`], and end with [`ViewportCommand::Close`] for
+    /// [`ViewportId::ROOT`].
+    fn frame(&mut self, ui: &mut Ui);
+}
+
+/// Runs a program until it closes itself. The event loop can be used again afterwards.
+///
+/// # Errors
+///
+/// Fails if the system ends the connection to its windows.
+pub fn run<P: Program>(
+    event_loop: &mut EventLoop<UserEvent>,
+    start: impl FnOnce(&Context) -> P,
+) -> Result<(), EventLoopError> {
+    let context = Context::default();
+    context.set_embed_viewports(false);
+    if let Ok(passes) = 2.try_into() {
+        // Allows a repeated pass before anything is shown, as eframe does.
+        context.options_mut(|options| options.max_passes = passes);
+    }
+    let proxy = Repaint(event_loop.create_proxy());
+    context.set_request_repaint_callback(move |request| {
+        let when = Instant::now() + request.delay.min(Duration::from_secs(86_400));
+        // Without an event loop there is nothing to repaint.
+        let _ = proxy.0.send_event(UserEvent::RequestRepaint {
+            viewport_id: request.viewport_id,
+            when,
+            cumulative_pass_nr: request.current_cumulative_pass_nr,
+        });
+    });
+    let windows = Rc::new(RefCell::new(Windows::new()));
+    let shared = Rc::downgrade(&windows);
+    Context::set_immediate_viewport_renderer(move |context, viewport| {
+        show(&shared, context, viewport);
+    });
+    let program = start(&context);
+    let mut host = Host {
+        context,
+        program,
+        windows,
+        proxy: event_loop.create_proxy(),
+        display: event_loop.owned_display_handle(),
+        due: Some(Instant::now()),
+        last: None,
+        ending: None,
+    };
+    event_loop.run_app_on_demand(&mut host)
+}
+
+struct Repaint(EventLoopProxy<UserEvent>);
+
+struct Host<P> {
+    context: Context,
+    program: P,
+    windows: Rc<RefCell<Windows>>,
+    proxy: EventLoopProxy<UserEvent>,
+    display: OwnedDisplayHandle,
+    /// When the next frame is wanted.
+    due: Option<Instant>,
+    /// When the last frame ended.
+    last: Option<Instant>,
+    ending: Option<Ending>,
+}
+
+/// The windows that the system has not confirmed as gone.
+struct Ending {
+    left: HashSet<WindowId>,
+    until: Instant,
+}
+
+struct Windows {
+    open: BTreeMap<ViewportId, Viewport>,
+    textures: Textures,
+    theme: Option<Theme>,
+    /// The scale for what is laid out before its window exists.
+    scale: f32,
+    started: Instant,
+    closing: bool,
+}
+
+/// A window, or the wish for one.
+struct Viewport {
+    builder: ViewportBuilder,
+    info: ViewportInfo,
+    commands: Vec<ViewportCommand>,
+    frame: Option<Frame>,
+}
+
+/// The fields are dropped in this order, and the window has to go last.
+struct Frame {
+    surface: Surface<OwnedDisplayHandle, Arc<Window>>,
+    input: egui_winit::State,
+    window: Arc<Window>,
+    shown: bool,
+}
+
+impl Windows {
+    fn new() -> Self {
+        Self {
+            open: BTreeMap::new(),
+            textures: Textures::default(),
+            theme: None,
+            scale: 1.0,
+            started: Instant::now(),
+            closing: false,
+        }
+    }
+
+    fn find(&mut self, window: WindowId) -> Option<&mut Viewport> {
+        self.open.values_mut().find(|viewport| {
+            viewport
+                .frame
+                .as_ref()
+                .is_some_and(|frame| frame.window.id() == window)
+        })
+    }
+
+    /// Adds what every viewport is told about the others.
+    fn complete(&self, input: &mut RawInput) {
+        input.time = Some(self.started.elapsed().as_secs_f64());
+        input.viewports = self
+            .open
+            .iter()
+            .map(|(id, viewport)| (*id, viewport.info.clone()))
+            .collect();
+    }
+
+    fn root_input(&self) -> RawInput {
+        let mut input = RawInput {
+            viewport_id: ViewportId::ROOT,
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::Vec2::splat(1.0),
+            )),
+            system_theme: self.theme.map(|theme| match theme {
+                Theme::Light => egui::Theme::Light,
+                Theme::Dark => egui::Theme::Dark,
+            }),
+            ..RawInput::default()
+        };
+        self.complete(&mut input);
+        let root = ViewportInfo {
+            native_pixels_per_point: Some(self.scale),
+            ..ViewportInfo::default()
+        };
+        input.viewports.insert(ViewportId::ROOT, root);
+        input
+    }
+
+    /// The input for a frame of a window.
+    fn input(&mut self, context: &Context, id: ViewportId, builder: ViewportBuilder) -> RawInput {
+        let viewport = self.open.entry(id).or_insert_with(|| Viewport {
+            builder: builder.clone(),
+            info: ViewportInfo::default(),
+            commands: Vec::new(),
+            frame: None,
+        });
+        let (changes, recreate) = viewport.builder.patch(builder);
+        viewport.commands.extend(changes);
+        if recreate {
+            viewport.frame = None;
+        }
+        let mut input = if let Some(frame) = &mut viewport.frame {
+            egui_winit::update_viewport_info(&mut viewport.info, context, &frame.window, false);
+            // The first frame is drawn before the window can be seen.
+            frame.input.take_egui_input(&frame.window)
+        } else {
+            let size = viewport
+                .builder
+                .inner_size
+                .unwrap_or(egui::Vec2::splat(1.0));
+            viewport.info.native_pixels_per_point = Some(self.scale);
+            RawInput {
+                viewport_id: id,
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+                ..RawInput::default()
+            }
+        };
+        self.complete(&mut input);
+        input
+    }
+
+    /// Shows what a frame produced.
+    fn finish(&mut self, context: &Context, id: ViewportId, output: FullOutput) {
+        let FullOutput {
+            platform_output,
+            mut textures_delta,
+            shapes,
+            pixels_per_point,
+            viewport_output,
+        } = output;
+        self.textures.update(&mut textures_delta);
+        if let Some(viewport) = self.open.get_mut(&id) {
+            viewport.info.events.clear();
+            if let Some(frame) = &mut viewport.frame {
+                let primitives = context.tessellate(shapes, pixels_per_point);
+                frame.show();
+                if let Err(error) = frame.draw(|canvas| {
+                    canvas.draw(&primitives, &self.textures, pixels_per_point);
+                }) {
+                    tracing::warn!(%error, "a window could not be drawn");
+                }
+                frame
+                    .input
+                    .handle_platform_output(&frame.window, platform_output);
+            }
+        }
+        self.after(context, textures_delta, viewport_output);
+    }
+
+    /// Frees images, and does what the frame asked for.
+    fn after(
+        &mut self,
+        context: &Context,
+        mut textures: TexturesDelta,
+        output: OrderedViewportIdMap<ViewportOutput>,
+    ) {
+        self.textures.free(&mut textures);
+        for (id, output) in output {
+            if id == ViewportId::ROOT {
+                self.closing |= output.commands.contains(&ViewportCommand::Close);
+            } else if let Some(viewport) = self.open.get_mut(&id) {
+                viewport.commands.extend(output.commands);
+                viewport.obey(context);
+            }
+        }
+    }
+}
+
+impl Viewport {
+    /// Carries out commands once there is a window for them.
+    fn obey(&mut self, context: &Context) {
+        if let Some(frame) = self.frame.as_ref().filter(|frame| frame.shown) {
+            let mut requests = Vec::new();
+            egui_winit::process_viewport_commands(
+                context,
+                &mut self.info,
+                std::mem::take(&mut self.commands),
+                &frame.window,
+                &mut requests,
+            );
+        }
+    }
+}
+
+impl Frame {
+    /// The window stays invisible until its first frame is ready.
+    fn show(&mut self) {
+        if !std::mem::replace(&mut self.shown, true) {
+            self.window.set_visible(true);
+        }
+    }
+
+    fn draw(
+        &mut self,
+        paint: impl FnOnce(&mut Canvas<'_>),
+    ) -> Result<(), softbuffer::SoftBufferError> {
+        let size = self.window.inner_size();
+        // A minimized window has no size.
+        let (Some(width), Some(height)) =
+            (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
+        else {
+            return Ok(());
+        };
+        self.surface.resize(width, height)?;
+        let mut pixels = self.surface.buffer_mut()?;
+        pixels.fill(0);
+        paint(&mut Canvas {
+            pixels: &mut pixels,
+            width: size.width as usize,
+            height: size.height as usize,
+        });
+        self.window.pre_present_notify();
+        pixels.present()
+    }
+}
+
+/// Runs and shows one window inside a frame of the program.
+fn show(windows: &Weak<RefCell<Windows>>, context: &Context, viewport: ImmediateViewport<'_>) {
+    let ImmediateViewport {
+        ids,
+        builder,
+        mut viewport_ui_cb,
+    } = viewport;
+    let id = ids.this;
+    let windows = windows.upgrade();
+    let input = windows.as_ref().map_or_else(RawInput::default, |windows| {
+        windows.borrow_mut().input(context, id, builder)
+    });
+    // It can show further windows, so nothing may be borrowed here.
+    let output = context.run_ui(input, |ui| viewport_ui_cb(ui));
+    if let Some(windows) = windows {
+        windows.borrow_mut().finish(context, id, output);
+    }
+}
+
+impl<P: Program> Host<P> {
+    /// Runs a frame now, and another one right away if it asked for new windows.
+    fn frame(&mut self, event_loop: &ActiveEventLoop) {
+        if self.ending.is_some() {
+            return;
+        }
+        self.due = None;
+        self.passes(event_loop);
+        // Counting from the end leaves time for events, even if drawing takes long.
+        self.last = Some(Instant::now());
+    }
+
+    fn passes(&mut self, event_loop: &ActiveEventLoop) {
+        for _ in 0..2 {
+            let input = self.windows.borrow().root_input();
+            let output = self.context.run_ui(input, |ui| self.program.frame(ui));
+            let mut windows = self.windows.borrow_mut();
+            let still_open = output
+                .viewport_output
+                .keys()
+                .copied()
+                .collect::<HashSet<_>>();
+            let mut textures = output.textures_delta;
+            windows.textures.update(&mut textures);
+            windows.after(&self.context, textures, output.viewport_output);
+            windows.open.retain(|id, _| still_open.contains(id));
+            if windows.closing {
+                drop(windows);
+                self.end(event_loop);
+                return;
+            }
+            if !self.create_windows(&mut windows, event_loop) {
+                return;
+            }
+        }
+    }
+
+    /// Creates windows for new viewports. Returns whether there were any.
+    fn create_windows(&self, windows: &mut Windows, event_loop: &ActiveEventLoop) -> bool {
+        let theme = windows.theme;
+        let mut any = false;
+        let mut scale = windows.scale;
+        for (id, viewport) in &mut windows.open {
+            if viewport.frame.is_some() {
+                continue;
+            }
+            match self.create_window(*id, viewport, theme, event_loop) {
+                Ok(frame) => {
+                    scale = frame.window.scale_factor() as f32;
+                    viewport.frame = Some(frame);
+                    any = true;
+                }
+                Err(error) => tracing::error!(%error, "a window could not be created"),
+            }
+        }
+        windows.scale = scale;
+        any
+    }
+
+    fn create_window(
+        &self,
+        id: ViewportId,
+        viewport: &mut Viewport,
+        theme: Option<Theme>,
+        event_loop: &ActiveEventLoop,
+    ) -> Result<Frame, Box<dyn std::error::Error>> {
+        // Screen readers have to be connected before a window is visible.
+        let builder = viewport.builder.clone().with_visible(false);
+        let window = Arc::new(egui_winit::create_window(
+            &self.context,
+            event_loop,
+            &builder,
+        )?);
+        let display = softbuffer::Context::new(self.display.clone())?;
+        let surface = Surface::new(&display, Arc::clone(&window))?;
+        let mut input = egui_winit::State::new(
+            self.context.clone(),
+            id,
+            event_loop,
+            Some(window.scale_factor() as f32),
+            theme,
+            None,
+        );
+        input.init_accesskit(event_loop, &window, self.proxy.clone());
+        egui_winit::update_viewport_info(&mut viewport.info, &self.context, &window, true);
+        Ok(Frame {
+            surface,
+            input,
+            window,
+            shown: false,
+        })
+    }
+
+    /// Runs a frame if one is due, and otherwise sleeps until then.
+    fn advance(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(ending) = &self.ending {
+            if ending.left.is_empty() || ending.until <= Instant::now() {
+                event_loop.exit();
+            } else {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(ending.until));
+            }
+            return;
+        }
+        if self.due().is_some_and(|due| due <= Instant::now()) {
+            self.frame(event_loop);
+        }
+        event_loop.set_control_flow(match (&self.ending, self.due()) {
+            (Some(ending), _) => ControlFlow::WaitUntil(ending.until),
+            (None, Some(due)) => ControlFlow::WaitUntil(due),
+            (None, None) => ControlFlow::Wait,
+        });
+    }
+
+    fn due(&self) -> Option<Instant> {
+        let earliest = self.last.map(|last| last + FRAME);
+        self.due
+            .map(|due| earliest.map_or(due, |earliest| due.max(earliest)))
+    }
+
+    fn request(&mut self, when: Instant) {
+        self.due = Some(self.due.map_or(when, |due| due.min(when)));
+    }
+
+    /// Closes the windows. The loop goes on until the system confirms it, because some systems
+    /// need the loop for that.
+    fn end(&mut self, event_loop: &ActiveEventLoop) {
+        let open = std::mem::take(&mut self.windows.borrow_mut().open);
+        let left = open
+            .values()
+            .filter_map(|viewport| Some(viewport.frame.as_ref()?.window.id()))
+            .collect();
+        drop(open);
+        self.ending = Some(Ending {
+            left,
+            until: Instant::now() + LAST_WORDS,
+        });
+        self.advance(event_loop);
+    }
+}
+
+impl<P: Program> ApplicationHandler<UserEvent> for Host<P> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        {
+            let mut windows = self.windows.borrow_mut();
+            windows.theme = event_loop.system_theme();
+            let monitor = event_loop.primary_monitor();
+            windows.scale = monitor.map_or(1.0, |monitor| monitor.scale_factor() as f32);
+        }
+        self.advance(event_loop);
+    }
+
+    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
+        if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            self.advance(event_loop);
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.advance(event_loop);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::RequestRepaint { when, .. } => self.request(when),
+            UserEvent::AccessKitActionRequest(event) => self.accessibility(event),
+        }
+        // While the user moves a window, Windows delivers events but nothing else.
+        self.advance(event_loop);
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if let Some(ending) = &mut self.ending {
+            if event == WindowEvent::Destroyed {
+                ending.left.remove(&id);
+            }
+            self.advance(event_loop);
+            return;
+        }
+        if let WindowEvent::ThemeChanged(theme) = event {
+            self.windows.borrow_mut().theme = Some(theme);
+        }
+        let mut windows = self.windows.borrow_mut();
+        let Some(viewport) = windows.find(id) else {
+            return;
+        };
+        let mut repaint = match event {
+            WindowEvent::CloseRequested => {
+                viewport.info.events.push(ViewportEvent::Close);
+                true
+            }
+            WindowEvent::RedrawRequested => true,
+            _ => false,
+        };
+        if let Some(frame) = &mut viewport.frame {
+            repaint |= frame.input.on_window_event(&frame.window, &event).repaint;
+        }
+        drop(windows);
+        match event {
+            // Windows waits for the new content, and shows garbage without it.
+            WindowEvent::Resized(size) if cfg!(windows) && size.width > 0 && size.height > 0 => {
+                self.frame(event_loop);
+            }
+            _ if repaint => self.request(Instant::now()),
+            _ => {}
+        }
+    }
+}
+
+impl<P> Host<P> {
+    fn accessibility(&mut self, event: accesskit_winit::Event) {
+        match event.window_event {
+            accesskit_winit::WindowEvent::InitialTreeRequested => self.context.enable_accesskit(),
+            accesskit_winit::WindowEvent::ActionRequested(request) => {
+                let mut windows = self.windows.borrow_mut();
+                let frame = windows.find(event.window_id);
+                if let Some(frame) = frame.and_then(|viewport| viewport.frame.as_mut()) {
+                    frame.input.on_accesskit_action_request(request);
+                }
+            }
+            accesskit_winit::WindowEvent::AccessibilityDeactivated => {
+                self.context.disable_accesskit();
+                return;
+            }
+        }
+        let now = Instant::now();
+        self.due = Some(self.due.map_or(now, |due| due.min(now)));
+    }
+}

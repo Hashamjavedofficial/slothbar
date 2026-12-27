@@ -4,13 +4,17 @@
 //!
 //! A view is `network`, `cpu`, `ram`, `gpu` or `inspector`. Without one, all of them open. Add
 //! `past` to select an earlier moment, `limited` for a computer that reports little, and `small`
-//! for the smallest size.
+//! for the smallest size. `still` stops the time.
+//!
+//! The windows are drawn without a graphics driver, as while the main window is closed. Add
+//! `driver` to draw them as while it is open.
 
 mod sample;
 
+use std::error::Error;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Rect, pos2};
+use eframe::egui::{self, Rect, ViewportCommand, ViewportId, pos2};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::OverlaySettings;
@@ -20,6 +24,8 @@ use slothbar_core::{Demand, Payload, Reading, Topic, Update};
 use slothbar_theme::tokens::overlay;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overlay::{DataUsage, Inputs, Overlays, Series};
+use slothbar_window::Program;
+use winit::event_loop::EventLoop;
 
 struct Demo {
     mode: Mode,
@@ -31,6 +37,7 @@ struct Demo {
     speed_test: SpeedTestStatus,
     started: Instant,
     recorded: u64,
+    still: bool,
 }
 
 impl Demo {
@@ -86,9 +93,17 @@ impl Demo {
     }
 }
 
-impl eframe::App for Demo {
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        let elapsed = self.started.elapsed();
+impl Demo {
+    fn elapsed(&self) -> Duration {
+        if self.still {
+            Duration::ZERO
+        } else {
+            self.started.elapsed()
+        }
+    }
+
+    fn show_overlays(&mut self, ctx: &egui::Context) {
+        let elapsed = self.elapsed();
         while self.recorded < elapsed.as_secs() {
             self.recorded += 1;
             if self.recorded.is_multiple_of(2) {
@@ -122,7 +137,7 @@ impl eframe::App for Demo {
                 .collect()
         };
         let actions = self.overlays.show(
-            ui.ctx(),
+            ctx,
             &Inputs {
                 snapshot: &snapshot,
                 now,
@@ -142,6 +157,13 @@ impl eframe::App for Demo {
             }
             println!("{action:?}");
         }
+        if self.overlays.is_open() {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        }
+    }
+
+    fn show_buttons(&mut self, ui: &mut egui::Ui) {
+        let now = sample::at(self.elapsed());
         egui::CentralPanel::default().show(ui, |ui| {
             ui.label("Sample data. Click a metric to open its overlay.");
             ui.horizontal(|ui| {
@@ -158,13 +180,41 @@ impl eframe::App for Demo {
                 }
             });
         });
-        if self.overlays.is_open() {
-            ui.ctx().request_repaint_after(Duration::from_millis(250));
+    }
+}
+
+impl eframe::App for Demo {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.show_overlays(ui.ctx());
+        self.show_buttons(ui);
+    }
+}
+
+impl Program for Demo {
+    fn frame(&mut self, ui: &mut egui::Ui) {
+        self.show_overlays(ui.ctx());
+        let id = ViewportId::from_hash_of("buttons");
+        let builder = buttons_window().with_title(TITLE);
+        let close = ui.ctx().show_viewport_immediate(id, builder, |ui, _| {
+            self.show_buttons(ui);
+            ui.input(|input| input.viewport().close_requested())
+        });
+        if close {
+            ui.ctx()
+                .send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);
         }
     }
 }
 
-fn main() -> eframe::Result {
+const TITLE: &str = "SlothBar overlays with sample data";
+
+fn buttons_window() -> egui::ViewportBuilder {
+    egui::ViewportBuilder::default()
+        .with_inner_size([420.0, 80.0])
+        .with_position([1000.0, 10.0])
+}
+
+fn main() -> Result<(), Box<dyn Error>> {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let has = |word: &str| words.iter().any(|given| given == word);
     let mode = match () {
@@ -176,78 +226,84 @@ fn main() -> eframe::Result {
     let all = !views.iter().any(|view| has(view));
     let chosen: Vec<&str> = views.into_iter().filter(|view| all || has(view)).collect();
     let (past, limited, small) = (has("past"), has("limited"), has("small"));
+    let still = has("still");
+    let start = move |ctx: &egui::Context| {
+        slothbar_theme::install_fonts(ctx);
+        slothbar_theme::apply(ctx, mode, Density::Compact, still);
+        let mut settings = Settings {
+            application_history: true,
+            ..Settings::default()
+        };
+        settings.public_address.enabled = true;
+        let mut overlays = Overlays::new(Demand::default(), OverlaySettings::default());
+        let mut left = 10.0;
+        for view in &chosen {
+            let metric = match *view {
+                "network" => Metric::Download,
+                "cpu" => Metric::Cpu,
+                "ram" => Metric::Memory,
+                "gpu" => Metric::Gpu,
+                _ => {
+                    overlays.inspect(sample::key(8_832, 221));
+                    continue;
+                }
+            };
+            let size = if small {
+                egui::vec2(overlay::MIN_WIDTH, overlay::MIN_HEIGHT)
+            } else {
+                overlays.size(metric)
+            };
+            let place = Rect::from_min_size(pos2(left, 110.0), size);
+            left = place.right() + 10.0;
+            overlays.activate(metric, Some(place.into()), sample::at(Duration::ZERO));
+            overlays.pin_all();
+        }
+        if past {
+            overlays.select(sample::at(Duration::ZERO).monotonic - Duration::from_secs(125));
+        }
+        let mut demo = Demo {
+            mode,
+            limited,
+            settings,
+            overlays,
+            activity: ActivityLog::default(),
+            usage: DataUsage {
+                today: Reading::Available((4_800_000_000, 1_100_000_000)),
+                period: Reading::Available(375_000_000_000),
+                period_name: "December".to_owned(),
+                quota_left: Reading::Available(125_000_000_000),
+            },
+            speed_test: SpeedTestStatus {
+                running: Some(SpeedTestProgress {
+                    trigger: SpeedTestTrigger::Manual,
+                    phase: SpeedTestPhase::Download,
+                    bits_per_second: Some(93_400_000.0),
+                    received: 0,
+                    transmitted: 0,
+                }),
+                ..SpeedTestStatus::default()
+            },
+            started: Instant::now(),
+            recorded: 0,
+            still,
+        };
+        for second in (-600..=0).step_by(2) {
+            demo.record(second);
+        }
+        demo
+    };
+    if !has("driver") {
+        let mut event_loop = EventLoop::with_user_event().build()?;
+        return Ok(slothbar_window::run(&mut event_loop, start)?);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([420.0, 80.0])
-            .with_position([1000.0, 10.0]),
+        viewport: buttons_window(),
         ..Default::default()
     };
     eframe::run_native(
-        "SlothBar overlays with sample data",
+        TITLE,
         options,
-        Box::new(move |creation| {
-            slothbar_theme::install_fonts(&creation.egui_ctx);
-            slothbar_theme::apply(&creation.egui_ctx, mode, Density::Compact, false);
-            let mut settings = Settings {
-                application_history: true,
-                ..Settings::default()
-            };
-            settings.public_address.enabled = true;
-            let mut overlays = Overlays::new(Demand::default(), OverlaySettings::default());
-            let mut left = 10.0;
-            for view in &chosen {
-                let metric = match *view {
-                    "network" => Metric::Download,
-                    "cpu" => Metric::Cpu,
-                    "ram" => Metric::Memory,
-                    "gpu" => Metric::Gpu,
-                    _ => {
-                        overlays.inspect(sample::key(8_832, 221));
-                        continue;
-                    }
-                };
-                let size = if small {
-                    egui::vec2(overlay::MIN_WIDTH, overlay::MIN_HEIGHT)
-                } else {
-                    overlays.size(metric)
-                };
-                let place = Rect::from_min_size(pos2(left, 110.0), size);
-                left = place.right() + 10.0;
-                overlays.activate(metric, Some(place.into()), sample::at(Duration::ZERO));
-                overlays.pin_all();
-            }
-            if past {
-                overlays.select(sample::at(Duration::ZERO).monotonic - Duration::from_secs(125));
-            }
-            let mut demo = Demo {
-                mode,
-                limited,
-                settings,
-                overlays,
-                activity: ActivityLog::default(),
-                usage: DataUsage {
-                    today: Reading::Available((4_800_000_000, 1_100_000_000)),
-                    period: Reading::Available(375_000_000_000),
-                    period_name: "December".to_owned(),
-                    quota_left: Reading::Available(125_000_000_000),
-                },
-                speed_test: SpeedTestStatus {
-                    running: Some(SpeedTestProgress {
-                        trigger: SpeedTestTrigger::Manual,
-                        phase: SpeedTestPhase::Download,
-                        bits_per_second: Some(93_400_000.0),
-                        received: 0,
-                        transmitted: 0,
-                    }),
-                    ..SpeedTestStatus::default()
-                },
-                started: Instant::now(),
-                recorded: 0,
-            };
-            for second in (-600..=0).step_by(2) {
-                demo.record(second);
-            }
-            Ok(Box::new(demo))
-        }),
-    )
+        Box::new(move |creation| Ok(Box::new(start(&creation.egui_ctx)))),
+    )?;
+    Ok(())
 }

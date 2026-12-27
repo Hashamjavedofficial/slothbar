@@ -26,12 +26,14 @@ slothbar-theme = { path = "crates/theme" }
 slothbar-traffic-helper = { path = "crates/traffic-helper" }
 slothbar-ui = { path = "crates/ui" }
 slothbar-widgets = { path = "crates/widgets" }
+slothbar-window = { path = "crates/window" }
 
 accesskit = "0.25"
 accesskit_windows = "0.35"
 clap = { version = "4.6", features = ["derive"] }
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 egui = { version = "0.38", default-features = false }
+egui-winit = { version = "0.38", default-features = false, features = ["accesskit", "wayland", "x11"] }
 egui_kittest = { version = "0.38", default-features = false }
 jiff = { version = "1.1", default-features = false, features = ["serde", "std", "tz-fat", "tz-system", "tzdb-bundle-always"] }
 libc = "0.2"
@@ -47,6 +49,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 skrifa = { version = "0.49", default-features = false, features = ["autohint_shaping", "std"] }
 socket2 = "0.6"
+softbuffer = { version = "0.4", default-features = false, features = ["wayland", "wayland-dlopen", "x11", "x11-dlopen"] }
 sysinfo = { version = "0.40", default-features = false, features = ["component", "disk", "network", "system"] }
 starship-battery = "0.12"
 tempfile = "3"
@@ -58,6 +61,7 @@ tungstenite = "0.30"
 ureq = { version = "3.6", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
 winresource = "0.1"
+winit = { version = "0.30", default-features = false }
 windows = { version = "0.62", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]

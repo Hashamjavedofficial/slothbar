@@ -15,13 +15,16 @@ mod tray_image;
 mod tray_sloth;
 mod widget;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::process::ExitCode;
 use std::rc::Rc;
 
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
+use slothbar_window::UserEvent;
 use tracing_subscriber::EnvFilter;
+use winit::event_loop::EventLoop;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 
 use crate::app::{App, Destination, Ending, MIN_SIZE, NAME, SIZE, STAYS_HIDDEN};
 use crate::background::Background;
@@ -59,7 +62,7 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     let main_window = (!in_background).then(Destination::default);
     let result = if STAYS_HIDDEN {
         // The menu bar needs the event loop, so there is one window, which can start hidden.
-        run_window(&background, &surfaces, main_window).map(|_| ())
+        run_window(&mut None, &background, &surfaces, main_window).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
         background.borrow_mut().show_strip();
@@ -77,6 +80,7 @@ fn run_windows(
     surfaces: &Rc<RefCell<Surfaces>>,
     mut main_window: Option<Destination>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
+    let mut event_loop = None;
     loop {
         let mut closed_a_window = false;
         // Pinned overlays and the floating widget stay when the main window closes, and move to
@@ -85,7 +89,7 @@ fn run_windows(
             || surfaces.borrow().is_open()
             || widget::is_wanted(&background.borrow())
         {
-            let ending = run_window(background, surfaces, main_window)?;
+            let ending = run_window(&mut event_loop, background, surfaces, main_window)?;
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
@@ -122,50 +126,54 @@ fn run_windows(
 }
 
 /// Starts the user interface and returns once it is gone. Without `main_window` it only shows
-/// overlays and the floating widget.
+/// overlays and the floating widget. A process can have only one event loop, so `event_loop` keeps
+/// it for the next time.
 fn run_window(
+    event_loop: &mut Option<EventLoop<UserEvent>>,
     background: &Rc<RefCell<Background>>,
     surfaces: &Rc<RefCell<Surfaces>>,
     main_window: Option<Destination>,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
-    let window = egui::ViewportBuilder::default().with_app_id("slothbar");
-    let window = if main_window.is_some() || STAYS_HIDDEN {
-        window
-            .with_inner_size(SIZE)
-            .with_min_inner_size(MIN_SIZE)
-            .with_visible(main_window.is_some())
-    } else {
-        // Every overlay needs a parent. A hidden one would repaint only ten times a second, so
-        // this one is visible, clear and outside the screen.
-        window
-            .with_inner_size([1.0, 1.0])
-            .with_position([-10_000.0, -10_000.0])
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_mouse_passthrough(true)
-            .with_taskbar(false)
-            .with_active(false)
-    };
-    let options = eframe::NativeOptions {
-        viewport: window,
-        ..Default::default()
+    let event_loop = match event_loop {
+        Some(event_loop) => event_loop,
+        None => event_loop.insert(EventLoop::with_user_event().build()?),
     };
     let ending = Rc::new(RefCell::new(Ending::default()));
-    let result = eframe::run_native(
-        NAME,
-        options,
-        Box::new(|context| {
-            Ok(Box::new(App::new(
-                context,
-                Rc::clone(background),
-                Rc::clone(surfaces),
-                Rc::clone(&ending),
-                main_window,
-            )))
-        }),
-    );
+    let started = Cell::new(false);
+    let start = |context: &egui::Context| {
+        started.set(true);
+        App::new(
+            context,
+            Rc::clone(background),
+            Rc::clone(surfaces),
+            Rc::clone(&ending),
+            main_window,
+        )
+    };
+    let result = if main_window.is_some() || STAYS_HIDDEN {
+        let options = eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default()
+                .with_app_id("slothbar")
+                .with_inner_size(SIZE)
+                .with_min_inner_size(MIN_SIZE)
+                .with_visible(main_window.is_some()),
+            ..Default::default()
+        };
+        let creator = Box::new(|creation: &eframe::CreationContext<'_>| {
+            Ok(Box::new(start(&creation.egui_ctx)) as Box<dyn eframe::App>)
+        });
+        let mut window = eframe::create_native(NAME, options, creator, event_loop);
+        event_loop.run_app_on_demand(&mut window)
+    } else {
+        // A graphics driver would take more memory than everything else together.
+        slothbar_window::run(event_loop, start)
+    };
     background.borrow().waker.set_window(None);
-    result.map_err(|error| error.to_string())?;
+    result?;
+    if !started.get() {
+        // eframe only logs the reason.
+        return Err("the window could not be opened. OpenGL 2.1 or later is needed".into());
+    }
     let ending = *ending.borrow();
     Ok(ending)
 }

@@ -28,8 +28,10 @@ slothbar-theme.workspace = true
 slothbar-ui.workspace = true
 slothbar-usage.workspace = true
 slothbar-widgets.workspace = true
+slothbar-window.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+winit.workspace = true
 
 [build-dependencies]
 winresource.workspace = true
