@@ -136,6 +136,12 @@ pub trait Strip: Send {
     fn return_focus(&self);
 }
 
+/// The colors of the taskbar, if the system tells.
+#[must_use]
+pub fn taskbar_theme() -> Option<ShellTheme> {
+    os::taskbar_theme()
+}
+
 /// Creates the strip. `wake` is called when [`Strip::poll`] has something new.
 ///
 /// # Errors

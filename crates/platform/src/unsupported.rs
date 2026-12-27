@@ -4,7 +4,7 @@ use std::path::Path;
 
 use crate::autostart::Autostart;
 use crate::instance::Claim;
-use crate::surface::{Strip, StripContent};
+use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError, WindowOnlyShell};
 
@@ -25,6 +25,10 @@ pub(crate) fn create_strip(
 
 pub(crate) fn autostart(_: &Path) -> Result<Box<dyn Autostart>, ShellError> {
     Err(ShellError::Unsupported("starting at sign-in"))
+}
+
+pub(crate) const fn taskbar_theme() -> Option<ShellTheme> {
+    None
 }
 
 pub(crate) fn notify(_: &str, _: &str) -> Result<(), ShellError> {

@@ -8,6 +8,7 @@ mod strip;
 mod surfaces;
 mod tray;
 mod tray_image;
+mod tray_sloth;
 
 use std::cell::RefCell;
 use std::error::Error;

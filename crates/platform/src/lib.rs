@@ -12,8 +12,8 @@ pub mod strip;
 pub mod surface;
 pub mod tray;
 
-// Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance` and
-// `notify`.
+// Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance`,
+// `notify` and `taskbar_theme`.
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod os;

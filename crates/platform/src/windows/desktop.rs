@@ -394,7 +394,7 @@ fn monitor_id(info: &MONITORINFOEXW) -> String {
     }
 }
 
-fn theme() -> ShellTheme {
+pub(super) fn theme() -> ShellTheme {
     let mut contrast = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..HIGHCONTRASTW::default()

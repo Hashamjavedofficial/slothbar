@@ -25,7 +25,7 @@ use std::path::Path;
 
 use crate::autostart::Autostart;
 use crate::instance::Claim;
-use crate::surface::{Strip, StripContent};
+use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Monitor, Shell, ShellCapabilities, ShellError, ShellEvent, Taskbar};
 
@@ -93,6 +93,10 @@ pub(crate) fn create_strip(
 
 pub(crate) fn autostart(executable: &Path) -> Result<Box<dyn Autostart>, ShellError> {
     Ok(Box::new(autostart::RunKey::new(executable)))
+}
+
+pub(crate) fn taskbar_theme() -> Option<ShellTheme> {
+    Some(desktop::theme())
 }
 
 pub(crate) fn notify(title: &str, body: &str) -> Result<(), ShellError> {
