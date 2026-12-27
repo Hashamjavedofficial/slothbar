@@ -2,6 +2,24 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, keyboard shortcuts for the strip
+
+By the author of the change. The settings page for shortcuts did not exist yet, so a private copy of the program read them from the settings file and passed them on.
+
+**Windows build under Wine 9,** with a stand-in taskbar and a text field of another program in front. Shortcuts were pressed as real keys:
+
+| Pressed | Result |
+|---|---|
+| The shortcut for the strip | The keyboard moved to the first metric. Escape, or the same shortcut again, gave it back to the text field |
+| Enter on that metric | Its overlay opened. Escape closed it, and the text field had the keyboard again |
+| The shortcut of a metric on the strip | The same as a click on it |
+| The shortcut of a metric that is not on the strip | It was passed on to the application |
+| A shortcut that another program had registered | It was reported, with the reason |
+
+**Failed:** the very first press after the start moved the keyboard for a moment only. A small test window, which draws itself anew when it gets the keyboard, as the strip does, lost it in the same way under Wine. So Wine is the likely cause, and real Windows has to confirm that.
+
+**Not tested:** real Windows, and a keyboard layout with AltGr, where Ctrl+Alt with a letter can already write a character.
+
 ## 27 December 2026, the button for speeds per application
 
 By the author of the change. Nobody else has checked it yet.

@@ -123,4 +123,6 @@ Two threads belong to the shell. One owns the tray icon, the strip windows and a
 
 The strip never places a window inside Explorer and runs no code there. If there is no room, or the taskbar does not answer, metrics move to the floating widget. After an Explorer restart, a taskbar in the old place is used at once with what was on the old one, until Explorer describes it. Otherwise metrics wait up to 4 seconds for their taskbar first (`windows::recovery`).
 
+Shortcuts that work everywhere are data in `core::shortcut` and are registered through `platform::shortcut`. On Windows the shell thread owns them, so the shortcut for the strip and those of metrics on it work like a click. Everything else goes to the application.
+
 On Windows the strip draws the floating widget too, in a window without a graphics context. Other systems have no strip, so `application::widget` hosts it in an egui window. Both, and the preview in Settings, show the same picture.
