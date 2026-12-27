@@ -2,6 +2,12 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, tabs and choices for screen readers
+
+On the Windows 11 computer, UI Automation offered the settings sections and the layout presets as switches. The cause was the state that SlothBar reported for them. Tabs, sections, devices, presets and the metrics of a layout now report that they are selected, and which list they belong to. An automated test checks that on four pages, and another one opens the settings, a section and a preset the way a screen reader does.
+
+**Not tested:** the corrected version with UI Automation on Windows, and any screen reader.
+
 ## 27 December 2026, network speed per application
 
 **Windows code under Wine 9.** This is not a test on Windows. Wine cannot record events, so a temporary change to the helper made some up, about 100 times a second for two process IDs:

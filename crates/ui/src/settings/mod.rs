@@ -11,7 +11,7 @@ mod profiles;
 
 pub(crate) use profiles::confirm;
 
-use egui::{Frame, Margin, Panel, RichText, ScrollArea, Sense, Ui, Vec2};
+use egui::{Frame, Margin, Panel, RichText, Role, ScrollArea, Sense, Ui, Vec2};
 use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::units::{RateUnit, TemperatureUnit, UnitBase};
 use slothbar_core::{Reading, Topic};
@@ -19,7 +19,8 @@ use slothbar_theme::tokens::{space, text};
 use slothbar_theme::ui_medium;
 
 use crate::controls::{
-    caption, choice, explain, explanation, field, heading, list_entry, option_row, rule, segmented,
+    caption, choice, describe_choices, explain, explanation, field, heading, list_entry,
+    option_row, rule, segmented,
 };
 use crate::records::{Forget, Question};
 use crate::window::Section;
@@ -112,10 +113,13 @@ pub fn show(
             .resizable(false)
             .frame(Frame::new().fill(palette.window))
             .show(ui, |ui| {
+                describe_choices(ui, Role::TabList, "Settings sections");
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add_space(space::MD);
                 for section in Section::ALL {
-                    if list_entry(ui, palette, section.name(), section == *current).clicked() {
+                    if list_entry(ui, palette, Role::Tab, section.name(), section == *current)
+                        .clicked()
+                    {
                         *current = section;
                     }
                 }
