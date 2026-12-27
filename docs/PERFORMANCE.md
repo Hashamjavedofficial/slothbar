@@ -13,16 +13,16 @@ CPU is a share of the whole machine. Memory is resident set size on Linux. The e
 
 ## Where it stands
 
-As of 27 December 2026. Details and limits are in the sections below.
+As of 28 December 2026. Details and limits are in the sections below.
 
 | Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
 |---|---|---|
-| Background CPU, 0.3% | Met: 0.10% to 0.11% | Met: 0.04% without a window, 0.05% with the floating widget |
-| Background memory, 35 MB | Met by private memory (27 to 29 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident). Met with the floating widget (23 MB) |
+| Background CPU, 0.3% | Met: 0.10% to 0.13% | Met: 0.04% without a window, 0.05% to 0.07% with the floating widget |
+| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). Not met after the main window was open once (124 MB) |
 | Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.6% with the dashboard, [since all collectors keep one beat](#27-december-2026-repeated-runs-and-leak-checks) |
-| Active memory, 75 MB | Not met: about 120 MB private with one overlay. [Changed since](#27-december-2026-overlays-without-a-graphics-driver), not measured again | Met with an overlay: 27 MB. Not met with the dashboard: 126 MB resident, of which 41 MB belongs to SlothBar alone |
+| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay: 27 MB. Not met with the dashboard: 126 to 135 MB resident, of which 41 to 52 MB belongs to SlothBar alone |
 | Start, 1 second | Not measured | Met: 0.1 s |
-| Overlay, 100 ms | Not met: 132 to 521 ms until the window appears. Changed since, not measured again | Met: 21 to 24 ms from the floating widget |
+| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 and 153 ms), nor by the second on a busy computer (180 ms) | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
 
@@ -147,8 +147,21 @@ All collectors now keep one beat. The final change, measured at the same time as
 | The main window opened and closed 32 times | Threads and open files back to the start. Memory of its own rose from 40 to 86 MB in the first 8 times, then to 89, 90 and 90 MB. It levels off, but is not given back |
 | Earlier build (0d6c6f5), engine and strip for 30 minutes | 9.9 MB resident, 0.04% CPU. Growth of 6 KB a minute, which is the history of the last hour filling up. 26 KB a minute written to disk |
 | Dashboard and floating widget open for 30 minutes (a65ac32) | 0.61% CPU. Threads stayed at 31, open files between 19 and 22. Memory of its own rose from 41 to 47 MB, by 0.5 MB a minute in the first 8 minutes and then steadily by 0.1 MB a minute. 49 KB a minute written to disk |
+| The same for 89 minutes on a newer version (3513fa07) | 0.57% CPU. 31 threads and 19 open files at the end. Memory of its own rose from 40 to 52 MB and then stopped, as shown below |
 
-**How to read this:** the growth in the overlay check follows time, not the number of overlays. With 400 overlays each, 4.19 MB were in use at the end when each stayed open three times as long, and 3.54 MB otherwise, both from about 2.8 MB. The history of the last hour fills up meanwhile. Keep the default `--hold`, because a longer one can fail the check without a leak. The steady growth of the dashboard may have the same reason, but only a run of well over an hour can show whether it stops.
+**How to read this:** the growth in the overlay check follows time, not the number of overlays. With 400 overlays each, 4.19 MB were in use at the end when each stayed open three times as long, and 3.54 MB otherwise, both from about 2.8 MB. The history of the last hour fills up meanwhile. Keep the default `--hold`, because a longer one can fail the check without a leak. The growth of the dashboard has the same reason, and it stops.
+
+| Growth of the dashboard, KB a minute | Normal, keeps one hour | Trial build that keeps 5 minutes |
+|---|---|---|
+| Minutes 0 to 10 | 454 | 411 |
+| Minutes 10 to 20 | 127 | 15 |
+| Minutes 20 to 30 | 144 | 40 |
+| Minutes 30 to 40 | 147 | 7 |
+| Minutes 40 to 60 | 121, 114 | Not run |
+| Minutes 60 to 80 | 34, 18 | Not run |
+| Minutes 80 to 89 | 1 | Not run |
+
+The trial build kept 150 samples of the busiest processes instead of 1,800, and 300 points of each graph instead of 3,600.
 
 **Found and fixed**
 
@@ -162,7 +175,7 @@ All collectors now keep one beat. The final change, measured at the same time as
 
 **The Windows program under Wine 9** (0d6c6f5, with one unsupported call removed from a private copy of `sysinfo`): overlays opened from the floating widget 24 times left threads and handles where they were. Memory of its own rose from 76 to 121 MB with the first overlays and then to 125 MB. While an overlay was open, the main thread woke up about 35,000 times a second and used half a processor. Wine reported a pending repaint that it never delivered. The laptop did not show this, so it is probably a fault of Wine.
 
-**Not measured:** runs of 2, 8 and 24 hours, GPU use, battery use, other sampling modes, heavy load, large transfers, VPNs, several displays, sleep and resume, start on real Windows, and anything on macOS.
+**Not measured:** runs longer than 89 minutes, GPU use, battery use, other sampling modes, heavy load, large transfers, VPNs, several displays, sleep and resume, start on real Windows, and anything on macOS.
 
 ### 27 December 2026, hardware collectors
 
@@ -242,6 +255,17 @@ Before, the driver and an invisible window were already loaded for the widget, s
 The first windows of a new process, which no other window prepared: a small test window (`cargo run --release -p slothbar-window --example repeat`) was shown after 19 to 20 ms every time, and memory stayed level. Under Wine 9 the same took 59 ms once and then 26 to 28 ms. Two overlays with sample data took 24 MB of its own there, against 67 MB with OpenGL.
 
 **How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The laptop has to show what the change saves there. Memory that the main window's driver took is still not given back when the main window closes: 124 MB resident afterwards. Opening and closing the main window 30 times brought it to 177 MB, 91 MB of its own. It grew by 47 MB of its own in the first 12 rounds, by 5 MB in the next 8, and by 2 MB in the last 10.
+
+**Repeated on another machine of the same kind** (6df7c1f against 3513fa07, started with `--background`, 3 runs of 15 seconds each at the same time):
+
+| Floating widget | Before | After |
+|---|---|---|
+| Resident memory, of its own | 118 MB, 38.6 MB | 24 MB, 3.7 MB |
+| CPU | 0.10% (0.08 to 0.10) | 0.07% (0.05 to 0.07) |
+| Threads | 31 | 22 |
+| Wakeups per second | 82 | 29 |
+
+Overlays for processor, graphics, memory and network were then opened from the widget and closed with Escape 451 times. Every one was shown, after 20 to 34 ms with a middle of 23 ms. Threads stayed at 22 and open files at 19. Memory of its own rose from 3.7 to 10.5 MB, about 10 KB per overlay beyond the first ones, and resident memory reached 32.5 MB. The version before grew by about 12 KB per overlay. Most of this is the record of the busiest processes, which gets extra samples when an overlay opens: in a build that keeps 150 samples, the growth had fallen to about 2 KB per overlay after 300 openings. A small leak below that cannot be ruled out.
 
 ### 27 December 2026, first runs on real Windows
 
