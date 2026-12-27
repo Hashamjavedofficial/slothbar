@@ -13,10 +13,11 @@ use slothbar_theme::tokens::{space, text};
 use slothbar_theme::{Icon, ui_medium};
 
 use super::lanes::{self, Timeline};
+use super::speed;
 use crate::controls::{Explanation, button, caption, explain, explanation, heading, rule, toggle};
 use crate::table::{self, Column, RowStyle, column};
 use crate::window::{Page, Section};
-use crate::{View, value};
+use crate::{Action, View, value};
 
 const ADAPTERS: [Column; 6] = [
     column("Adapter", 150.0),
@@ -41,6 +42,8 @@ pub const HIDDEN: &str = "Hidden";
 pub struct Network {
     /// Whether the connection list is open. It is only measured while it is.
     pub connections: bool,
+    /// Whether every speed test is listed, and not only the latest ones.
+    pub all_speed_tests: bool,
 }
 
 /// Draws the page. Returns another page to open, if the user asked for one.
@@ -49,6 +52,7 @@ pub fn show(
     view: &View<'_>,
     timeline: &mut Timeline,
     state: &mut Network,
+    actions: &mut Vec<Action>,
 ) -> Option<Page> {
     let mut open = None;
     let palette = view.palette;
@@ -66,12 +70,20 @@ pub fn show(
                 if adapters(ui, view) {
                     open = Some(Page::Settings(Section::Network));
                 }
+                if view.host.topics.contains(&Topic::PublicAddress) {
+                    section(ui, view, "Public address");
+                    if public_address(ui, view) {
+                        open = Some(Page::Settings(Section::Network));
+                    }
+                }
                 if view.host.topics.contains(&Topic::Quality) {
                     section(ui, view, "Internet quality");
                     if quality(ui, view) {
                         open = Some(Page::Settings(Section::Network));
                     }
                 }
+                section(ui, view, "Internet speed");
+                open = speed::show(ui, view, &mut state.all_speed_tests, actions).or(open);
                 if view.host.topics.contains(&Topic::Connections) {
                     section(ui, view, "Connections");
                     toggle(
@@ -276,6 +288,50 @@ fn show_facts(ui: &mut Ui, view: &View<'_>, title: &str, facts: &[(&str, String)
     });
 }
 
+/// The address that other computers see. Returns whether to open the settings.
+fn public_address(ui: &mut Ui, view: &View<'_>) -> bool {
+    let palette = view.palette;
+    if !view.settings.public_address.enabled {
+        let note = "This is the address that other computers see. A service on the internet has to tell it.";
+        ui.add(egui::Label::new(caption(note, palette)).wrap());
+        return button(ui, palette, "Set up the lookup").clicked();
+    }
+    let sample = match &view.snapshot.public_address.reading {
+        Reading::Available(sample) => sample,
+        Reading::Unavailable(reason) => {
+            explain(ui, palette, &explanation("the public address", reason));
+            return false;
+        }
+    };
+    let hidden = view.settings.privacy_mode;
+    let show = |address: String| if hidden { HIDDEN.to_owned() } else { address };
+    let missing = |reason: &slothbar_core::Unavailable| {
+        let detail = reason.detail.as_deref();
+        detail.unwrap_or("Not available").to_owned()
+    };
+    let v4 = match &sample.v4 {
+        Reading::Available(address) => show(address.to_string()),
+        Reading::Unavailable(reason) => missing(reason),
+    };
+    let v6 = match &sample.v6 {
+        Reading::Available(address) => show(address.to_string()),
+        Reading::Unavailable(reason) => missing(reason),
+    };
+    show_facts(ui, view, "Yours", &[("IPv4", v4), ("IPv6", v6)]);
+    let zone = &view.host.time_zone;
+    let mut line = String::new();
+    if let Some(at) = sample.checked_at {
+        line = format!("Checked at {}.", value::time_of_day(at, zone, false));
+    }
+    if let Some(change) = &sample.change {
+        let at = value::time_of_day(change.at, zone, false);
+        let from = show(change.from.to_string());
+        line.push_str(&format!(" It changed at {at}. Before, it was {from}."));
+    }
+    ui.add(egui::Label::new(caption(line.trim(), palette)).wrap());
+    false
+}
+
 /// What a connection state means, in a few words.
 #[must_use]
 pub const fn state_text(state: ConnectionState) -> &'static str {
@@ -447,7 +503,12 @@ fn connections(ui: &mut Ui, view: &View<'_>) {
 /// Topics that the page needs.
 #[must_use]
 pub fn topics(state: &Network) -> Vec<Topic> {
-    let mut topics = vec![Topic::Network, Topic::AdapterDetails, Topic::Quality];
+    let mut topics = vec![
+        Topic::Network,
+        Topic::AdapterDetails,
+        Topic::Quality,
+        Topic::PublicAddress,
+    ];
     if state.connections {
         topics.extend([Topic::Connections, Topic::Processes]);
     }

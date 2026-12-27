@@ -27,6 +27,7 @@ use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::usage::{PlanScope, ReportFormat};
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
 use slothbar_theme::Palette;
@@ -55,6 +56,8 @@ pub struct View<'a> {
     pub host: &'a Host,
     /// Answers from saved history to what the window asked.
     pub records: &'a records::Answers,
+    /// The running speed test and the latest result.
+    pub speed_test: &'a SpeedTestStatus,
     /// Saved usage and data plans. `None` if nothing can be saved.
     pub usage: Option<&'a UsageView>,
 }
@@ -182,6 +185,10 @@ pub enum Action {
     SetAutostart(bool),
     /// Delete a part of the saved history. The user has seen how much and confirmed.
     Delete(records::Forget),
+    /// Test the speed of the internet connection now.
+    StartSpeedTest,
+    /// End the running speed test without a result.
+    StopSpeedTest,
     /// Ask for a folder and save a report there.
     ExportReport {
         /// The heading of the report.

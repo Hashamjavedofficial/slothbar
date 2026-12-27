@@ -148,6 +148,8 @@ fn a_failed_test_keeps_the_last_result() {
     bench.tester.start().expect("allowed");
     wait_until(|| bench.tester.status().problem.is_some());
     assert!(bench.tester.status().latest.is_some());
+    bench.tester.forget();
+    assert!(bench.tester.status().latest.is_none());
 }
 
 #[test]

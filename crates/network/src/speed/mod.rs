@@ -203,6 +203,12 @@ impl SpeedTester {
         self.shared.changed();
     }
 
+    /// Forgets the latest result, after the user deleted what was saved.
+    pub fn forget(&self) {
+        self.shared.lock().latest = None;
+        self.shared.changed();
+    }
+
     /// What to show.
     #[must_use]
     pub fn status(&self) -> SpeedTestStatus {
