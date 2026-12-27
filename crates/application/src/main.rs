@@ -3,13 +3,16 @@
 
 mod app;
 mod background;
+mod dialogs;
 mod recorded;
+mod records;
 mod settings_file;
 mod strip;
 mod surfaces;
 mod tray;
 mod tray_image;
 mod tray_sloth;
+mod widget;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -19,7 +22,7 @@ use std::rc::Rc;
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
 use tracing_subscriber::EnvFilter;
 
-use crate::app::{App, Ending, STAYS_HIDDEN};
+use crate::app::{App, Destination, Ending, MIN_SIZE, SIZE, STAYS_HIDDEN};
 use crate::background::Background;
 use crate::surfaces::Surfaces;
 use crate::tray::Request;
@@ -52,13 +55,14 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     };
     let surfaces = Rc::new(RefCell::new(Surfaces::new(&background)));
     let background = Rc::new(RefCell::new(background));
-    let result = if cfg!(target_os = "macos") {
+    let main_window = (!in_background).then(Destination::default);
+    let result = if STAYS_HIDDEN {
         // The menu bar needs the event loop, so there is one window, which can start hidden.
-        run_window(&background, &surfaces, !in_background).map(|_| ())
+        run_window(&background, &surfaces, main_window).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
         background.borrow_mut().show_strip();
-        run_windows(&background, &surfaces, in_background)
+        run_windows(&background, &surfaces, main_window)
     };
     surfaces
         .borrow_mut()
@@ -72,23 +76,25 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
 fn run_windows(
     background: &Rc<RefCell<Background>>,
     surfaces: &Rc<RefCell<Surfaces>>,
-    in_background: bool,
+    mut main_window: Option<Destination>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut main_window = !in_background;
     loop {
         let mut closed_a_window = false;
-        // Pinned overlays stay when the main window closes, and move to an event loop of their
-        // own.
-        while main_window || surfaces.borrow().is_open() {
+        // Pinned overlays and the floating widget stay when the main window closes, and move to
+        // an event loop of their own.
+        while main_window.is_some()
+            || surfaces.borrow().is_open()
+            || widget::is_wanted(&background.borrow())
+        {
             let ending = run_window(background, surfaces, main_window)?;
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
             closed_a_window = true;
-            match ending {
+            main_window = match ending {
                 Ending::Quit => return Ok(()),
-                Ending::Closed => main_window = false,
-                Ending::OpenMain => main_window = true,
+                Ending::Closed => None,
+                Ending::OpenMain(destination) => Some(destination),
             }
         }
         // At sign-in the tray can take a while to appear, and `wait` allows for that.
@@ -99,14 +105,17 @@ fn run_windows(
         for request in requests {
             match request {
                 Request::Quit => return Ok(()),
-                Request::Overlay(metric, place) => {
-                    let opened =
-                        surfaces
-                            .borrow_mut()
-                            .activate(metric, place, &background.borrow());
-                    main_window |= !opened;
+                Request::Overlay(metric, anchor) => {
+                    let place = |size| anchor.map(|anchor| surfaces::beside(&anchor, size));
+                    if !surfaces
+                        .borrow_mut()
+                        .activate(metric, &background.borrow(), place)
+                    {
+                        main_window = Some(Destination::metric(metric));
+                    }
                 }
-                Request::Open | Request::Settings => main_window = true,
+                Request::Open => main_window = Some(Destination::default()),
+                Request::Settings => main_window = Some(Destination::settings()),
                 Request::TogglePause => {}
             }
         }
@@ -114,17 +123,18 @@ fn run_windows(
 }
 
 /// Starts the user interface and returns once it is gone. Without `main_window` it only shows
-/// overlays.
+/// overlays and the floating widget.
 fn run_window(
     background: &Rc<RefCell<Background>>,
     surfaces: &Rc<RefCell<Surfaces>>,
-    main_window: bool,
+    main_window: Option<Destination>,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
     let window = egui::ViewportBuilder::default().with_app_id("slothbar");
-    let window = if main_window || STAYS_HIDDEN {
+    let window = if main_window.is_some() || STAYS_HIDDEN {
         window
-            .with_inner_size([560.0, 520.0])
-            .with_min_inner_size([360.0, 240.0])
+            .with_inner_size(SIZE)
+            .with_min_inner_size(MIN_SIZE)
+            .with_visible(main_window.is_some())
     } else {
         // Every overlay needs a parent. A hidden one would repaint only ten times a second, so
         // this one is visible, clear and outside the screen.

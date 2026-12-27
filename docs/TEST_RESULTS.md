@@ -2,6 +2,26 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, dashboard, settings and floating widget
+
+**Linux x64** (virtual machine, virtual display with one screen, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
+| `cargo test --workspace` | 336 passed, 0 failed, together with the taskbar strip and usage history |
+| Every page with readings, before the first reading, with missing readings and paused | Drawn without an unnamed control or a missing character |
+| Every page in light, dark and high contrast, wide and narrow | Looked at with sample data |
+| First launch, then restart | Settings were saved and used |
+| Close the main window with the floating widget open, and reopen it from the widget's menu | Worked in a window manager (Openbox) |
+| Drag the widget four times in a row, restart | Its place was saved each time, and it came back there |
+| Click a metric in the widget, with and without the main window | Its overlay opened beside the widget |
+| `scripts/smoke_window.sh` with the release build | Passed |
+
+**Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
+
+**Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+
 ## 27 December 2026, independent accuracy check
 
 **Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.

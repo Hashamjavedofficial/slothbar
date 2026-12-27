@@ -96,15 +96,17 @@ impl StripStyle {
     /// The style of `layout` in the floating widget, which has no taskbar to match.
     #[must_use]
     pub fn floating(layout: &Layout, palette: Palette, scale: f32) -> Self {
-        let vertical = layout.arrangement == Arrangement::Vertical;
-        let points = match layout.arrangement {
+        let arrangement = layout.floating.arrangement;
+        let vertical = arrangement == Arrangement::Vertical;
+        let points = match arrangement {
             Arrangement::Horizontal => 48.0,
             Arrangement::Vertical => 84.0,
             Arrangement::Compact => 32.0,
         };
         Self {
             vertical,
-            opacity: 1.0,
+            compact: arrangement == Arrangement::Compact,
+            opacity: f32::from(layout.floating.opacity) / 100.0,
             panel: true,
             ..Self::new(
                 layout,
@@ -255,7 +257,7 @@ impl StripRenderer {
         // One step above transparent is invisible and still receives clicks.
         let backdrop = with_alpha(style.palette.window, opacity.max(1));
         if style.panel {
-            self.panel(whole, style);
+            self.panel(whole, style, opacity);
         } else {
             self.canvas.rect(whole, 0.0, backdrop);
         }
@@ -277,10 +279,11 @@ impl StripRenderer {
     }
 
     /// Every surface of SlothBar hangs from one bar.
-    fn panel(&mut self, whole: Rect, style: &StripStyle) {
+    fn panel(&mut self, whole: Rect, style: &StripStyle, opacity: u8) {
         let line = (stroke::HAIRLINE * style.scale).round().max(1.0);
         let palette = &style.palette;
-        self.canvas.rect(whole, 0.0, palette.panel);
+        self.canvas
+            .rect(whole, 0.0, with_alpha(palette.panel, opacity));
         let inside = whole.inset(-f64::from(line) / 2.0);
         self.canvas
             .outline(inside, 0.0, line, palette.border_strong);

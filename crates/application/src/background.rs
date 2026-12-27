@@ -3,25 +3,33 @@
 //! [`Background`] lives in `main` and outlasts the window. Closing the window frees its graphics
 //! memory, while the engine, the recorder and the tray icon continue. See [`Background::wait`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
 use slothbar_core::activity::ActivityLog;
+use slothbar_core::layout::Placement;
 use slothbar_core::settings::Settings;
-use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
+use slothbar_core::{
+    Clock, DemandGuard, Engine, Reading, SessionId, SystemClock, Topic, Unavailable,
+};
 use slothbar_network::{Shared, SpeedTester};
 use slothbar_notifications::Notifier;
-use slothbar_platform::ShellError;
+use slothbar_platform::autostart::{self, Autostart, AutostartState};
 use slothbar_platform::awake::awake_time;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
+use slothbar_platform::{Shell, ShellError};
 use slothbar_storage::{History, Recorder, RecorderOptions, load_settings};
+use slothbar_ui::records::{Forget, Question};
+use slothbar_ui::{Action, Host, Notice};
 use slothbar_usage::{ServiceConfig, UsageService};
 
+use crate::records::Records;
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
@@ -124,30 +132,35 @@ pub struct Background {
     pub engine: Engine,
     /// The clock that the engine uses.
     pub clock: Arc<dyn Clock>,
-    /// The user's settings.
+    /// The user's settings. [`Self::change`] replaces them.
     pub settings: Settings,
-    /// What was running in the last hour, in memory. Applications are only measured while a view
-    /// needs them, or all the time if the user turned application history on.
+    /// What the views need to know about this computer.
+    pub host: Host,
+    /// Which applications were running, kept in memory only.
     pub activity: ActivityLog,
-    /// Problems found while starting, for the window to show.
-    pub notice: Option<String>,
+    /// The desktop environment.
+    pub shell: Box<dyn Shell>,
     /// Wakes the window or `main`.
     pub waker: Waker,
     /// Saved usage, plans, alerts and reports. `None` if nothing can be saved.
     pub usage: Option<UsageService>,
+    /// What the window asked about saved history.
+    pub records: Records,
+    usage_problems: Vec<String>,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
+    /// The answer of the desktop, while it is awaited.
+    desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
-    paused: bool,
-    settings_file: Option<SettingsFile>,
-    // Topics that do not depend on a window. The tray shows the transfer rate and history records
-    // it. Outages and address changes are found only while those checks run, and an earlier moment
-    // can only be explained if applications were measured then, if the user turned those on.
-    _demand: Vec<DemandGuard>,
-    // What the tray shows all the time.
-    tray_demand: BTreeMap<Topic, DemandGuard>,
+    network: Shared,
     // Runs scheduled tests. The dashboard will start tests and show results through it.
-    _speed_tests: SpeedTester,
+    speed_tests: SpeedTester,
+    file: Option<SettingsFile>,
+    autostart: Option<Box<dyn Autostart>>,
+    /// Topics that are measured for something on screen or for a record.
+    demand: BTreeMap<Topic, DemandGuard>,
+    /// What the tray shows all the time.
+    tray_demand: BTreeMap<Topic, DemandGuard>,
 }
 
 impl Background {
@@ -168,30 +181,46 @@ impl Background {
             }
         }
 
-        let mut settings = Settings::default();
-        let mut settings_file = None;
-        if let Some(directory) = &directory {
-            let path = directory.join("settings.toml");
-            match load_settings(&path) {
-                Ok(loaded) => {
-                    settings = loaded;
-                    settings.normalize();
-                    settings_file = Some(SettingsFile::new(path));
-                }
-                // Without a `SettingsFile`, nothing overwrites what the user may want to repair.
-                Err(error) => notices.push(format!("Using default settings: {error}")),
-            }
-        }
+        let mut readable = true;
+        let mut settings = directory
+            .as_deref()
+            .map_or_else(Settings::default, |directory| {
+                load_settings(&directory.join(SETTINGS)).unwrap_or_else(|error| {
+                    readable = false;
+                    notices.push(unreadable(&error));
+                    // The file exists, so this is not the first launch.
+                    Settings {
+                        onboarded: true,
+                        ..Settings::default()
+                    }
+                })
+            });
+        settings.normalize();
+        let file = directory.as_ref().and_then(|directory| {
+            let on_failure = waker.clone();
+            SettingsFile::new(directory.join(SETTINGS), readable, move || {
+                on_failure.wake();
+            })
+            .map_err(|error| notices.push(problem(format!("Settings are not saved: {error}"))))
+            .ok()
+        });
 
         let network = Shared::default();
         network.set(&settings);
+        let mut collectors = slothbar_collectors::all();
+        collectors.extend(slothbar_hardware::all());
+        collectors.extend(slothbar_network::all(&network));
+        let topics = collectors
+            .iter()
+            .map(|collector| collector.topic())
+            .collect();
+        let activity = ActivityLog::default();
         let on_change = waker.clone();
         let mut builder = Engine::builder()
             .clock(Arc::clone(&clock))
             .sampling(settings.sampling.clone())
-            .collectors(slothbar_collectors::all())
-            .collectors(slothbar_hardware::all())
-            .collectors(slothbar_network::all(&network))
+            .collectors(collectors)
+            .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
         let mut recorder = None;
@@ -199,10 +228,15 @@ impl Background {
             let path = directory.join("history.db");
             match History::open_or_recover(&path) {
                 Ok((history, recovery)) => {
-                    notices.extend(recovery.map(|recovery| match recovery.restored_from {
-                        Some(_) => "The history was damaged, so the last backup was restored.",
-                        None => "The history was damaged and there was no backup, so it starts again.",
-                    }.to_owned()));
+                    notices.extend(recovery.map(|recovery| {
+                        let text = match recovery.restored_from {
+                            Some(_) => "The history was damaged, so the last backup was restored.",
+                            None => {
+                                "The history was damaged and there was no backup, so it starts again."
+                            }
+                        };
+                        problem(text.to_owned())
+                    }));
                     let session = SessionId(clock.now().unix_millis);
                     let options = RecorderOptions {
                         retention: settings.usage.retention,
@@ -212,11 +246,12 @@ impl Background {
                     builder = builder.sink(new.clone());
                     recorder = Some((path, new));
                 }
-                Err(error) => notices.push(format!("History is not being saved: {error}")),
+                Err(error) => {
+                    notices.push(problem(format!("History is not being saved: {error}")));
+                }
             }
         }
-        let activity = ActivityLog::default();
-        let engine = builder.sink(activity.recorder()).start()?;
+        let engine = builder.start()?;
         let on_change = waker.clone();
         let speed_tests = SpeedTester::new(
             Arc::clone(&clock),
@@ -227,12 +262,6 @@ impl Background {
             |_| {},
         );
         speed_tests.set(settings.speed_test.clone());
-        let mut topics = vec![Topic::Network];
-        topics.extend(Shared::background_topics(&settings));
-        let demand = topics
-            .into_iter()
-            .map(|topic| engine.request(topic))
-            .collect();
         let usage = recorder.and_then(|(path, recorder)| {
             let on_change = waker.clone();
             let config = ServiceConfig {
@@ -245,34 +274,180 @@ impl Background {
                 on_change: Box::new(move || on_change.wake()),
             };
             UsageService::start(config, &settings)
-                .map_err(|error| notices.push(format!("Usage is not available: {error}")))
+                .map_err(|error| notices.push(problem(format!("Usage is not available: {error}"))))
                 .ok()
         });
-        Ok(Some(Self {
+        let shell = slothbar_platform::current();
+        let desktop = Desktop::read(shell.as_ref(), false);
+        let autostart = std::env::current_exe()
+            .map_err(|error| ShellError::System(error.to_string()))
+            .and_then(|executable| autostart::for_executable(&executable));
+        let host = Host {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            time_zone: TimeZone::system(),
+            topics,
+            unavailable_placements: desktop.unavailable_placements,
+            secondary_monitors: desktop.secondary_monitors,
+            autostart: autostart
+                .as_deref()
+                .map_or_else(|error| unavailable(error).into(), autostart_state),
+            inspector: true,
+            paused: false,
+            data_folder: directory.map(|directory| directory.display().to_string()),
+            notices,
+        };
+        let mut background = Self {
             engine,
             clock,
             settings,
+            host,
             activity,
-            notice: (!notices.is_empty()).then(|| notices.join(" ")),
+            shell,
             waker,
             usage,
             tray: None,
+            records: Records::default(),
+            usage_problems: Vec::new(),
             strip: None,
+            desktop: None,
             instance: only,
-            paused: false,
-            _speed_tests: speed_tests,
-            settings_file,
-            _demand: demand,
+            network,
+            speed_tests,
+            file,
+            autostart: autostart.ok(),
+            demand: BTreeMap::new(),
             tray_demand: BTreeMap::new(),
-        }))
+        };
+        background.measure([]);
+        Ok(Some(background))
     }
 
-    /// Problems with saving, plans or reports, for the window to show.
-    pub fn usage_problems(&self) -> Vec<String> {
-        self.usage
-            .as_ref()
-            .map(|usage| usage.view().problems.clone())
-            .unwrap_or_default()
+    /// Uses and saves new settings.
+    pub fn change(&mut self, mut settings: Settings) {
+        settings.normalize();
+        if settings == self.settings {
+            return;
+        }
+        self.network.set(&settings);
+        if settings.speed_test != self.settings.speed_test {
+            self.speed_tests.set(settings.speed_test.clone());
+        }
+        if settings.sampling != self.settings.sampling {
+            self.engine.set_sampling(settings.sampling.clone());
+        }
+        if let Some(file) = &self.file {
+            file.save(&settings);
+        }
+        if let Some(strip) = &self.strip {
+            strip.set_settings(&settings);
+        }
+        let recorded = |settings: &Settings| {
+            let Settings {
+                usage,
+                units,
+                application_history,
+                ..
+            } = settings.clone();
+            (usage, units, application_history)
+        };
+        if let Some(usage) = &self.usage
+            && recorded(&settings) != recorded(&self.settings)
+        {
+            usage.set_settings(&settings);
+        }
+        self.settings = settings;
+    }
+
+    /// Measures `topics` and what runs without a window. Usage history asks for what it saves by
+    /// itself.
+    pub fn measure(&mut self, topics: impl IntoIterator<Item = Topic>) {
+        let mut wanted: BTreeSet<Topic> = topics.into_iter().collect();
+        // The tray shows the transfer rate and history records it.
+        wanted.insert(Topic::Network);
+        // Outages and changes of the public address are found only while those checks run. They
+        // are off until the user turns them on.
+        wanted.extend(Shared::background_topics(&self.settings));
+        self.demand.retain(|topic, _| wanted.contains(topic));
+        for topic in wanted {
+            self.demand
+                .entry(topic)
+                .or_insert_with(|| self.engine.request(topic));
+        }
+    }
+
+    /// Pauses or resumes all measurements.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.host.paused != paused {
+            self.host.paused = paused;
+            self.engine.set_paused(paused);
+            if let Some(strip) = &self.strip {
+                strip.set_paused(paused);
+            }
+        }
+    }
+
+    /// Starts SlothBar at sign-in, or stops doing so.
+    pub fn set_autostart(&mut self, enabled: bool) {
+        let Some(autostart) = &self.autostart else {
+            return;
+        };
+        if let Err(error) = autostart.set(enabled) {
+            self.report(format!("Starting at sign-in could not be changed: {error}"));
+        }
+        if let Some(autostart) = &self.autostart {
+            self.host.autostart = autostart_state(autostart.as_ref());
+        }
+    }
+
+    /// Keeps a copy of the unreadable settings file and saves the current settings.
+    pub fn replace_settings_file(&mut self) {
+        if let Some(file) = &mut self.file {
+            file.replace(&self.settings);
+        }
+        self.host
+            .notices
+            .retain(|notice| !matches!(&notice.remedy, Some((_, action)) if **action == Action::ReplaceSettingsFile));
+    }
+
+    /// Asks saved history what the window wants to know.
+    pub fn ask(&mut self, questions: Vec<Question>) {
+        self.records.ask(questions, self.usage.as_ref());
+    }
+
+    /// Deletes a part of the history that the user confirmed.
+    pub fn delete(&mut self, what: Forget) {
+        self.activity.clear();
+        if let Some(usage) = &self.usage
+            && !self.records.delete(what, usage)
+        {
+            self.report("History could not be deleted. Try again.".to_owned());
+        }
+    }
+
+    /// Shows a problem in the window until the user dismisses it.
+    pub fn report(&mut self, text: String) {
+        let notice = problem(text);
+        if !self.host.notices.contains(&notice) {
+            self.host.notices.push(notice);
+        }
+    }
+
+    /// Shows new problems with saving, plans or reports, and takes away those that are over. One
+    /// that the user dismissed does not come back while it lasts.
+    fn follow_usage_problems(&mut self) {
+        let Some(usage) = &self.usage else { return };
+        let view = usage.view();
+        if view.problems == self.usage_problems {
+            return;
+        }
+        let known = std::mem::replace(&mut self.usage_problems, view.problems.clone());
+        let over = |text: &String| known.contains(text) && !view.problems.contains(text);
+        self.host.notices.retain(|notice| !over(&notice.text));
+        for text in &view.problems {
+            if !known.contains(text) {
+                self.report(text.clone());
+            }
+        }
     }
 
     /// Creates the tray icon if there is none. On macOS, call this once the event loop runs.
@@ -298,9 +473,33 @@ impl Background {
             Ok(strip) => {
                 self.waker.set_strip(Some(strip.refresher()));
                 self.strip = Some(strip);
+                self.read_desktop();
             }
             Err(error @ ShellError::Unsupported(_)) => tracing::info!(%error, "no taskbar strip"),
             Err(error) => tracing::warn!(%error, "no taskbar strip"),
+        }
+    }
+
+    /// Asks which places the taskbar has now. The answer arrives in a later [`Self::poll`],
+    /// because the desktop can take a while.
+    pub fn read_desktop(&mut self) {
+        // Without a strip the answer does not change.
+        if self.strip.is_none() || self.desktop.is_some() {
+            return;
+        }
+        let (sender, answer) = mpsc::channel();
+        let waker = self.waker.clone();
+        let asked = std::thread::Builder::new()
+            .name("desktop".to_owned())
+            .spawn(move || {
+                let desktop = Desktop::read(slothbar_platform::current().as_ref(), true);
+                // The receiver is gone when SlothBar has quit meanwhile.
+                let _ = sender.send(desktop);
+                waker.wake();
+            });
+        match asked {
+            Ok(_) => self.desktop = Some(answer),
+            Err(error) => tracing::warn!(%error, "the desktop was not read"),
         }
     }
 
@@ -322,18 +521,29 @@ impl Background {
             requests = tray.poll();
         }
         self.poll_strip(&mut requests);
-        let was_paused = self.paused;
+        match self.desktop.as_ref().map(Receiver::try_recv) {
+            Some(Ok(desktop)) => {
+                self.host.unavailable_placements = desktop.unavailable_placements;
+                self.host.secondary_monitors = desktop.secondary_monitors;
+                self.desktop = None;
+            }
+            Some(Err(TryRecvError::Disconnected)) => self.desktop = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
+        }
+        let mut paused = self.host.paused;
         requests.retain(|request| {
             let toggle = *request == Request::TogglePause;
             // Two quick clicks cancel out.
-            self.paused ^= toggle;
+            paused ^= toggle;
             !toggle
         });
-        if self.paused != was_paused {
-            self.engine.set_paused(self.paused);
-            if let Some(strip) = &self.strip {
-                strip.set_paused(self.paused);
-            }
+        self.set_paused(paused);
+        self.follow_usage_problems();
+        for failure in self.records.failures() {
+            self.report(failure);
+        }
+        if let Some(failure) = self.file.as_ref().and_then(SettingsFile::problem) {
+            self.report(failure);
         }
         if let Some(instance) = &mut self.instance
             && instance.open_requested()
@@ -352,7 +562,7 @@ impl Background {
                 &self.engine.snapshot(),
                 self.clock.now(),
                 &self.settings,
-                self.paused,
+                self.host.paused,
             );
         }
         requests
@@ -363,13 +573,19 @@ impl Background {
             return;
         };
         requests.append(&mut strip.poll());
-        let moved = strip.take_moved();
+        let (moved, displaced) = (strip.take_moved(), strip.take_displaced());
         if let Some(position) = moved {
-            self.settings.layout.floating.position = Some(position);
+            let mut settings = self.settings.clone();
+            settings.layout.floating.position = Some(position);
+            self.change(settings);
         }
-        strip.set_settings(&self.settings);
-        if moved.is_some() {
-            self.save_settings();
+        if let Some(displaced) = displaced {
+            let notice = problem(crate::strip::DISPLACED.to_owned());
+            self.host.notices.retain(|shown| *shown != notice);
+            if displaced {
+                self.host.notices.push(notice);
+            }
+            self.read_desktop();
         }
     }
 
@@ -386,7 +602,7 @@ impl Background {
                 missing_since = None;
                 // Wake up even if the collector hangs, to show that the reading is old.
                 let max_age = self.settings.sampling.max_age(Topic::Network);
-                (!self.paused).then(|| Instant::now() + max_age)
+                (!self.host.paused).then(|| Instant::now() + max_age)
             } else {
                 let since = *missing_since.get_or_insert_with(Instant::now);
                 if since.elapsed() >= TRAY_GRACE {
@@ -398,30 +614,93 @@ impl Background {
         }
     }
 
-    /// Saves the settings in the background.
-    pub fn save_settings(&mut self) {
-        if let Some(file) = &mut self.settings_file {
-            file.save(self.settings.clone());
-        }
-    }
-
     /// Stops measuring, saves what was counted and removes the tray icon.
     pub fn shutdown(self) {
         self.waker.set_strip(None);
         drop(self.strip);
         drop(self.tray);
-        drop(self.settings_file);
+        drop(self.demand);
         drop(self.usage);
         self.engine.shutdown(Duration::from_secs(2));
     }
 }
 
+/// The settings file in the data folder.
+const SETTINGS: &str = "settings.toml";
+
+const fn problem(text: String) -> Notice {
+    Notice { text, remedy: None }
+}
+
+fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
+    let text = format!(
+        "Your settings file cannot be read, so the defaults are in use and changes are not saved. {error}"
+    );
+    let action = Box::new(Action::ReplaceSettingsFile);
+    Notice {
+        text,
+        remedy: Some(("Keep a copy and start a new file".to_owned(), action)),
+    }
+}
+
+fn unavailable(error: &ShellError) -> Unavailable {
+    let kind = match error {
+        ShellError::Unsupported(_) => slothbar_core::UnavailableKind::Unsupported,
+        ShellError::System(_) => slothbar_core::UnavailableKind::Error,
+    };
+    Unavailable::new(kind).with_detail(error.to_string())
+}
+
+fn autostart_state(autostart: &dyn Autostart) -> Reading<bool> {
+    match autostart.state() {
+        Ok(state) => Reading::Available(state == AutostartState::Enabled),
+        Err(error) => unavailable(&error).into(),
+    }
+}
+
+/// Positions that do not work on this desktop. The window adds the floating widget if it cannot
+/// be shown, which is known only once there is a window.
+/// Where metrics can go, and the displays besides the primary one.
+struct Desktop {
+    unavailable_placements: Vec<(Placement, String)>,
+    secondary_monitors: Vec<(String, String)>,
+}
+
+impl Desktop {
+    fn read(shell: &dyn Shell, has_strip: bool) -> Self {
+        let placements = shell.capabilities().placements;
+        let unavailable_placements = placements
+            .into_iter()
+            .filter(|place| !matches!(place.placement, Placement::Hidden | Placement::Floating))
+            .filter_map(|place| {
+                let reason = if has_strip {
+                    place.unavailable?
+                } else {
+                    "SlothBar cannot place metrics on the taskbar of this system yet.".to_owned()
+                };
+                Some((place.placement, reason))
+            })
+            .collect();
+        let monitors = shell.monitors().unwrap_or_default();
+        let secondary_monitors = monitors
+            .into_iter()
+            .filter(|monitor| !monitor.primary)
+            .enumerate()
+            .map(|(index, monitor)| (monitor.id, format!("Monitor {}", index + 2)))
+            .collect();
+        Self {
+            unavailable_placements,
+            secondary_monitors,
+        }
+    }
+}
+
 /// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.
-fn data_directory() -> Result<PathBuf, String> {
+fn data_directory() -> Result<PathBuf, Notice> {
     let directory = slothbar_storage::data_directory()
-        .ok_or("No home folder was found, so nothing will be saved.")?;
+        .ok_or_else(|| problem("No home folder was found, so nothing will be saved.".to_owned()))?;
     std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("The data folder could not be created: {error}."))?;
+        .map_err(|error| problem(format!("The data folder could not be created: {error}")))?;
     Ok(directory)
 }
 

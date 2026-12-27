@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use slothbar_core::history::History;
-use slothbar_core::layout::{Floating, Layout, Metric, Placement};
+use slothbar_core::layout::{Layout, Metric, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, Demand, DemandGuard, Engine, EngineView, Topic};
 use slothbar_platform::ShellError;
@@ -33,7 +33,7 @@ pub struct TaskbarStrip {
     strip: Box<dyn Strip>,
     inputs: Arc<Mutex<Inputs>>,
     refresh: Wake,
-    displaced: Vec<Placement>,
+    displaced: Option<bool>,
     moved: Option<[i32; 2]>,
 }
 
@@ -68,7 +68,7 @@ impl TaskbarStrip {
             refresh: strip.refresher(),
             strip,
             inputs,
-            displaced: Vec::new(),
+            displaced: None,
             moved: None,
         })
     }
@@ -127,7 +127,9 @@ impl TaskbarStrip {
                     }),
                 )),
                 StripEvent::Moved(position) => self.moved = Some(position),
-                StripEvent::Displaced(placements) => self.displaced = placements,
+                StripEvent::Displaced(placements) => {
+                    self.displaced = Some(!placements.is_empty());
+                }
             }
         }
         requests
@@ -138,13 +140,15 @@ impl TaskbarStrip {
         self.moved.take()
     }
 
-    /// Why some metrics are not where the user put them, if so.
-    pub fn notice(&self) -> Option<&'static str> {
-        (!self.displaced.is_empty()).then_some(
-            "The taskbar has no free space for some readings, so they are in a floating widget.",
-        )
+    /// Whether some metrics are not where the user put them, once per change.
+    pub fn take_displaced(&mut self) -> Option<bool> {
+        self.displaced.take()
     }
 }
+
+/// Tells the user why metrics are not where they put them.
+pub const DISPLACED: &str =
+    "The taskbar has no free space for some readings, so they are in a floating widget.";
 
 fn lock(inputs: &Mutex<Inputs>) -> MutexGuard<'_, Inputs> {
     inputs.lock().unwrap_or_else(PoisonError::into_inner)
@@ -227,9 +231,17 @@ impl StripContent for Content {
         let snapshot = self.view.snapshot();
         let (mut shown, groups) = {
             let inputs = lock(&self.inputs);
-            let layout = &inputs.settings.layout;
+            let mut layout = inputs.settings.layout.clone();
+            // The first launch asks what to show, so nothing appears before it is completed.
+            let onboarded = inputs.settings.onboarded;
+            let floating = layout.floating.visible;
+            for item in &mut layout.items {
+                if !onboarded || (!floating && item.placement == Placement::Floating) {
+                    item.placement = Placement::Hidden;
+                }
+            }
             let mut shown = cells(
-                layout,
+                &layout,
                 &snapshot,
                 &ViewHistory(&self.view),
                 now,
@@ -238,12 +250,13 @@ impl StripContent for Content {
             if inputs.paused {
                 shown.iter_mut().for_each(Cell::pause);
             }
-            if *layout != self.layout || inputs.open != self.open {
-                self.layout.clone_from(layout);
+            let groups = groups(&layout);
+            if layout != self.layout || inputs.open != self.open {
+                self.layout = layout;
                 self.open = inputs.open;
                 self.revision += 1;
             }
-            (shown, groups(layout))
+            (shown, groups)
         };
         self.throttle.apply(&mut shown, now);
         if shown != self.cells || groups != self.groups {
@@ -256,10 +269,7 @@ impl StripContent for Content {
             revision: self.revision,
             groups: self.groups.iter().map(|group| group.placement).collect(),
             secondary_monitor: self.layout.secondary_monitor.clone(),
-            floating: Floating {
-                always_on_top: self.layout.floating.always_on_top,
-                position: self.layout.floating.position,
-            },
+            floating: self.layout.floating.clone(),
         }
     }
 
@@ -354,6 +364,13 @@ mod tests {
 
     use super::*;
 
+    /// Inputs after the first launch.
+    fn inputs() -> Inputs {
+        let mut inputs = Inputs::default();
+        inputs.settings.onboarded = true;
+        inputs
+    }
+
     fn content(inputs: &Arc<Mutex<Inputs>>, engine: &Engine) -> Content {
         Content {
             view: engine.view(),
@@ -374,7 +391,7 @@ mod tests {
     #[test]
     fn only_shown_metrics_are_measured_and_an_equal_update_changes_nothing() {
         let engine = Engine::builder().start().expect("starts");
-        let inputs = Arc::new(Mutex::new(Inputs::default()));
+        let inputs = Arc::new(Mutex::new(inputs()));
         let mut content = content(&inputs, &engine);
         let first = content.update();
         assert_eq!(
@@ -394,11 +411,26 @@ mod tests {
     }
 
     #[test]
+    fn the_floating_widget_can_be_hidden_and_nothing_shows_before_the_first_launch() {
+        let engine = Engine::builder().start().expect("starts");
+        let inputs = Arc::new(Mutex::new(inputs()));
+        let mut content = content(&inputs, &engine);
+        lock(&inputs).settings.layout.items[0].placement = Placement::Floating;
+        assert!(content.update().groups.contains(&Placement::Floating));
+        lock(&inputs).settings.layout.floating.visible = false;
+        let shown = content.update().groups;
+        assert!(!shown.contains(&Placement::Floating) && !shown.is_empty());
+        lock(&inputs).settings.onboarded = false;
+        assert_eq!(content.update().groups, []);
+        assert_eq!(engine.demand().consumers(Topic::Network), 0);
+    }
+
+    #[test]
     fn pausing_never_leaves_a_value_that_looks_current() {
         let engine = Engine::builder().start().expect("starts");
         let inputs = Arc::new(Mutex::new(Inputs {
             paused: true,
-            ..Inputs::default()
+            ..inputs()
         }));
         let mut content = content(&inputs, &engine);
         content.update();
@@ -409,7 +441,7 @@ mod tests {
     #[test]
     fn pictures_name_every_target() {
         let engine = Engine::builder().start().expect("starts");
-        let inputs = Arc::new(Mutex::new(Inputs::default()));
+        let inputs = Arc::new(Mutex::new(inputs()));
         let mut content = content(&inputs, &engine);
         content.update();
         for edge in [None, Some(Edge::Bottom), Some(Edge::Left)] {

@@ -7,7 +7,7 @@ use slothbar_core::history::History;
 use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::units::{RateUnit, UnitBase, UnitFormat};
-use slothbar_core::{Reading, Snapshot, Timestamp};
+use slothbar_core::{Reading, Snapshot, Timestamp, UnavailableKind};
 
 use crate::{accessible_name, item_text, label, missing_text, topic};
 
@@ -231,6 +231,14 @@ impl Cell {
         self.unit = None;
         self.available = false;
         self.name = format!("{}: paused", accessible_name(self.item.metric));
+    }
+
+    /// Replaces the value, because nothing measures this metric here.
+    pub fn unsupported(&mut self, reason: &str) {
+        missing_text(UnavailableKind::Unsupported).clone_into(&mut self.value);
+        self.unit = None;
+        self.available = false;
+        self.name = format!("{}: {reason}", accessible_name(self.item.metric));
     }
 
     /// The visible label, or nothing if the user turned it off.

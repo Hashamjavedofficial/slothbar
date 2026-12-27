@@ -33,18 +33,20 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Data plans, forecasts and alerts | Tested, real alert to a stand-in service | Windows alerts go through the tray icon: written, not run on Windows |
 | CSV, JSON and PDF reports | Tested, real files | Lint only until CI runs |
 | Command line tool | Real | CI sample only |
-| Basic window | Real, on a virtual display | Not opened yet |
+| Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
+| Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
-| Taskbar strip and floating widget | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
+| Taskbar strip | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
 | One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
-| Start at sign-in, without a switch in the interface yet | Tested | Written, not run |
+| Start at sign-in, with a switch in Settings | Tested | Written, not run |
 | [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
 ## What does not exist yet
 
-Settings screen, screens for usage, plans and reports, email reports, speeds per application and releases. Speed tests and the public address have no screen yet.
+Email reports, speeds per application and releases. Usage totals, data plans, reports, speed tests and the public address have no screen yet.
 
 ## Next
 

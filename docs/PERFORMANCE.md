@@ -43,6 +43,17 @@ The first frame of a list with 500 processes takes about 3 ms to lay out, and la
 
 **Not measured:** startup, overlay latency on Windows, disk writes, wakeups, battery use, and anything on Windows or macOS.
 
+### 27 December 2026, dashboard and floating widget
+
+Release build on the same kind of virtual machine (4 logical processors) with software drawing and one-second sampling. Two sessions with one run of 12 seconds each. The dashboard was measured first.
+
+| Situation | CPU | Resident memory | Of which private | Threads |
+|---|---|---|---|---|
+| Overview and floating widget open | 1.19% and 1.23% | 125 MB | 40 MB | 26 |
+| Only the floating widget, after an overlay was opened and the main window closed | 0.17% in both | 136 MB | 54 MB | 26 |
+
+**How to read this:** the open dashboard is over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. Runs this short cannot tell memory kept for reuse from a leak, so this needs a longer test.
+
 ### 27 December 2026, hardware collectors
 
 Release build on a similar virtual machine (4 logical processors at 2.6 GHz, about 90 processes). One run of 30 seconds each after a 5-second warm-up, two at a time.

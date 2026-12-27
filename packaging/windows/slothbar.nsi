@@ -111,6 +111,8 @@ Section "Uninstall"
       "Also delete SlothBar's settings, usage history and backups? This cannot be undone. Reports that SlothBar saved are kept." \
       /SD IDNO IDNO keep
     Delete "$LOCALAPPDATA\SlothBar\settings.toml"
+    ; Files that SlothBar could not read, such as settings.unreadable-1.toml.
+    Delete "$LOCALAPPDATA\SlothBar\settings.*.toml"
     Delete "$LOCALAPPDATA\SlothBar\history.db"
     Delete "$LOCALAPPDATA\SlothBar\history.db-shm"
     Delete "$LOCALAPPDATA\SlothBar\history.db-wal"

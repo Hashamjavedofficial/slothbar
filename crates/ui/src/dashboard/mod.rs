@@ -1,0 +1,159 @@
+//! The dashboard: one time axis for every metric, with a page each for network, hardware and
+//! applications.
+
+pub mod applications;
+pub mod hardware;
+pub mod lanes;
+pub mod network;
+pub mod side;
+
+use egui::{Frame, Panel, ScrollArea, Ui};
+use slothbar_core::Topic;
+use slothbar_core::layout::Metric;
+use slothbar_core::sample::ProcessKey;
+
+use crate::window::Page;
+use crate::{Action, View, value};
+
+/// The pages of the dashboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    /// Every metric on one time axis.
+    #[default]
+    Timeline,
+    /// Transfer rates, adapters, connections and quality.
+    Network,
+    /// One device at a time.
+    Hardware,
+    /// Every process.
+    Applications,
+}
+
+impl Tab {
+    /// Every tab, in order.
+    pub const ALL: [Self; 4] = [
+        Self::Timeline,
+        Self::Network,
+        Self::Hardware,
+        Self::Applications,
+    ];
+
+    /// The name on the tab.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Timeline => "Timeline",
+            Self::Network => "Network",
+            Self::Hardware => "Hardware",
+            Self::Applications => "Applications",
+        }
+    }
+}
+
+/// What the dashboard remembers while the window is open.
+#[derive(Debug, Default)]
+pub struct Dashboard {
+    /// The shared time axis.
+    pub timeline: lanes::Timeline,
+    /// The process chosen in the side panel.
+    pub chosen: Option<ProcessKey>,
+    /// The network page.
+    pub network: network::Network,
+    /// The device on the hardware page.
+    pub device: hardware::Device,
+    /// The process table.
+    pub applications: applications::Applications,
+}
+
+/// The metrics on the timeline. Temperature joins them where it is measured.
+fn metrics(view: &View<'_>) -> Vec<Metric> {
+    let mut metrics = vec![
+        Metric::Cpu,
+        Metric::Gpu,
+        Metric::Memory,
+        Metric::Download,
+        Metric::Upload,
+        Metric::Disk,
+    ];
+    let temperature = value::current(Metric::Temperature, view.snapshot, view.now, view.settings);
+    if temperature.value().is_some() {
+        metrics.insert(1, Metric::Temperature);
+    }
+    metrics
+}
+
+impl Dashboard {
+    /// Topics that `tab` needs.
+    #[must_use]
+    pub fn topics(&self, tab: Tab) -> Vec<Topic> {
+        match tab {
+            Tab::Timeline => vec![
+                Topic::Cpu,
+                Topic::Memory,
+                Topic::Gpu,
+                Topic::Network,
+                Topic::DiskActivity,
+                Topic::Processes,
+                Topic::ProcessGpu,
+                Topic::ProcessNetwork,
+            ],
+            Tab::Network => network::topics(&self.network),
+            Tab::Hardware => self.device.topics(),
+            Tab::Applications => vec![Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork],
+        }
+    }
+
+    /// Draws one tab. Returns actions, and another page to open if the user asked for one.
+    pub fn show(&mut self, ui: &mut Ui, view: &View<'_>, tab: Tab) -> (Vec<Action>, Option<Page>) {
+        let content = Frame::new().fill(view.palette.panel);
+        match tab {
+            Tab::Timeline => {
+                let mut requests = side::Requests::default();
+                // In a narrow window the graphs matter more than the list.
+                if ui.available_width() >= 700.0 {
+                    let frame = Frame::new().fill(view.palette.window);
+                    requests = Panel::right("running")
+                        .default_size(280.0)
+                        .size_range(240.0..=440.0)
+                        .frame(frame)
+                        .show(ui, |ui| {
+                            side::show(ui, view, &mut self.timeline, &mut self.chosen)
+                        })
+                        .inner;
+                }
+                egui::CentralPanel::no_frame()
+                    .frame(content)
+                    .show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                            let height = ui.available_height();
+                            lanes::show(ui, view, &mut self.timeline, &metrics(view), height);
+                        });
+                    });
+                (requests.actions, requests.open)
+            }
+            Tab::Network => {
+                let page = egui::CentralPanel::no_frame()
+                    .frame(content)
+                    .show(ui, |ui| {
+                        network::show(ui, view, &mut self.timeline, &mut self.network)
+                    });
+                (Vec::new(), page.inner)
+            }
+            Tab::Hardware => {
+                egui::CentralPanel::no_frame()
+                    .frame(content)
+                    .show(ui, |ui| {
+                        hardware::show(ui, view, &mut self.timeline, &mut self.device);
+                    });
+                (Vec::new(), None)
+            }
+            Tab::Applications => {
+                let frame = content.inner_margin(egui::Margin::same(12));
+                let actions = egui::CentralPanel::no_frame().frame(frame).show(ui, |ui| {
+                    applications::show(ui, view, &mut self.applications)
+                });
+                (actions.inner, None)
+            }
+        }
+    }
+}
