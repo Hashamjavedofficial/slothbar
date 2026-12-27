@@ -16,6 +16,7 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
 use crate::autostart::Autostart;
 use crate::launch_agent::LaunchAgent;
+use crate::shortcut::ShortcutListener;
 use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError};
@@ -65,6 +66,11 @@ pub(crate) fn create_strip(
     _: Wake,
 ) -> Result<Box<dyn Strip>, ShellError> {
     Err(ShellError::Unsupported("a strip outside the menu bar"))
+}
+
+/// Not built yet.
+pub(crate) fn listen_for_shortcuts(_: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
+    Err(ShellError::Unsupported("shortcuts that work everywhere"))
 }
 
 /// Menu bar icons are templates, which the system colors itself.

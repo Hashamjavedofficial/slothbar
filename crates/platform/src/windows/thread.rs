@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use slothbar_core::shortcut::Shortcuts;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -18,11 +19,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, KillTimer, MSG, MSGFLT_ALLOW, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
     PBT_APMRESUMEAUTOMATIC, PM_REMOVE, PeekMessageW, PostMessageW, PostQuitMessage, QS_ALLINPUT,
     RegisterClassW, RegisterWindowMessageW, SetTimer, TranslateMessage, WINDOW_STYLE, WM_APP,
-    WM_DISPLAYCHANGE, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUIT, WM_SETTINGCHANGE, WM_THEMECHANGED,
-    WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    WM_DISPLAYCHANGE, WM_ENDSESSION, WM_HOTKEY, WM_POWERBROADCAST, WM_QUIT, WM_SETTINGCHANGE,
+    WM_THEMECHANGED, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
+use super::shortcut::{ShortcutHost, ShortcutShared};
 use super::strip::{StripHost, StripShared};
 use super::tray::{TrayHost, TrayShared};
 use super::util::system;
@@ -69,6 +71,8 @@ pub(super) enum Command {
     RefreshStrip,
     RemoveStrip,
     ReturnFocus,
+    SetShortcuts(Shortcuts, Arc<ShortcutShared>),
+    RemoveShortcuts,
     Stop,
 }
 
@@ -126,6 +130,7 @@ impl ShellThread {
                         commands: queue,
                         tray: None,
                         strip: None,
+                        shortcuts: None,
                     }));
                     let _ = ready.send(Ok(controller.0 as isize));
                     run();
@@ -184,6 +189,7 @@ pub(super) struct State {
     commands: Arc<Mutex<VecDeque<Command>>>,
     pub(super) tray: Option<TrayHost>,
     pub(super) strip: Option<StripHost>,
+    pub(super) shortcuts: Option<ShortcutHost>,
 }
 
 thread_local! {
@@ -301,6 +307,7 @@ unsafe extern "system" fn controller_procedure(
             });
         }
         CHANGED => on_change(wparam.0),
+        WM_HOTKEY => super::shortcut::pressed(wparam.0),
         WM_TIMER => on_timer(window, wparam.0),
         WM_DISPLAYCHANGE => post(window, CHANGED, REASON_LAYOUT),
         WM_SETTINGCHANGE | WM_THEMECHANGED => {
@@ -403,9 +410,16 @@ fn run_commands() {
                     strip.return_focus();
                 }
             }
+            Command::SetShortcuts(shortcuts, shared) => {
+                // The old ones go first, or Windows would refuse the ones that stay.
+                state.shortcuts = None;
+                state.shortcuts = Some(ShortcutHost::new(state.controller, &shortcuts, shared));
+            }
+            Command::RemoveShortcuts => state.shortcuts = None,
             Command::Stop => {
                 state.tray = None;
                 state.strip = None;
+                state.shortcuts = None;
                 // SAFETY: ends the message loop of this thread.
                 unsafe { PostQuitMessage(0) };
             }
