@@ -154,6 +154,7 @@ impl Background {
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
             .collectors(slothbar_network::all(selection, quality))
+            .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.wake());
         if let Some(directory) = &directory {
             match open_history(directory) {

@@ -14,3 +14,9 @@ workspace = true
 [dependencies]
 slothbar-core.workspace = true
 sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+slothbar-native.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

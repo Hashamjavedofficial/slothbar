@@ -29,6 +29,7 @@ pub struct Process(OwnedHandle);
 
 /// The executable file of a process. The path stays private to this module because it can contain
 /// the user's name.
+#[derive(PartialEq, Eq, Hash)]
 pub struct Executable(Vec<u16>);
 
 /// Pixels of an icon: rows from top to bottom, with red, green, blue and alpha.

@@ -44,3 +44,32 @@ Both failures have the same cause: Wine reports process 0 as the owner of every 
 Clippy passed for Windows (`x86_64-pc-windows-gnu`) and, without the window, for macOS (`aarch64-apple-darwin`).
 
 **Not tested:** anything on Windows or macOS itself, Wi-Fi, mobile, real VPN programs, IPv6, real sleep and resume, a real outage, and pings to the default targets, which the test machine's network blocks.
+
+## 27 December 2026, hardware monitoring
+
+**Linux x64** (virtual machine, 4 logical processors, no GPU, sensors or battery):
+
+| Check | Expected | Result |
+|---|---|---|
+| `cargo test --workspace` | All pass | 166 passed, 0 failed |
+| Processor use while idle, with one busy thread, with four, and with many short programs | The kernel's own count: 0.1%, 25.1%, 100% and 25.5% | 0.1%, 25.1%, 100% and 25.5% |
+| Processor use of one busy program | 25% of the machine | 25.0%, and 25.0% each for four of them |
+| Used memory against total minus available in `/proc/meminfo` | Equal, apart from the moment of reading | Within 19 MB of 16.9 GB while idle, under 2 MB in the other three runs |
+| Installed memory against `lsmem` | Equal | Equal |
+| AMD, Intel and NVIDIA graphics, sensors, batteries | Correct from files written for the test | Passed. No real device was read |
+
+**Found and fixed:** a busy program showed 0% if it had used no processor time before the first sample. A regression test covers it.
+
+**Windows code under Wine 9** on the same machine. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `slothbar-hardware` tests | 16 passed, 0 failed |
+| Tests of `slothbar-native`, without its network part | 9 passed, 2 failed |
+| `slothbar-collectors` tests, one at a time | 13 passed, 1 failed, 1 stopped by Wine |
+
+The failures come from what Wine lacks: performance counters with several instances, reading command lines, and private memory of processes. The tests stay strict, so that they check these on real Windows.
+
+Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` and `hardware` crates for macOS (`aarch64-apple-darwin`). `cargo deny check` passed with the new libraries.
+
+**Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
