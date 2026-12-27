@@ -437,21 +437,22 @@ impl History {
         ))?;
         let rows = statement.query_map(
             params![name, divide_up(from, MINUTE), divide_up(to, MINUTE)],
-            |row| Ok((row.get(13)?, activity_row(row)?)),
+            |row| Ok((row.get(14)?, activity_row(row)?)),
         )?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 }
 
-const ROW_COLUMNS: &str = "pid, started_at, parent_pid, name, cpu, memory, private_memory, disk_read, disk_write, \
-                           gpu, gpu_memory, received, transmitted";
+const ROW_COLUMNS: &str = "pid, start, parent_pid, name, cpu, memory, private_memory, disk_read, disk_write, \
+                           gpu, gpu_memory, received, transmitted, started_at";
 
 fn activity_row(row: &Row<'_>) -> rusqlite::Result<ActivityRow> {
     Ok(ActivityRow {
         process: ProcessKey {
             pid: row.get(0)?,
-            started_at: unsigned(row.get(1)?),
+            start: unsigned(row.get(1)?),
         },
+        started_at: Some(unsigned(row.get(13)?)).filter(|seconds| *seconds > 0),
         parent_pid: row.get(2)?,
         name: Arc::from(row.get_ref(3)?.as_str()?),
         cpu: row.get(4)?,

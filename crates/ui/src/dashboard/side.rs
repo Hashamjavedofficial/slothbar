@@ -325,8 +325,11 @@ fn details_of(
         };
         ui.label(caption(state, palette));
     });
-    let started = sample.at.unix_millis / 1000 - i64::try_from(key.started_at).unwrap_or(i64::MAX);
-    if let Ok(seconds) = u64::try_from(started) {
+    let now = u64::try_from(sample.at.unix_millis / 1000).ok();
+    if let Some(seconds) = now
+        .zip(row.started_at)
+        .and_then(|(now, then)| now.checked_sub(then))
+    {
         let age = format!("Had been running for {}", value::duration(seconds));
         ui.label(caption(age, palette));
     }

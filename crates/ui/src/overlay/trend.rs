@@ -90,10 +90,7 @@ mod tests {
 
     use super::*;
 
-    const KEY: ProcessKey = ProcessKey {
-        pid: 1,
-        started_at: 1,
-    };
+    const KEY: ProcessKey = ProcessKey { pid: 1, start: 1 };
     const MIB: u64 = 1 << 20;
 
     /// Feeds one value every ten seconds, starting well after the clock's origin.

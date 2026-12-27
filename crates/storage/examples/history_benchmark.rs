@@ -152,7 +152,7 @@ fn payloads(at: i64, applications: bool) -> Vec<Payload> {
     if applications {
         let processes = (0..PROCESSES)
             .map(|pid| ProcessSample {
-                key: ProcessKey { pid, started_at: 1 },
+                key: ProcessKey { pid, start: 1 },
                 name: format!("program-{pid}.exe").into(),
                 cpu: Reading::Available(((u64::from(pid) * 7 + wave) % 100) as f32 / 100.0),
                 memory: u64::from(pid) * 1_000_000,

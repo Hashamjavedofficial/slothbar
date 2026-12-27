@@ -9,16 +9,10 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use super::rates::{Tracker, Usage};
 use crate::classify;
 
-#[cfg(target_os = "linux")]
-#[path = "linux.rs"]
-mod detail;
-
 pub(super) struct Source {
     system: System,
     tracker: Tracker,
     previous: Option<Timestamp>,
-    #[cfg(target_os = "linux")]
-    detail: detail::Detail,
 }
 
 impl Source {
@@ -27,8 +21,6 @@ impl Source {
             system: System::new().map_err(|error| classify("processes", &error))?,
             tracker: Tracker::default(),
             previous: None,
-            #[cfg(target_os = "linux")]
-            detail: detail::Detail::default(),
         })
     }
 
@@ -39,48 +31,29 @@ impl Source {
         self.system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            // Linux would list each thread as well. Its time is already part of its process.
-            ProcessRefreshKind::nothing()
-                .with_cpu()
-                .with_memory()
-                .without_tasks(),
+            ProcessRefreshKind::nothing().with_cpu().with_memory(),
         );
         let elapsed = self
             .previous
             .replace(now)
             .map(|then| now.elapsed_since(then));
-
         let processors = thread::available_parallelism().map_or(1, usize::from);
         let mut processes = Vec::with_capacity(self.system.processes().len());
         for process in self.system.processes().values() {
             let key = ProcessKey {
                 pid: process.pid().as_u32(),
-                started_at: process.start_time(),
+                start: process.start_time(),
             };
-            #[cfg(target_os = "linux")]
-            let disk = detail::input_output(key.pid);
-            #[cfg(not(target_os = "linux"))]
-            let disk = Err(Reading::unsupported());
-            let (read, written) = *disk.as_ref().unwrap_or(&(0, 0));
             // `cpu_usage` would be zero for a process that had used no time before this interval,
             // however busy it is now, so take the difference here.
-            let rates = self.tracker.observe(
-                key,
-                Usage {
-                    cpu: Duration::from_millis(process.accumulated_cpu_time()),
-                    read,
-                    written,
-                },
-                elapsed,
-                processors,
-            );
-            let (disk_read_rate, disk_write_rate) = match disk {
-                Ok(_) => (rates.read, rates.written),
-                Err(reason) => (reason.clone(), reason),
+            let usage = Usage {
+                cpu: Duration::from_millis(process.accumulated_cpu_time()),
+                ..Usage::default()
             };
-            #[allow(unused_mut)]
-            let mut sample = ProcessSample {
+            let rates = self.tracker.observe(key, usage, elapsed, processors);
+            processes.push(ProcessSample {
                 key,
+                started_at: Some(process.start_time()),
                 parent_pid: process.parent().map(sysinfo::Pid::as_u32),
                 name: Arc::from(process.name().to_string_lossy()),
                 cpu: rates.cpu,
@@ -88,16 +61,11 @@ impl Source {
                 private_memory: Reading::unsupported(),
                 role: Reading::unsupported(),
                 threads: Reading::unsupported(),
-                disk_read_rate,
-                disk_write_rate,
-            };
-            #[cfg(target_os = "linux")]
-            self.detail.fill(&mut sample);
-            processes.push(sample);
+                disk_read_rate: Reading::unsupported(),
+                disk_write_rate: Reading::unsupported(),
+            });
         }
         self.tracker.finish();
-        #[cfg(target_os = "linux")]
-        self.detail.finish();
         Ok((processes, elapsed.is_some()))
     }
 }

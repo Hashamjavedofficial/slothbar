@@ -28,7 +28,10 @@ const MAX_JOIN_AGE: Duration = Duration::from_secs(10);
 pub struct ActivityRow {
     /// Identity.
     pub process: ProcessKey,
-    /// Parent process id. Check start times before treating it as a relationship.
+    /// Start time in seconds since the Unix epoch, for display.
+    #[serde(default)]
+    pub started_at: Option<u64>,
+    /// Parent process id. Check start stamps before treating it as a relationship.
     pub parent_pid: Option<u32>,
     /// Executable name.
     pub name: Arc<str>,
@@ -269,6 +272,7 @@ fn row(
     }
     ActivityRow {
         process: process.key,
+        started_at: process.started_at,
         parent_pid: process.parent_pid,
         name: Arc::clone(&process.name),
         cpu: process.cpu.value().copied(),
@@ -355,7 +359,7 @@ mod tests {
     use crate::source::SourceId;
 
     fn key(pid: u32) -> ProcessKey {
-        ProcessKey { pid, started_at: 7 }
+        ProcessKey { pid, start: 7 }
     }
 
     fn process(pid: u32, cpu: f32, memory: u64) -> ProcessSample {

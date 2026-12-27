@@ -40,16 +40,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:**
-
-| Fault | Expected | Shown |
-|---|---|---|
-| Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
-| Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
-| Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
-| Connections per process after the clock was set by 3 seconds (Linux) | 2 of 2 processes matched | 0 of 2 |
-| A second program that gets the same process ID within one second (Linux) | No value yet | 18%, mixed from both programs |
-| Programs that end between two samples | 28% of the processor | 0.9% in the process list, without a note |
+**Found and not fixed yet:** programs that end between two samples used 28% of the processor, and the process list showed 0.9% without a note. Six other faults are corrected: [packet loss of single targets](#27-december-2026-internet-quality-against-known-delay-and-loss), and [memory, processor share, disk rates and process identity](#27-december-2026-corrections-after-the-accuracy-check).
 
 **Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
 
@@ -262,3 +253,21 @@ The last upload is wrong because the test ended while buffers were still filling
 **Windows code under Wine 9:** both speed tests ran without encryption, with 95.7 and 95.5 Mbit/s down and 19.2 Mbit/s up. Encrypted connections failed, because Wine could not complete the certificate check that Windows provides. In `slothbar-network` only the known socket owner test failed.
 
 **Not tested:** the public servers of Measurement Lab and ipify, which the test machine cannot reach, anything on Windows or macOS itself, encrypted connections on Windows, Wi-Fi, metered connections, IPv6, and speeds above 100 Mbit/s.
+
+## 27 December 2026, corrections after the accuracy check
+
+Checked with the scripts of the accuracy check on Linux x64 (virtual machine, 4 logical processors):
+
+| Finding | Before | Now |
+|---|---|---|
+| Private memory of six forked processes that use 410 MB together | 2,433 MB | 408 MB |
+| One busy thread of four, with SlothBar limited to one processor | 100% | 25.0% |
+| Disk rate after a view was closed during a large copy | An average over the closed time | No value until the second sample |
+| A second program with the same process id within one second | Taken for the first one | Recognized as new |
+| Owner of a connection against the process list | Could differ after the clock was set | The same stamp in two separate runs. The clock was not set in this test |
+
+Processor power had the same fault as the disks and is corrected too. No test machine has a readable energy counter.
+
+On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
+
+Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.

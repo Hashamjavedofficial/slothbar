@@ -111,6 +111,7 @@ pub(crate) fn applications(sample: &ActivitySample) -> Vec<Application> {
             .iter()
             .map(|row| ProcessSample {
                 key: row.process,
+                started_at: row.started_at,
                 parent_pid: row.parent_pid,
                 name: Arc::clone(&row.name),
                 cpu: Reading::from_option(row.cpu),

@@ -22,7 +22,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, PWSTR};
 
 use super::OwnedHandle;
-use crate::layout::unix_seconds;
 
 /// A running process, opened with the least access that answers questions about it.
 pub struct Process(OwnedHandle);
@@ -41,23 +40,23 @@ pub struct Icon {
 }
 
 impl Process {
-    /// Opens the process with this id, if it is still the one that started at `started_at`
-    /// (seconds since the Unix epoch).
+    /// Opens the process with this id, if it is still the one that was created at `created`,
+    /// in units of 100 nanoseconds since 1601.
     ///
     /// # Errors
     ///
     /// Returns an error if the process is gone or belongs to another user.
-    pub fn open(pid: u32, started_at: u64) -> io::Result<Self> {
+    pub fn open(pid: u32, created: u64) -> io::Result<Self> {
         // SAFETY: has no preconditions, and the new handle has one owner.
         let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) };
         let process = Self(OwnedHandle(handle.map_err(super::error)?));
         let mut times = [FILETIME::default(); 4];
-        let [created, exited, kernel, user] = &mut times;
+        let [start, exited, kernel, user] = &mut times;
         // SAFETY: the handle is open and the pointers are writable.
-        unsafe { GetProcessTimes(process.0.0, created, exited, kernel, user) }
+        unsafe { GetProcessTimes(process.0.0, start, exited, kernel, user) }
             .map_err(super::error)?;
-        let created = u64::from(created.dwHighDateTime) << 32 | u64::from(created.dwLowDateTime);
-        if unix_seconds(created) == started_at {
+        let found = u64::from(start.dwHighDateTime) << 32 | u64::from(start.dwLowDateTime);
+        if found == created {
             Ok(process)
         } else {
             Err(io::ErrorKind::NotFound.into())
@@ -290,20 +289,20 @@ mod tests {
     fn own_start() -> u64 {
         let mut list = ProcessList::default();
         list.refresh().expect("reads the process list");
-        let mut started_at = 0;
+        let mut created = 0;
         list.for_each(|entry, _| {
             if entry.pid == std::process::id() {
-                started_at = entry.started_at();
+                created = entry.created;
             }
         });
-        started_at
+        created
     }
 
     #[test]
     fn answers_only_for_the_right_start_time() {
-        let started_at = own_start();
-        let process = Process::open(std::process::id(), started_at).expect("opens this process");
-        assert!(Process::open(std::process::id(), started_at + 100).is_err());
+        let created = own_start();
+        let process = Process::open(std::process::id(), created).expect("opens this process");
+        assert!(Process::open(std::process::id(), created + 1).is_err());
         let executable = process.executable().expect("knows its file");
         // A test program has no version resource and no icon. That must not be an error.
         assert_eq!(executable.description(), None);
