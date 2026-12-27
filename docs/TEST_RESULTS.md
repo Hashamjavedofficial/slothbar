@@ -121,11 +121,10 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 | Fault | Effect |
 |---|---|
-| An empty or missing `history.db` counts as a new installation although a good backup exists | History starts again without a word, and the next daily backup replaces the good one. A full disk while a damaged database is being replaced causes this by itself |
-| The clock is set back within the first minute after the start | Nothing is saved until the clock has caught up. Quitting saves it, a crash loses it |
 | Ending by a signal on Linux, as at sign-out | Up to one minute of traffic is lost |
-| The data folder and its files can be read by other users of the computer (Linux) | Usage history is visible where home folders are open to others |
 | A data folder with a path of more than about 100 characters (Linux) | A second copy can start, and traffic is recorded twice |
+
+**Found and fixed since:** with an empty or missing `history.db`, history started again although a good backup existed. After the clock was set back in the first minute, nothing was saved until it had caught up. Other users of the computer could read the data folder. New tests cover all three.
 
 **Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
 
@@ -148,7 +147,6 @@ The new tests cover the last two rows. Five faults put into the code on purpose 
 
 | Fault | Effect |
 |---|---|
-| Recovery that stops after it moved the damaged database away, or that finds the disk full | The next start begins an empty history without a message. If the last backup is over a day old, an empty one replaces it within seconds |
 | A clock at least ten years ahead for over ten minutes | All history is deleted |
 | Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
 | A second damaged database | It replaces the first one that was set aside |
@@ -162,6 +160,8 @@ The new tests cover the last two rows. Five faults put into the code on purpose 
 | Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
 | The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
 | Linux ends the session with SIGTERM | Up to a minute of traffic is lost, as in a crash |
+
+**Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup.
 
 **Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
@@ -446,4 +446,4 @@ Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the ma
 | One | 25.6% | 25.3% to 26.5%, once 32.2% |
 | Four | 100% | 100% |
 
-**Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which need a different system call.
+**Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which use a different system call.

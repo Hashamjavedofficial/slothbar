@@ -228,9 +228,11 @@ impl Background {
                 Ok((history, recovery)) => {
                     notices.extend(recovery.map(|recovery| {
                         let text = match recovery.restored_from {
-                            Some(_) => "The history was damaged, so the last backup was restored.",
+                            Some(_) => {
+                                "The history was missing or damaged, so the last backup was restored."
+                            },
                             None => {
-                                "The history was damaged and there was no backup, so it starts again."
+                                "The history was damaged and there was no good backup, so it starts again."
                             }
                         };
                         problem(text.to_owned())
@@ -749,7 +751,7 @@ impl Desktop {
 fn data_directory() -> Result<PathBuf, Notice> {
     let directory = slothbar_storage::data_directory()
         .ok_or_else(|| problem("No home folder was found, so nothing will be saved.".to_owned()))?;
-    std::fs::create_dir_all(&directory)
+    slothbar_storage::create_data_directory(&directory)
         .map_err(|error| problem(format!("The data folder could not be created: {error}")))?;
     Ok(directory)
 }
