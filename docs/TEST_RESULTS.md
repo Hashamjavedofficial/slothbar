@@ -17,6 +17,8 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Windows build under Wine 9**, with sample data: overlays, inspector, arrow keys, Enter and Escape worked. A window opened and closed 20 times appeared every time.
 
+The real application, started with `--background` beside no taskbar: the floating widget appeared, and overlays opened from it seven times, switched and closed again. The first took 91 ms, the later ones 34 to 40 ms. Memory after six was the same as after the first. Escape closed an overlay only when the window manager had given it the focus, which it mostly did not. The version before the change behaved the same.
+
 **Not tested:** real Windows, where the rounded corners depend on how Windows treats a transparent window without OpenGL. Also a screen reader, macOS, and a display with another scale.
 
 ## 27 December 2026, tabs and choices for screen readers
