@@ -2,6 +2,40 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, independent accuracy check
+
+**Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.
+
+| Check | Kernel or known value | SlothBar |
+|---|---|---|
+| Processor use: idle, one busy thread, four, many short programs | 0.54%, 25.32%, 100%, 27.95% | 0.54%, 25.30%, 100%, 27.92% |
+| Use of single processors at uneven load | 0.7%, 40.1%, 0.2%, 89.8% | 0.7%, 40.1%, 0.1%, 89.7% |
+| Used memory while a program holds 0, 1 and 3 GiB | 621, 1,674 and 3,812 MB | Equal to the megabyte |
+| Direct disk writes and reads | 524.3 and 596.1 MB/s, 39.4% and 30.0% busy | 524.3 and 595.8 MB/s, 39.4% and 30.0% busy |
+| Bytes received in 12 seconds, with idle and with busy processors | 57,590,594 and 57,497,254 | Equal to the byte. Each speed within 0.8% |
+| An adapter replaced under the same name during a transfer | No spike above the 40 Mbps line | New baseline, or a visible gap if the hardware address is the same |
+| Pings with a steady 40 ms, and alternating between 30 and 50 ms | 40 ms, 20 ms change within a target | 40.6 ms. Jitter 10.0 ms, the average of both targets |
+| Evenly spread packet loss | 21.4% | 21.4% |
+| `cargo test --workspace` | All pass | 250 passed, 0 failed |
+
+Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
+
+**Found and not fixed yet:**
+
+| Fault | Expected | Shown |
+|---|---|---|
+| Loss of a target whose probes in a round are all lost while another target answers | 35.7%, and a dead target | 0% for both |
+| Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
+| Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
+| Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
+| Connections per process after the clock was set by 3 seconds (Linux) | 2 of 2 processes matched | 0 of 2 |
+| A second program that gets the same process ID within one second (Linux) | No value yet | 18%, mixed from both programs |
+| Programs that end between two samples | 28% of the processor | 0.9% in the process list, without a note |
+
+**Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
+
+**Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, Wi-Fi, IPv6, and real sleep and resume.
+
 ## 27 December 2026, overlays and inspector
 
 **Linux x64** (same virtual machine, virtual display, software drawing):
