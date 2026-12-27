@@ -127,7 +127,21 @@ The overlay window appeared 501, 251 and 304 ms after the click. That is the win
 
 **Not explained:** in the second run, processor use rose to 3.05% for about 20 seconds, starting 11 to 21 seconds after the overlay was closed. In that time the drawing thread was busy and memory was as high as with an open overlay, so an overlay was probably open and in use. The script did not record the windows. The 1.73% in the first run may have the same cause.
 
-**Found:** the invisible parent window of the overlays was not destroyed after they closed. It is now. How much of the 17 MB that stay after closing belonged to it has to be measured again.
+**Found:** the invisible parent window of the overlays was not destroyed after they closed. It is now. The 20 MB that stay after closing do not come from it, as the next run shows.
+
+### 28 December 2026, five overlays on real Windows
+
+Release build of commit a8612c5 on the same laptop, now with three displays at 110% (2560 × 1440, 1920 × 1080 and 1080 × 1920). The CPU overlay was opened and closed five times within about a minute. The laptop was busy, with processor use of 89% at the start.
+
+| Moment | Private memory | Handles |
+|---|---|---|
+| Before the first overlay | 27 MB | 385 |
+| 2 seconds after closing, rounds 1 to 5 | 99, 104, 105, 100, 104 MB | 451 each time |
+| 40 seconds after the last one | 48 MB | 448 |
+
+The overlay window appeared after 521, 503, 132, 140 and 136 ms. In the 40 seconds after the last overlay closed, SlothBar used 0.22% of the processor, and no overlay opened in that time.
+
+**How to read this:** nothing piles up over five rounds. Most of the memory is given back only some seconds after closing, and about 20 MB stay, which is still over the budget for the background. The first overlay after a pause takes about half a second. Processor use was higher than in the first runs, and one run on a busy computer with more displays cannot say why.
 
 ## Rules
 
