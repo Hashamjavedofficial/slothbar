@@ -9,6 +9,7 @@ use slothbar_core::reading::{Unavailable, UnavailableKind};
 use slothbar_core::sampling::SamplingMode;
 use slothbar_core::settings::{InterfaceSelection, Settings, ThemeChoice};
 use slothbar_core::units::RateUnit;
+use slothbar_core::usage::{Cycle, DataPlan, ReportFormat};
 use slothbar_core::{Reading, Topic};
 use slothbar_theme::Mode;
 use slothbar_widgets::presets::Preset;
@@ -58,17 +59,19 @@ fn order(settings: &Settings) -> Vec<Metric> {
         .collect()
 }
 
-const PAGES: [Page; 13] = [
+const PAGES: [Page; 15] = [
     Page::Onboarding,
     Page::Compact,
     Page::Dashboard(Tab::Timeline),
     Page::Dashboard(Tab::Network),
     Page::Dashboard(Tab::Hardware),
     Page::Dashboard(Tab::Applications),
+    Page::Dashboard(Tab::Reports),
     Page::Settings(Section::General),
     Page::Settings(Section::Layout),
     Page::Settings(Section::Measuring),
     Page::Settings(Section::Network),
+    Page::Settings(Section::Plans),
     Page::Settings(Section::Privacy),
     Page::Settings(Section::Profiles),
     Page::Settings(Section::About),
@@ -372,7 +375,10 @@ fn profiles_are_saved_used_and_deleted_after_a_question() {
 #[test]
 fn history_is_deleted_only_after_a_question_that_says_how_much() {
     let mut harness = open(Page::Settings(Section::Privacy));
-    assert_eq!(harness.state().window.questions().len(), 2);
+    assert_eq!(
+        harness.state().window.questions(&Settings::default()).len(),
+        2
+    );
     assert!(words(&harness).contains("for 7 days"));
     click(&mut harness, "Forget applications");
     assert!(words(&harness).contains("48210 saved entries"));
@@ -430,6 +436,7 @@ fn an_imported_file_is_used_only_after_a_question() {
 fn a_notice_offers_its_remedy_and_can_be_dismissed() {
     let mut desk = Desk::new();
     desk.host.notices.push(Notice {
+        done: false,
         text: "The settings file cannot be read.".to_owned(),
         remedy: Some((
             "Start a new file".to_owned(),
@@ -464,4 +471,156 @@ fn a_moment_in_the_past_shows_its_own_readings() {
     assert!(then.contains("14:28:47"), "{then}");
     click(&mut harness, "Back to now");
     assert_eq!(words(&harness), now);
+}
+
+fn plan(limit: u64) -> DataPlan {
+    let mut plan = DataPlan::new("home", "Home internet");
+    plan.limits.combined = Some(limit);
+    plan
+}
+
+#[test]
+fn a_report_shows_a_period_compares_it_and_can_be_saved() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Dashboard(Tab::Reports));
+    let mut harness = desk.harness([972.0, 1300.0]);
+    harness.run();
+    let shown = words(&harness);
+    assert!(shown.contains("Monday 2 March, so far"), "{shown}");
+    // Nothing was measured on one day, and that is not a day without traffic.
+    assert!(shown.contains("Saturday 21 February, Down not reported, Up not reported"));
+    let row = |harness: &Harness<'_, Desk>, start: &str| {
+        let shown = words(harness);
+        let found = shown.lines().find(|line| line.starts_with(start));
+        found.expect("a row").to_owned()
+    };
+    let saturday = row(&harness, "Saturday 21 February, Down");
+    click(&mut harness, &saturday);
+    let shown = words(&harness);
+    assert!(shown.contains("nothing is known about this time"));
+    assert!(shown.contains("99.") && shown.contains("The router does not answer"));
+
+    click(&mut harness, "Divide by: Months");
+    // The choice of a day does not carry over to months.
+    assert!(!words(&harness).contains("nothing is known about this time"));
+    let february = row(&harness, "February, Down");
+    click(&mut harness, &february);
+    click(&mut harness, "Save as CSV");
+    let saved = harness.state().actions.last().cloned();
+    let Some(Action::ExportReport { period, format, .. }) = saved else {
+        panic!("no report was asked for: {saved:?}");
+    };
+    assert_eq!(period.first_day.to_string(), "2026-02-01");
+    assert_eq!(period.last_day().to_string(), "2026-02-28");
+    assert_eq!(format, ReportFormat::Csv);
+}
+
+#[test]
+fn own_dates_are_added_up_together() {
+    let mut harness = open(Page::Dashboard(Tab::Reports));
+    click(&mut harness, "Divide by: Own dates");
+    harness.run();
+    assert!(words(&harness).contains("1 Mar to 2 Mar, so far"));
+    let from = harness.get_by_label("From, as year, month and day");
+    from.focus();
+    from.type_text("x");
+    harness.run();
+    assert!(words(&harness).contains("Write two dates"));
+}
+
+#[test]
+fn a_data_plan_shows_what_is_left_and_its_periods() {
+    let mut desk = Desk::new();
+    desk.settings.usage.plans = vec![plan(1_000_000_000_000)];
+    desk.window.open(Page::Dashboard(Tab::Reports));
+    let mut harness = desk.harness(SIZE);
+    harness.run();
+    assert!(words(&harness).contains("of 1.0 TB"));
+    assert!(words(&harness).contains("a day keeps you within the limit"));
+    click(&mut harness, "Show the periods of Home internet");
+    let question = harness
+        .state()
+        .window
+        .questions(&harness.state().settings)
+        .remove(0);
+    let cycle = Cycle::Month { day: 1 };
+    assert!(matches!(question, Question::Periods { cycle: asked, .. } if asked == cycle));
+}
+
+#[test]
+fn a_data_plan_counts_only_once_it_is_saved() {
+    let mut harness = open(Page::Settings(Section::Plans));
+    click(&mut harness, "Add a data plan");
+    click(&mut harness, "Total limit");
+    assert!(harness.state().settings.usage.plans.is_empty());
+    assert!(words(&harness).contains("Give the plan a name."));
+    let name = harness.get_by_label("Plan name");
+    name.focus();
+    name.type_text("Home");
+    harness.run();
+    click(&mut harness, "Add plan");
+    let plans = harness.state().settings.usage.plans.clone();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(plans[0].name, "Home");
+    assert_eq!(plans[0].limits.combined, Some(100_000_000_000));
+    assert!(harness.state().settings.usage.problems().is_empty());
+
+    click(&mut harness, "Change Home");
+    click(&mut harness, "90%");
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().settings.usage.plans, plans);
+    click(&mut harness, "Change Home");
+    click(&mut harness, "90%");
+    click(&mut harness, "Save plan");
+    let changed = harness.state().settings.usage.plans[0].clone();
+    assert_eq!(changed.alert_at, [50, 75, 100]);
+    assert_eq!(changed.id, plans[0].id);
+
+    click(&mut harness, "Delete Home");
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().settings.usage.plans.len(), 1);
+    click(&mut harness, "Delete Home");
+    click(&mut harness, "Delete plan");
+    assert!(harness.state().settings.usage.plans.is_empty());
+}
+
+#[test]
+fn a_backup_replaces_history_only_after_a_question() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Settings(Section::Privacy));
+    let mut harness = desk.harness([972.0, 1100.0]);
+    harness.run();
+    click(&mut harness, "Back up now");
+    click(&mut harness, "Restore the backup");
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().actions, [Action::BackUp]);
+}
+
+#[test]
+fn a_moment_before_the_memory_says_why_nothing_is_known() {
+    let mut desk = Desk::new();
+    let long_ago = slothbar_core::Timestamp {
+        unix_millis: at(0).unix_millis - 5 * 3_600_000,
+        ..at(0)
+    };
+    desk.activity = slothbar_core::activity::ActivityLog::default();
+    desk.window.look_at(Some(long_ago));
+    let mut harness = desk.harness(SIZE);
+    harness.run();
+    click(&mut harness, "Time range: 24 h");
+    assert!(words(&harness).contains("The computer was off or asleep."));
+}
+
+#[test]
+fn a_narrow_window_lists_the_tabs() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Dashboard(Tab::Reports));
+    let mut harness = desk.harness([420.0, 640.0]);
+    harness.run();
+    click(&mut harness, "Page");
+    click(&mut harness, "Hardware");
+    assert_eq!(
+        harness.state().window.page(),
+        Page::Dashboard(Tab::Hardware)
+    );
 }

@@ -21,10 +21,13 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use jiff::tz::TimeZone;
+use slothbar_analytics::calendar::Period;
+use slothbar_analytics::view::UsageView;
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::settings::Settings;
+use slothbar_core::usage::{PlanScope, ReportFormat};
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
 use slothbar_theme::Palette;
 
@@ -44,12 +47,16 @@ pub struct View<'a> {
     pub palette: &'static Palette,
     /// Recorded values of a metric since a moment, from oldest to newest.
     pub history: &'a dyn Fn(Metric, Timestamp) -> Points,
+    /// Changes when saved history has been loaded and `history` can go back further.
+    pub history_version: u64,
     /// What was running at earlier moments.
     pub activity: &'a ActivityLog,
     /// The computer and the application itself.
     pub host: &'a Host,
     /// Answers from saved history to what the window asked.
     pub records: &'a records::Answers,
+    /// Saved usage and data plans. `None` if nothing can be saved.
+    pub usage: Option<&'a UsageView>,
 }
 
 impl View<'_> {
@@ -154,6 +161,8 @@ impl Host {
 pub struct Notice {
     /// The message.
     pub text: String,
+    /// Whether it says that something worked, and not that something is wrong.
+    pub done: bool,
     /// The label of a button that helps, and what it does.
     pub remedy: Option<(String, Box<Action>)>,
 }
@@ -173,6 +182,23 @@ pub enum Action {
     SetAutostart(bool),
     /// Delete a part of the saved history. The user has seen how much and confirmed.
     Delete(records::Forget),
+    /// Ask for a folder and save a report there.
+    ExportReport {
+        /// The heading of the report.
+        title: String,
+        /// Which adapters count.
+        scope: PlanScope,
+        /// The time it covers.
+        period: Period,
+        /// The kind of file.
+        format: ReportFormat,
+    },
+    /// Ask for the folder of scheduled reports.
+    ChooseReportFolder,
+    /// Copy the history now.
+    BackUp,
+    /// Replace the history with the last backup. The user has confirmed.
+    RestoreBackup,
     /// Ask where to save the settings, and save them without anything specific to this computer.
     ExportSettings,
     /// Ask for a settings file and show what it contains before using it.

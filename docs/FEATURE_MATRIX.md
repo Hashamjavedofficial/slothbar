@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 14 | 13 | 18 | 61 | 0 | 5 | 1 |
-| macOS | 14 | 21 | 28 | 40 | 0 | 8 | 1 |
-| Linux | 11 | 21 | 21 | 2 | 51 | 6 | 0 |
+| Windows | 13 | 13 | 18 | 62 | 0 | 5 | 1 |
+| macOS | 13 | 21 | 28 | 41 | 0 | 8 | 1 |
+| Linux | 10 | 21 | 21 | 2 | 52 | 6 | 0 |
 
 ## Reading the tables
 
@@ -89,7 +89,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 |---|---|---|---|---|---|---|---|---|---|---|
 | IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Active probes are optional | — | — |
 | IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Implemented | In progress | Tested | All | Uncertain when evidence is thin | — | — |
-| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage. Outages and uptime are saved, and no screen shows them yet | — | — |
+| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage. The reports page shows outages and uptime | — | — |
 | IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Implemented | Implemented | Tested | All | The user chooses Measurement Lab or an own server | — | — |
 | IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | In progress | In progress | In progress | All | None known | — | — |
 
@@ -162,9 +162,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | WID-03 | Drag and drop with keyboard alternative, live preview, apply, cancel and reset | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | WID-04 | Profiles, import and export without secrets | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | WID-05 | Disk, temperature, battery, latency, quota and clock widgets | 10 | v0.7.0 | In progress | In progress | In progress | All | Quota waits for history | — | — |
-| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Implemented | Implemented | Tested | All | The history page arrives with history | — | — |
+| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | DSH-02 | First launch and onboarding | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
+| DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Implemented | Implemented | Tested | All | Readings other than traffic compare only with the period before, up to 24 hours | [Test results](TEST_RESULTS.md#27-december-2026-reports-and-data-plans) | — |
 | DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 
 ## History and storage

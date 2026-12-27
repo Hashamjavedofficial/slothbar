@@ -7,7 +7,7 @@ use slothbar_theme::tokens::{HIT_TARGET_MIN, space, stroke, text};
 use slothbar_theme::{Icon, focus_ring, icon, ui_font, ui_medium};
 
 use crate::compact::{self, Compact};
-use crate::controls::{button, icon_button, primary_button, rule, segmented, toggle};
+use crate::controls::{button, choice, icon_button, primary_button, rule, segmented, toggle};
 use crate::dashboard::{Dashboard, Tab};
 use crate::onboarding::{self, Onboarding};
 use crate::records::Question;
@@ -27,6 +27,8 @@ pub enum Section {
     Measuring,
     /// Adapters and internet quality.
     Network,
+    /// Data plans, how days are counted, and scheduled reports.
+    Plans,
     /// What is hidden, kept and contacted.
     Privacy,
     /// Saved profiles, export and import.
@@ -37,11 +39,12 @@ pub enum Section {
 
 impl Section {
     /// Every section, in order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::General,
         Self::Layout,
         Self::Measuring,
         Self::Network,
+        Self::Plans,
         Self::Privacy,
         Self::Profiles,
         Self::About,
@@ -55,6 +58,7 @@ impl Section {
             Self::Layout => "Taskbar and widget",
             Self::Measuring => "Measuring",
             Self::Network => "Network",
+            Self::Plans => "Data plans and reports",
             Self::Privacy => "Privacy and history",
             Self::Profiles => "Profiles",
             Self::About => "About",
@@ -145,8 +149,9 @@ impl MainWindow {
 
     /// What the current page wants to know from saved history.
     #[must_use]
-    pub fn questions(&self) -> Vec<Question> {
+    pub fn questions(&self, settings: &Settings) -> Vec<Question> {
         match self.page {
+            Page::Dashboard(tab) => self.dashboard.questions(tab, &settings.usage.plans),
             Page::Settings(section) => SettingsPages::questions(section),
             _ => Vec::new(),
         }
@@ -211,7 +216,13 @@ impl MainWindow {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = space::XS;
-                    for tab in Tab::ALL {
+                    // A narrow window has room for a list and not for every tab.
+                    let narrow = ui.available_width() < 500.0;
+                    if narrow {
+                        open = self.tab_list(ui, view);
+                    }
+                    let tabs = if narrow { &[][..] } else { &Tab::ALL[..] };
+                    for &tab in tabs {
                         let selected = self.page == Page::Dashboard(tab);
                         if tab_button(ui, view, tab.name(), selected).clicked() {
                             open = Some(Page::Dashboard(tab));
@@ -248,11 +259,7 @@ impl MainWindow {
                     });
                 });
             });
-        let has_time_axis = matches!(
-            self.page,
-            Page::Dashboard(Tab::Timeline | Tab::Network | Tab::Hardware)
-        );
-        if has_time_axis {
+        if matches!(self.page, Page::Dashboard(tab) if tab.has_time_axis()) {
             let frame = frame.inner_margin(Margin::symmetric(space::LG as i8, space::XS as i8));
             Panel::top("range")
                 .resizable(false)
@@ -264,17 +271,30 @@ impl MainWindow {
         open
     }
 
+    /// The tabs as a drop-down list.
+    fn tab_list(&self, ui: &mut Ui, view: &View<'_>) -> Option<Page> {
+        let mut page = self.page;
+        let mut pages: Vec<(Page, String)> = Tab::ALL
+            .map(|tab| (Page::Dashboard(tab), tab.name().to_owned()))
+            .into();
+        if matches!(page, Page::Settings(_)) {
+            pages.push((page, "Settings".to_owned()));
+        }
+        ui.add_space(space::XS);
+        choice(ui, view.palette, "Page", &pages, &mut page).then_some(page)
+    }
+
     fn range(&mut self, ui: &mut Ui, view: &View<'_>) {
         let palette = view.palette;
         let timeline = &mut self.dashboard.timeline;
         ui.horizontal(|ui| {
             let ranges = Range::ALL.map(|range| (range, range.label()));
             segmented(ui, palette, "Time range", &ranges, &mut timeline.range);
-            // Only an hour is kept, so there is nothing before the longest range.
-            ui.add_enabled_ui(timeline.range != Range::Hour, |ui| {
-                if timeline.range == Range::Hour {
-                    timeline.compare = false;
-                }
+            // Only an hour is kept in memory. Longer comparisons need saved history.
+            let short = !matches!(timeline.range, Range::Hour | Range::Day);
+            let possible = short || view.usage.is_some();
+            timeline.compare &= possible;
+            ui.add_enabled_ui(possible, |ui| {
                 let label = "Compare with before";
                 let name = "Compare with the period before";
                 toggle(ui, palette, name, label, &mut timeline.compare);
@@ -363,17 +383,22 @@ fn notices(ui: &mut Ui, view: &View<'_>, actions: &mut Vec<Action>) {
         .resizable(false)
         .frame(frame)
         .show(ui, |ui| {
-            let warning = |ui: &mut Ui, text: &str| {
+            let message = |ui: &mut Ui, text: &str, done: bool| {
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(16.0), Sense::hover());
-                icon(ui.painter(), Icon::Warning, rect.min, 16.0, palette.warning);
+                let (symbol, ink) = if done {
+                    (Icon::Check, palette.ok)
+                } else {
+                    (Icon::Warning, palette.warning)
+                };
+                icon(ui.painter(), symbol, rect.min, 16.0, ink);
                 ui.add(egui::Label::new(text).wrap());
             };
             if let Some(recording) = &recording {
-                ui.horizontal_wrapped(|ui| warning(ui, recording));
+                ui.horizontal_wrapped(|ui| message(ui, recording, false));
             }
             for (index, notice) in view.host.notices.iter().enumerate() {
                 ui.horizontal_wrapped(|ui| {
-                    warning(ui, &notice.text);
+                    message(ui, &notice.text, notice.done);
                     if let Some((label, action)) = &notice.remedy
                         && button(ui, palette, label).clicked()
                     {

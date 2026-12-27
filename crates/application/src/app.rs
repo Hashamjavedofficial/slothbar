@@ -5,14 +5,17 @@ use std::rc::Rc;
 use egui::{ViewportCommand, ViewportId, WindowLevel};
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
-use slothbar_core::{Engine, Timestamp, Topic};
+use slothbar_core::{Timestamp, Topic};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::compact;
+use slothbar_ui::overlay::Series;
 use slothbar_ui::window::Section;
 use slothbar_ui::{Action, MainWindow, Page, Points, View};
+use slothbar_usage::UsageService;
 
 use crate::background::Background;
 use crate::dialogs::{Answer, Dialogs};
+use crate::records::Report;
 use crate::surfaces::{self, Surfaces};
 use crate::tray::Request;
 use crate::widget::{self, Widget, Wish};
@@ -251,6 +254,23 @@ impl App {
             Action::SetPaused(paused) => self.background.borrow_mut().set_paused(paused),
             Action::SetAutostart(enabled) => self.background.borrow_mut().set_autostart(enabled),
             Action::Delete(what) => self.background.borrow_mut().delete(what),
+            Action::ExportReport {
+                title,
+                scope,
+                period,
+                format,
+            } => {
+                let report = Report {
+                    title,
+                    scope,
+                    period,
+                    format,
+                };
+                self.dialogs.export_report(report, context.clone());
+            }
+            Action::ChooseReportFolder => self.dialogs.report_folder(context.clone()),
+            Action::BackUp => self.background.borrow_mut().back_up(),
+            Action::RestoreBackup => self.background.borrow_mut().restore_backup(),
             Action::ReplaceSettingsFile => self.background.borrow_mut().replace_settings_file(),
             Action::DismissNotice(index) => {
                 let notices = &mut self.background.borrow_mut().host.notices;
@@ -272,11 +292,12 @@ impl App {
             topics.extend(widget::topics(&background));
         }
         background.measure(topics);
-        background.ask(if self.hidden {
+        let questions = if self.hidden {
             Vec::new()
         } else {
-            self.window.questions()
-        });
+            self.window.questions(&background.settings)
+        };
+        background.ask(questions);
         // Free space on the taskbar changes, and these pages show where metrics can go.
         let page = self.window.page();
         let shows_places = matches!(page, Page::Onboarding | Page::Settings(Section::Layout));
@@ -326,6 +347,15 @@ impl eframe::App for App {
         }
         match self.dialogs.answer() {
             Some(Answer::Import(settings)) => self.window.settings.propose_import(*settings),
+            Some(Answer::ReportInto(report, folder)) => {
+                self.background.borrow_mut().export(*report, folder);
+            }
+            Some(Answer::ReportFolder(folder)) => {
+                let mut background = self.background.borrow_mut();
+                let mut settings = background.settings.clone();
+                settings.usage.reports.folder = Some(folder);
+                background.change(settings);
+            }
             Some(Answer::Problem(problem)) => self.background.borrow_mut().report(problem),
             Some(Answer::Nothing) | None => {}
         }
@@ -356,16 +386,25 @@ impl eframe::App for App {
             .show(&context, &mut background, mode, density);
 
         let snapshot = background.engine.snapshot();
-        let history = |metric, since| points(&background.engine, metric, since);
+        let shows_graphs =
+            matches!(self.window.page(), Page::Dashboard(tab) if tab.has_time_axis());
+        if !self.hidden && shows_graphs {
+            background.load_recorded(&snapshot);
+        }
+        let now = background.clock.now();
+        let history = |metric, since| points(&background, metric, now, since);
+        let usage = background.usage.as_ref().map(UsageService::view);
         let view = View {
             snapshot: &snapshot,
-            now: background.clock.now(),
+            now,
             settings: &background.settings,
             palette: mode.palette(),
             history: &history,
+            history_version: background.recorded.version(),
             activity: &background.activity,
             host: &background.host,
             records: background.records.answers(),
+            usage: usage.as_deref(),
         };
         let mut actions = Vec::new();
         if !self.hidden {
@@ -421,8 +460,8 @@ impl Drop for App {
 }
 
 /// Recorded values of `metric` since a moment, from oldest to newest.
-fn points(engine: &Engine, metric: Metric, since: Timestamp) -> Points {
-    let mut points: Points = engine.with_history(|history| {
+fn points(background: &Background, metric: Metric, now: Timestamp, since: Timestamp) -> Points {
+    let mut points: Points = background.engine.with_history(|history| {
         history.series(metric).map_or_else(Vec::new, |series| {
             series
                 .iter()
@@ -433,7 +472,16 @@ fn points(engine: &Engine, metric: Metric, since: Timestamp) -> Points {
         })
     });
     points.reverse();
-    points
+    // Before SlothBar started, and for more than an hour, only saved averages per minute exist.
+    // Longer graphs need fewer points, because several fall on one pixel.
+    let step = match now.elapsed_since(since).as_secs() {
+        ..=2_400 => 1,
+        2_401..=10_800 => 5,
+        _ => 60,
+    };
+    let series = Series::Metric(metric);
+    let recorded = &background.recorded;
+    recorded.before(&series, points, now, since.unix_millis, |_| step)
 }
 
 fn appearance(settings: &Settings, context: &egui::Context) -> (Mode, Density, bool) {

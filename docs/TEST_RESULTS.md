@@ -2,6 +2,22 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, reports and data plans
+
+**Linux x64** (virtual machine, virtual display with one screen, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 423 passed, 0 failed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
+| Reports page with 34 days of made-up minutes in the database, one day and four hours of each night without measurements | The table showed 83% measured for full days. The forecast was hidden at 79%, as the 80% rule asks |
+| A day without measurements | Shown as "Not measured" and as blank cells, not as zero |
+| Timeline of 24 hours with the same data | The hours without measurements are gaps. The day before can be drawn behind it |
+| Adding, changing and deleting a data plan, choosing dates, deleting history and restoring a backup | Automated tests of the window. Limits count only after saving, and deleting and restoring ask first |
+| Saving a report from the page | An automated test wrote the CSV file. The folder dialog itself was not tested |
+
+**Not tested:** Windows and macOS, the folder dialog, the restore of a backup from the running window, and a screen reader.
+
 ## 27 December 2026, saved speed tests
 
 Same Linux x64 virtual machine. `cargo test --workspace`: 414 passed, 0 failed. Clippy passed for Linux and `x86_64-pc-windows-gnu`.

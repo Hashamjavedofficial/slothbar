@@ -67,7 +67,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, new_target: &mut String, settin
     }
 }
 
-fn adapters(ui: &mut Ui, view: &View<'_>, ids: &mut Vec<SourceId>) {
+pub(super) fn adapters(ui: &mut Ui, view: &View<'_>, ids: &mut Vec<SourceId>) {
     let sample = view.snapshot.network.reading.value();
     let interfaces = sample.map_or(&[][..], |sample| sample.interfaces.as_slice());
     for interface in interfaces {
