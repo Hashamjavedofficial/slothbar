@@ -24,3 +24,6 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - Privacy mode in the network overlay, which hides addresses.
+- Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes.
+- A second start opens the window of the copy that is already running.
+- Unsigned packages: Windows installer and ZIP, macOS disk image, AppImage, DEB and RPM.

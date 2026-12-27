@@ -24,7 +24,7 @@ flowchart LR
 | `storage` | SQLite schema, traffic recorder, settings file | Decide what a total means |
 | `analytics` | Summaries, and later billing periods, quotas and forecasts | Read a clock, file or database |
 | `notifications` | Alert identity, deduplication and delivery contract | |
-| `platform` | Displays, taskbars, tray and strip hosting per system | Inject code into other processes |
+| `platform` | Displays, taskbars, tray or menu bar icon, start at sign-in, single copy and strip hosting per system | Inject code into other processes |
 | `theme` | Design tokens, fonts and shared drawing | |
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |

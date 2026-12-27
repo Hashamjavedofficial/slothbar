@@ -71,3 +71,19 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 ## 14. `starship-battery` for batteries (2026-12-27)
 
 **Why:** maintained, licensed under ISC, and the only library found that reads charge, power, capacity and cycles on all three systems. `sysinfo` has no batteries.
+
+## 15. Our own tray and menu bar code (2026-12-27)
+
+**Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6.9, and calls AppKit through `objc2`.
+
+**Price:** about 1,500 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
+
+**Revisit:** if a panel needs the older XEmbed icons.
+
+## 16. The window is created again instead of hidden (2026-12-27)
+
+**Why:** a hidden window keeps its graphics context and memory. The engine, storage and tray live outside the window, so the window can close completely. Without a window, a release build used 10 MB. macOS is the exception: its menu bar needs the main event loop, so the window is hidden there.
+
+## 17. One script and system tools for packages (2026-12-27)
+
+**Why:** a single Python script calls NSIS, `hdiutil`, `dpkg-deb`, `rpmbuild` and `mksquashfs`, so every file in a package can be found in one place. NSIS was chosen because it can be built and checked on any system, and installs for one user without administrator rights. The C runtime is linked into the Windows programs, because a clean computer lacks it.

@@ -14,7 +14,12 @@
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
+| Closing the window quits where there is no tray icon: on Windows for now, and on Linux desktops without a tray | No background monitoring | The Windows tray icon (phase 4). GNOME users need its AppIndicator extension |
+| Starting at sign-in works on macOS and Linux, but nothing in the interface turns it on yet | It cannot be used | The settings screen (phase 8) |
+| The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
+| On Linux, some memory stays in use after the window closes, because the graphics libraries stay loaded | 149 MB with software drawing in a debug build, against 10 MB before a window ever opened | Measure with a graphics driver first |
+| Linux gives no usual light or dark setting to programs | "System" always means light | Ask the desktop portal |
+| Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
 | Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
@@ -25,7 +30,7 @@
 | Today's traffic, the period's traffic and the quota in the network overlay are missing | They read "Not reported" | Connect them to recorded history (phase 9) |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays open where the desktop puts them | They are not next to the clicked metric yet | Use the position that the taskbar strip reports |
+| Overlays open next to the clicked metric only from the macOS menu bar, which is untested | Elsewhere the desktop chooses the place | Use the position that the taskbar strip reports. Wayland does not allow it |
 | Pinned overlays blink when the main window closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 
