@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Interface, PCWSTR, w};
 
-use super::util::{from_wide, system};
+use super::util::{PhysicalPixels, from_wide, system};
 use crate::geometry::{Edge, Rect};
 use crate::surface::ShellTheme;
 use crate::{Monitor, ShellError, Taskbar, strip};
@@ -88,6 +88,7 @@ impl Surveyor {
 
     /// Describes the desktop and remembers the result.
     pub(super) fn survey(&self) -> Desktop {
+        let _pixels = PhysicalPixels::on_this_thread();
         let mut monitors = monitors();
         let taskbars: Vec<_> = taskbar_windows()
             .into_iter()
@@ -332,6 +333,7 @@ pub(super) fn monitors() -> Vec<Monitor> {
         list.push(handle);
         true.into()
     }
+    let _pixels = PhysicalPixels::on_this_thread();
     let mut handles: Vec<HMONITOR> = Vec::new();
     // SAFETY: the callback matches the expected signature and runs only during this call.
     unsafe {

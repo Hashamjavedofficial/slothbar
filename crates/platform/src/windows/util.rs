@@ -4,6 +4,10 @@ use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    SetProcessDpiAwarenessContext, SetThreadDpiAwarenessContext,
+};
 
 use crate::ShellError;
 
@@ -35,6 +39,38 @@ pub(super) fn copy(text: &str, buffer: &mut [u16]) {
 
 pub(super) fn system(error: impl ToString) -> ShellError {
     ShellError::System(error.to_string())
+}
+
+/// Makes physical pixels the default for every thread and window of this process.
+pub(super) fn use_physical_pixels_everywhere() {
+    // SAFETY: a constant is passed. The call fails without effect if a manifest or an earlier call
+    // has already decided.
+    let result =
+        unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    if let Err(error) = result {
+        tracing::debug!(%error, "the scaling mode was already set");
+    }
+}
+
+/// Reports positions on this thread in physical pixels, whatever the process does by default.
+/// Dropping it brings back the earlier mode.
+pub(super) struct PhysicalPixels(DPI_AWARENESS_CONTEXT);
+
+impl PhysicalPixels {
+    pub(super) fn on_this_thread() -> Self {
+        // SAFETY: a constant is passed, and the call changes only this thread.
+        Self(unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) })
+    }
+}
+
+impl Drop for PhysicalPixels {
+    fn drop(&mut self) {
+        // A failed change returned nothing to go back to.
+        if !self.0.0.is_null() {
+            // SAFETY: the value comes from the same function on this thread.
+            unsafe { SetThreadDpiAwarenessContext(self.0) };
+        }
+    }
 }
 
 /// Keeps COM usable on this thread.

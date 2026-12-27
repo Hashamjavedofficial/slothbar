@@ -115,6 +115,8 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 | The floating widget is dragged | It stayed there, and the position was saved |
 | A metric is clicked | Its overlay opened beside it, and the metric was marked |
 
+**Found in review and fixed, not tested on a scaled display:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
+
 **Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
 
 **Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.

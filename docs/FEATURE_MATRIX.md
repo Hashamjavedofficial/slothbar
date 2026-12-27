@@ -24,7 +24,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 36 | 15 | 13 | 42 | 0 | 5 | 1 |
+| Windows | 35 | 15 | 14 | 42 | 0 | 5 | 1 |
 | macOS | 37 | 23 | 22 | 20 | 0 | 8 | 2 |
 | Linux | 30 | 26 | 17 | 2 | 31 | 6 | 0 |
 
@@ -127,7 +127,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Implemented | Planned | Researching | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | Planned | Planned | Researching | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | In progress | Planned | Researching | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | Researching | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |
 
 ## Metric overlays

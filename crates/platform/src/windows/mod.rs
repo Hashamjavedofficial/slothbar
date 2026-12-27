@@ -31,6 +31,10 @@ use crate::{Monitor, Shell, ShellCapabilities, ShellError, ShellEvent, Taskbar};
 
 struct WindowsShell;
 
+pub(crate) fn prepare_process() {
+    util::use_physical_pixels_everywhere();
+}
+
 pub(crate) fn shell() -> Box<dyn Shell> {
     Box::new(WindowsShell)
 }

@@ -24,6 +24,7 @@ use crate::surfaces::Surfaces;
 use crate::tray::Request;
 
 fn main() -> ExitCode {
+    slothbar_platform::prepare_process();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_env("SLOTHBAR_LOG").unwrap_or_else(|_| EnvFilter::new("warn")),
