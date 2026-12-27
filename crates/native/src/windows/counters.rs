@@ -4,30 +4,30 @@
 use std::io;
 
 use windows::Win32::System::Performance::{
-    PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA, PDH_FMT, PDH_FMT_COUNTERVALUE_ITEM_W,
-    PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY, PDH_INVALID_DATA, PDH_MORE_DATA, PDH_NO_DATA,
-    PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
-    PdhOpenQueryW,
+    PDH_CSTATUS_INVALID_DATA, PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_NO_INSTANCE,
+    PDH_CSTATUS_VALID_DATA, PDH_FMT, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER,
+    PDH_HQUERY, PDH_INVALID_DATA, PDH_MORE_DATA, PDH_NO_DATA, PdhAddEnglishCounterW, PdhCloseQuery,
+    PdhCollectQueryData, PdhGetFormattedCounterArrayW, PdhOpenQueryW,
 };
 use windows::core::PCWSTR;
 
 /// A set of counters that are read together.
 pub struct Query {
     handle: PDH_HQUERY,
+    /// Valid for as long as the query is open.
+    counters: Vec<PDH_HCOUNTER>,
     buffer: Vec<u64>,
     name: String,
     samples: u64,
 }
 
-/// One counter path in a [`Query`]. It is only valid for the query that made it.
-#[derive(Clone, Copy)]
-pub struct Counter(PDH_HCOUNTER);
+/// The place of a counter in the [`Query`] that made it.
+#[derive(Clone, Copy, Debug)]
+pub struct Counter(usize);
 
-// SAFETY: these handles are not tied to a thread. `Query` is not `Sync` and reads through
-// `&mut self`, so no two threads use them at once. A `Counter` does nothing without its query.
+// SAFETY: the handles are not tied to a thread. `Query` is not `Sync` and reads through
+// `&mut self`, so no two threads use them at once.
 unsafe impl Send for Query {}
-// SAFETY: as above.
-unsafe impl Send for Counter {}
 
 fn check(status: u32) -> io::Result<()> {
     if status == 0 {
@@ -51,6 +51,7 @@ impl Query {
         check(unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut handle) })?;
         Ok(Self {
             handle,
+            counters: Vec::new(),
             buffer: Vec::new(),
             name: String::new(),
             samples: 0,
@@ -70,7 +71,8 @@ impl Query {
         check(unsafe {
             PdhAddEnglishCounterW(self.handle, PCWSTR(path.as_ptr()), 0, &mut counter)
         })?;
-        Ok(Counter(counter))
+        self.counters.push(counter);
+        Ok(Counter(self.counters.len() - 1))
     }
 
     /// Samples every counter. Rates compare this sample with the one before it.
@@ -96,24 +98,26 @@ impl Query {
     }
 
     /// Calls `each` with every instance that has a valid value. A counter without instances has one
-    /// unnamed value. An instance that is new to a rate
-    /// counter has none until the next sample. Percentages can exceed 100.
+    /// unnamed value. An instance that is new to a rate counter has none until the next sample. Percentages can exceed 100.
     ///
     /// # Errors
     ///
-    /// Returns an error if the counter cannot be read.
+    /// Returns an error if the counter cannot be read or this query has no such counter.
     pub fn read(&mut self, counter: Counter, mut each: impl FnMut(&str, f64)) -> io::Result<()> {
         // PDH_FMT_NOCAP100 from pdh.h, which the bindings lack.
         const NO_LIMIT: u32 = 0x8000;
         const FORMAT: PDH_FMT = PDH_FMT(PDH_FMT_DOUBLE.0 | NO_LIMIT);
+        let Some(&handle) = self.counters.get(counter.0) else {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        };
         let mut count = 0;
         loop {
             let mut size = u32::try_from(size_of_val(&*self.buffer)).unwrap_or(u32::MAX);
-            // SAFETY: the counter belongs to an open query, and the buffer is writable, aligned to
+            // SAFETY: the handle belongs to this query, which is open, and the buffer is writable, aligned to
             // 8 bytes and `size` bytes long. It may be empty, and then only the size is returned.
             let status = unsafe {
                 PdhGetFormattedCounterArrayW(
-                    counter.0,
+                    handle,
                     FORMAT,
                     &mut size,
                     &mut count,
@@ -129,7 +133,10 @@ impl Query {
                     self.buffer.resize(needed + needed / 4, 0);
                 }
                 // No instances, or a rate with only one sample.
-                PDH_NO_DATA | PDH_INVALID_DATA => return Ok(()),
+                PDH_NO_DATA
+                | PDH_INVALID_DATA
+                | PDH_CSTATUS_INVALID_DATA
+                | PDH_CSTATUS_NO_INSTANCE => return Ok(()),
                 _ => {
                     check(status)?;
                     break;
@@ -216,5 +223,12 @@ mod tests {
     fn an_unknown_counter_is_an_error() {
         let mut query = Query::open().expect("opens a query");
         assert!(query.add(r"\No Such Thing(*)\Value").is_err());
+    }
+
+    #[test]
+    fn a_counter_of_another_query_is_never_followed_to_its_handle() {
+        let mut query = Query::open().expect("opens a query");
+        let error = query.read(Counter(0), |_, _| {}).expect_err("has none");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
 }
