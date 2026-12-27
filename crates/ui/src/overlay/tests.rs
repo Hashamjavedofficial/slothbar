@@ -4,13 +4,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::accesskit::Node;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use egui::epaint::ClippedShape;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId, pos2, vec2};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::apps::{AppCatalog, AppDetails, AppIcon};
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
-use slothbar_core::settings::Settings;
+use slothbar_core::settings::{Settings, SpeedTestServer};
+use slothbar_core::speed::{
+    SpeedTestPhase, SpeedTestProgress, SpeedTestResult, SpeedTestStatus, SpeedTestTrigger,
+};
 use slothbar_core::{
     Demand, ObservationSink, Payload, Reading, Snapshot, Timestamp, Topic, Update,
 };
@@ -20,6 +24,8 @@ use super::{Action, DataUsage, Inputs, Overlays, Series};
 
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
+
+mod layout;
 
 const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
 const CHROME: u32 = 8_832;
@@ -36,10 +42,19 @@ struct Screen {
     settings: Settings,
     activity: Option<ActivityLog>,
     catalog: Option<Box<dyn AppCatalog>>,
+    speed_test: SpeedTestStatus,
     snapshot: Snapshot,
     now: Timestamp,
     actions: Vec<Action>,
     nodes: Vec<Node>,
+    mode: Mode,
+    usage: DataUsage,
+    /// Physical pixels per point.
+    scale: f32,
+    /// Which earlier moment to select after opening a surface.
+    look_back: Option<Duration>,
+    /// What the last frame painted.
+    shapes: Vec<ClippedShape>,
 }
 
 impl Screen {
@@ -57,10 +72,16 @@ impl Screen {
             settings: Settings::default(),
             activity: None,
             catalog: None,
+            speed_test: SpeedTestStatus::default(),
             snapshot: sample::snapshot(now),
             now,
             actions: Vec::new(),
             nodes: Vec::new(),
+            mode: Mode::Light,
+            usage: DataUsage::default(),
+            scale: 1.0,
+            look_back: None,
+            shapes: Vec::new(),
         }
     }
 
@@ -86,12 +107,15 @@ impl Screen {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
-        let input = RawInput {
+        let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))),
             time: Some(self.now.monotonic.as_secs_f64()),
             events,
             ..RawInput::default()
         };
+        if let Some(viewport) = input.viewports.get_mut(&ViewportId::ROOT) {
+            viewport.native_pixels_per_point = Some(self.scale);
+        }
         self.now.monotonic += Duration::from_millis(16);
         let history = |series: &Series| {
             (-600..0)
@@ -106,17 +130,17 @@ impl Screen {
                 })
                 .collect()
         };
-        let usage = DataUsage::default();
         let inputs = Inputs {
             snapshot: &self.snapshot,
             now: self.now,
             settings: &self.settings,
-            mode: Mode::Light,
+            mode: self.mode,
             density: Density::Compact,
             history: &history,
             activity: self.activity.as_ref(),
             catalog: self.catalog.as_deref(),
-            usage: &usage,
+            usage: &self.usage,
+            speed_test: &self.speed_test,
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
         let mut output = self.ctx.run_ui(input, |ui| {
@@ -124,6 +148,7 @@ impl Screen {
         });
         // Nothing here has a texture to update.
         output.textures_delta.clear();
+        self.shapes = output.shapes;
         if let Some(update) = output.platform_output.accesskit_update {
             self.nodes = update.nodes.into_iter().map(|(_, node)| node).collect();
         }
@@ -445,6 +470,36 @@ fn escape_goes_back_one_step_at_a_time() {
 }
 
 #[test]
+fn escape_in_the_inspector_goes_back_to_the_overlay_it_came_from() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.overlays.inspect(chrome());
+    screen.frame(Vec::new());
+    // Here both share one keyboard. On a desktop only the inspector receives the key.
+    let mut windows = screen.overlays.windows.iter_mut();
+    let inspector = windows
+        .find(|window| window.kind == OverlayKind::Inspector)
+        .expect("the inspector is open");
+    inspector.dismiss(&mut screen.actions);
+    screen.frame(Vec::new());
+
+    assert_eq!(screen.overlays.windows.len(), 1);
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Cpu));
+    // An overlay without the focus closes, so giving it to the taskbar closes both.
+    assert!(!screen.actions.contains(&Action::ReturnFocus));
+}
+
+#[test]
+fn the_arrow_keys_reach_the_applications_right_after_opening() {
+    for metric in METRICS {
+        let mut screen = Screen::open(metric);
+        screen.press(Key::ArrowDown, Modifiers::NONE);
+        screen.press(Key::ArrowDown, Modifiers::NONE);
+        let selected = screen.shows("row 1 of") || screen.shows("row 2 of");
+        assert!(selected, "{metric:?}: {:#?}", screen.labels());
+    }
+}
+
+#[test]
 fn the_close_button_and_choices_work_and_are_remembered() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.click("15 min");
@@ -573,6 +628,57 @@ fn processor_use_that_no_application_explains_is_mentioned() {
     screen.advance(1, |snapshot| set_total(snapshot, 3.0));
     assert!(!screen.shows("not listed"));
     assert!(screen.shows("share of all 16 threads"));
+}
+
+#[test]
+fn facts_of_now_are_not_shown_beside_an_earlier_reading() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.record_past(300, |_, _| {});
+    screen.frame(Vec::new());
+    assert!(screen.shows("Clock: "), "{:#?}", screen.labels());
+    screen
+        .overlays
+        .select(screen.now.monotonic - Duration::from_secs(125));
+    screen.frame(Vec::new());
+    assert!(!screen.shows("Clock: "), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_narrow_network_overlay_leaves_out_related_facts_together() {
+    let mut screen = Screen::new();
+    let place = Rect::from_min_size(Pos2::ZERO, vec2(340.0, 560.0));
+    screen
+        .overlays
+        .activate(Metric::Download, Some(place.into()), screen.now);
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    for (one, other) in [("Today ↓", "Today ↑"), ("Ping", "Loss")] {
+        assert_eq!(screen.shows(one), screen.shows(other), "{one}");
+    }
+    assert!(screen.shows("Ping"));
+    assert!(screen.shows("Local IP 192.0.2.14"));
+}
+
+#[test]
+fn a_program_that_has_ended_keeps_its_last_memory_reading() {
+    let mut screen = Screen::inspecting(chrome());
+    screen.advance(2, |_| {});
+    // Linux still lists it, without memory, until its parent has noticed.
+    screen.advance(2, |snapshot| {
+        let slot = &mut snapshot.slots.processes;
+        let Some((at, table)) = slot.last_good.take() else {
+            return;
+        };
+        let mut table = (*table).clone();
+        for process in &mut table.processes {
+            process.memory = 0;
+            process.private_memory = Reading::unsupported();
+        }
+        let table = Arc::new(table);
+        slot.reading = Reading::Available(Arc::clone(&table));
+        slot.last_good = Some((at, table));
+    });
+    assert!(screen.shows("Memory Closed"), "{:#?}", screen.labels());
 }
 
 #[test]
@@ -736,13 +842,84 @@ fn privacy_mode_hides_addresses() {
 }
 
 #[test]
+fn the_public_address_is_shown_only_if_it_is_looked_up() {
+    let mut screen = Screen::open(Metric::Download);
+    assert!(!screen.shows("Public IP"));
+
+    screen.settings.public_address.enabled = true;
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Public IP 203.0.113.7"),
+        "{:#?}",
+        screen.labels()
+    );
+
+    screen.settings.privacy_mode = true;
+    screen.frame(Vec::new());
+    assert!(screen.shows("Public IP Hidden"));
+    assert!(!screen.shows("203.0.113"), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_speed_test_runs_only_after_a_server_was_chosen_and_the_limit_was_shown() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.settings.speed_test.server = Some(SpeedTestServer::MLab);
+    screen.click("More actions");
+    screen.frame(Vec::new());
+    assert!(!screen.actions.contains(&Action::StartSpeedTest));
+    screen.click("Speed test, uses up to 500 MB");
+    assert!(screen.actions.contains(&Action::StartSpeedTest));
+
+    screen.speed_test.running = Some(SpeedTestProgress {
+        trigger: SpeedTestTrigger::Manual,
+        phase: SpeedTestPhase::Upload,
+        bits_per_second: Some(18_200_000.0),
+        received: 0,
+        transmitted: 0,
+    });
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Speed test, Upload 18.2 Mbps"),
+        "{:#?}",
+        screen.labels()
+    );
+    screen.click("Stop");
+    assert!(screen.actions.contains(&Action::StopSpeedTest));
+
+    screen.speed_test = SpeedTestStatus {
+        latest: Some(SpeedTestResult {
+            finished_at: screen.now.unix_millis - 120_000,
+            trigger: SpeedTestTrigger::Manual,
+            server: "M-Lab".to_owned(),
+            download: Reading::Available(93_400_000.0),
+            upload: Reading::Available(18_200_000.0),
+            latency_millis: Reading::Available(12.0),
+            received: 0,
+            transmitted: 0,
+            limited: false,
+        }),
+        ..SpeedTestStatus::default()
+    };
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Speed test, ↓ 93.4 Mbps  ↑ 18.2 Mbps  12 ms 2 min ago"),
+        "{:#?}",
+        screen.labels()
+    );
+    // An old result says little about the connection now.
+    screen.advance(2 * 60 * 60, |_| {});
+    assert!(!screen.shows("93.4 Mbps"));
+}
+
+#[test]
 fn quick_actions_of_the_network_overlay_reach_the_application() {
     for (name, action) in [
         ("Usage history", Action::OpenUsageHistory),
         ("Choose adapter", Action::ChooseAdapter),
         ("Active connections", Action::OpenConnections),
         ("Data limit", Action::OpenQuota),
-        ("Speed test", Action::OpenSpeedTest),
+        ("Set up speed test", Action::SetUpSpeedTest),
     ] {
         let mut screen = Screen::open(Metric::Download);
         screen.click("More actions");
@@ -775,7 +952,9 @@ fn every_surface_draws_at_every_size() {
         for metric in METRICS {
             let mut screen = Screen::new();
             let place = Rect::from_min_size(Pos2::ZERO, size);
-            screen.overlays.activate(metric, Some(place), screen.now);
+            screen
+                .overlays
+                .activate(metric, Some(place.into()), screen.now);
             screen.frame(Vec::new());
             screen.frame(Vec::new());
             assert!(screen.shows("Applications, "), "{metric:?} at {size:?}");

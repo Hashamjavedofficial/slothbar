@@ -14,6 +14,7 @@ use jiff::tz::TimeZone;
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Placement;
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{
     Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
 };
@@ -429,6 +430,24 @@ impl Background {
         self.host
             .notices
             .retain(|notice| !matches!(&notice.remedy, Some((_, action)) if **action == Action::ReplaceSettingsFile));
+    }
+
+    /// The running or the latest speed test.
+    pub fn speed_test(&self) -> SpeedTestStatus {
+        self.speed_tests.status()
+    }
+
+    /// Starts a speed test on the server that the user chose.
+    pub fn start_speed_test(&mut self) {
+        if let Err(error) = self.speed_tests.start() {
+            let reason = error.detail.as_deref().unwrap_or("unknown reason");
+            self.report(format!("The speed test could not start: {reason}"));
+        }
+    }
+
+    /// Ends the running speed test without a result.
+    pub fn stop_speed_test(&self) {
+        self.speed_tests.cancel();
     }
 
     /// Asks saved history what the window wants to know.

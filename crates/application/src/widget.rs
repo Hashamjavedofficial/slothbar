@@ -8,6 +8,7 @@ use egui::{
 };
 use slothbar_core::Topic;
 use slothbar_platform::Shell;
+use slothbar_ui::overlay::Place;
 use slothbar_ui::{Action, View, floating, value};
 
 use crate::background::Background;
@@ -119,9 +120,9 @@ impl Widget {
     }
 
     /// A place for a window of `size` next to the widget.
-    pub fn beside(&self, size: Vec2) -> Option<Rect> {
+    pub fn beside(&self, size: Vec2) -> Option<Place> {
         self.surroundings
-            .map(|(widget, display)| beside(widget, display, size))
+            .map(|(widget, display)| beside(widget, display, size).into())
     }
 
     /// Shows the widget for this frame.

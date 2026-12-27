@@ -8,7 +8,7 @@ use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::{Timestamp, Topic};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::compact;
-use slothbar_ui::overlay::Series;
+use slothbar_ui::overlay::{Place, Series};
 use slothbar_ui::window::Section;
 use slothbar_ui::{Action, MainWindow, Page, Points, View};
 use slothbar_usage::UsageService;
@@ -202,7 +202,7 @@ impl App {
         &mut self,
         context: &egui::Context,
         metric: Metric,
-        place: impl FnOnce(&Widget, egui::Vec2) -> Option<egui::Rect>,
+        place: impl FnOnce(&Widget, egui::Vec2) -> Option<Place>,
     ) {
         let mut surfaces = self.surfaces.borrow_mut();
         let opened = surfaces.activate(metric, &self.background.borrow(), |size| {
