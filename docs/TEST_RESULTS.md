@@ -61,6 +61,33 @@ The tests cover a restart, a speed that was not measured, a full disk, deletion 
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
 
+## 27 December 2026, second check of the overlays by hand
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display at 100% scaling), release builds of commits ce937f9 and 3f24fdc with live readings:
+
+| Check | Result |
+|---|---|
+| Escape in the inspector | Closes only the inspector. The overlay has the focus, and its list keeps the selected row |
+| Arrow keys and Enter right after opening | Select a row and open its inspector |
+| Moving and resizing an overlay that is not pinned, then clicking a button | It stays open, and the first click counts |
+| Pin and close buttons | Work at the first click |
+| Floating widget at mid-height, near the right and near the left edge | The overlay opens beside it and covers nothing of it |
+| A past moment in the CPU, RAM and network overlays | Current values are hidden, apart from the labelled "Now" |
+| CPU, RAM and network at 340 points | No overlapping text |
+| Usage history and data limit in the menu | Open the reports page and the data plan settings |
+| Public address from a service that does not answer | "Error", with the reason in the tooltip |
+| Speed test against a small server on the same computer that takes 50 Mbit/s | Progress, result and Stop work. 50.0 Mbit/s down, but see below for up |
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape while the menu of the network overlay is open closes the overlay too | Only the menu closes |
+| Typing fast right after opening loses the second letter, "xvfb" becomes "xfb" (12 ms between keys, not at 60 ms) | Every letter arrives |
+| The speed test shows 39.7 to 40.8 Mbit/s up, in three runs, while the server receives a steady 50 Mbit/s | About 50 Mbit/s |
+
+**Not tested:** Windows, a second display, the public address services on the internet, and pictures of the GPU overlay with a real GPU.
+
 ## 27 December 2026, overlay corrections after the independent check
 
 **Linux x64** (virtual machine, Openbox, sample data), by the author of the overlays. The independent check has not been repeated yet.
