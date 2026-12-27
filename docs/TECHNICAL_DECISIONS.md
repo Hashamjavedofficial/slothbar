@@ -152,7 +152,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 | LibreSpeed | Open source and easy to host. Nobody else is involved |
 | Cloudflare | Its [endpoints are documented](https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/), but no page says that other applications may use them |
 
-**Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so the first two seconds are left out, in which buffers fill and connections speed up. The plan is compared with the median of several complete tests.
+**Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so SlothBar sends bodies that take about two seconds each and counts a body once the server has answered it. A body that was partly sent within the measured time counts in proportion. The first two seconds are left out, in which connections speed up. The plan is compared with the median of several complete tests.
 
 ## 27. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
 

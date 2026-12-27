@@ -12,6 +12,7 @@
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |
+| A LibreSpeed server far away, with a round trip of 200 ms | Upload shows 5 to 9% too little, because a connection is idle until each body is confirmed | Choose a server nearby |
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
 | Networks that block pings and direct connections, such as some company networks | Internet quality says that it cannot tell | Enter an address inside the allowed network, with a port |

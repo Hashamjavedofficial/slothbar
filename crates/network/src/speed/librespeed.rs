@@ -5,6 +5,7 @@
 
 use std::io::{self, Read};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,8 +25,14 @@ const WARM_UP: Duration = Duration::from_secs(2);
 const CONNECTIONS: usize = 4;
 /// Requests for the round trip. The first one opens the connection and is not counted.
 const PINGS: usize = 9;
-/// Size of one uploaded body. LibreSpeed's own page sends 20 MB, so servers accept this.
-const BODY: u64 = 16 << 20;
+/// How long one uploaded body should take. After each one the connection is idle for a round trip,
+/// so distant servers need long ones, but the test waits for the last ones.
+const BODY_TIME: Duration = Duration::from_secs(2);
+const FIRST_BODY: u64 = 16 << 10;
+/// LibreSpeed's own page sends 20 MB, so servers accept this.
+const LARGEST_BODY: u64 = 16 << 20;
+/// How long the last bodies are waited for.
+const PATIENCE: Duration = Duration::from_secs(5);
 /// Failed requests in a row after which a connection gives up.
 const FAILURES: usize = 3;
 const POLL: Duration = Duration::from_millis(50);
@@ -81,17 +88,9 @@ fn measure(
     warm_up: Duration,
 ) -> Result<Measured, Unavailable> {
     let latency = ping(server, control)?;
-    let agent = http::agent_for(&server.empty(), length + Duration::from_secs(5));
-    let transfer = |direction, work: &(dyn Fn(&AtomicBool) -> bool + Sync)| {
-        transfer(control, direction, length, warm_up, work)
-    };
-    let down = transfer(Direction::Download, &|done| {
-        receive(&agent, &server.garbage(), control, done)
-    })?;
-    let body = noise(1 << 16);
-    let up = transfer(Direction::Upload, &|done| {
-        send(&agent, &server.empty(), &body, control, done)
-    });
+    let agent = http::agent_for(&server.empty(), length + PATIENCE);
+    let down = download(&agent, &server.garbage(), control, length, warm_up)?;
+    let up = upload(&agent, &server.empty(), control, length, warm_up);
     Ok(Measured {
         limited: down.limited || up.as_ref().is_ok_and(|up| up.limited),
         download: Reading::Available(down.bits_per_second),
@@ -138,15 +137,15 @@ fn not_librespeed() -> Unavailable {
         .with_recovery("Check the address in Settings")
 }
 
-/// Runs `work` on several connections until the time or the data limit is over. `work` makes one
-/// request, stops early once the flag is set, and returns whether the server took part.
-fn transfer(
+/// Downloads on several connections until the time or the data limit is over.
+fn download(
+    agent: &Agent,
+    url: &str,
     control: &Control,
-    direction: Direction,
     length: Duration,
     warm_up: Duration,
-    work: &(dyn Fn(&AtomicBool) -> bool + Sync),
 ) -> Result<Speed, Unavailable> {
+    let direction = Direction::Download;
     let done = AtomicBool::new(false);
     let active = AtomicUsize::new(CONNECTIONS);
     let started = Instant::now();
@@ -157,7 +156,8 @@ fn transfer(
             scope.spawn(|| {
                 let mut failures = 0;
                 while !done.load(Ordering::Relaxed) && failures < FAILURES {
-                    failures = if work(&done) { 0 } else { failures + 1 };
+                    let received = receive(agent, url, control, &done);
+                    failures = if received { 0 } else { failures + 1 };
                 }
                 active.fetch_sub(1, Ordering::Relaxed);
             });
@@ -203,6 +203,7 @@ fn transfer(
     })
 }
 
+/// Makes one request, and stops early once `done` is set. Returns whether the server took part.
 fn receive(agent: &Agent, url: &str, control: &Control, done: &AtomicBool) -> bool {
     let Ok(response) = agent.get(url).query("ckSize", "100").call() else {
         return false;
@@ -223,17 +224,166 @@ fn receive(agent: &Agent, url: &str, control: &Control, done: &AtomicBool) -> bo
     true
 }
 
+/// A body that the server has confirmed, with its times since the start of the transfer.
+#[derive(Clone, Copy, Debug)]
+struct Confirmed {
+    begun: Duration,
+    ended: Duration,
+    bytes: u64,
+}
+
+/// Bytes that arrived in a span of time, if each body arrived evenly.
+fn arrived(bodies: &[Confirmed], from: Duration, until: Duration) -> u64 {
+    let bytes: f64 = bodies
+        .iter()
+        .map(|body| {
+            let inside = body.ended.min(until).saturating_sub(body.begun.max(from));
+            let whole = body.ended.saturating_sub(body.begun).as_secs_f64();
+            if whole > 0.0 {
+                body.bytes as f64 * inside.as_secs_f64() / whole
+            } else {
+                0.0
+            }
+        })
+        .sum();
+    bytes as u64
+}
+
+/// The size of the next body, so that it takes about [`BODY_TIME`]. It grows in steps, because the
+/// first bytes can pass a slow line at once, and a new connection starts slowly.
+fn next_size(last: Confirmed) -> u64 {
+    let part = last.ended.saturating_sub(last.begun).as_secs_f64() / BODY_TIME.as_secs_f64();
+    let size = if part < 0.5 {
+        last.bytes.saturating_mul(4)
+    } else {
+        (last.bytes as f64 / part) as u64
+    };
+    size.clamp(FIRST_BODY, LARGEST_BODY)
+}
+
+/// Uploads on several connections.
+///
+/// What a program has handed over can wait in this computer's buffers for seconds, so only bodies
+/// that the server has answered count.
+fn upload(
+    agent: &Agent,
+    url: &str,
+    control: &Control,
+    length: Duration,
+    warm_up: Duration,
+) -> Result<Speed, Unavailable> {
+    let noise = noise(1 << 16);
+    let bodies: [Mutex<Vec<Confirmed>>; CONNECTIONS] = Default::default();
+    let bodies_of = |worker: &Mutex<Vec<Confirmed>>| {
+        worker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    };
+    let done = AtomicBool::new(false);
+    let used_up = OnceLock::new();
+    let active = AtomicUsize::new(CONNECTIONS);
+    let started = Instant::now();
+    let work = |confirmed: &Mutex<Vec<Confirmed>>| {
+        let mut size = FIRST_BODY;
+        let mut failures = 0;
+        while !done.load(Ordering::Relaxed) && failures < FAILURES {
+            let bytes = control.reserve(Direction::Upload, size);
+            let begun = started.elapsed();
+            if bytes == 0 {
+                let _ = used_up.set(begun);
+                break;
+            }
+            if send(agent, url, &noise, bytes, control, &done) {
+                let body = Confirmed {
+                    begun,
+                    ended: started.elapsed(),
+                    bytes,
+                };
+                confirmed
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(body);
+                size = next_size(body);
+                failures = 0;
+            } else {
+                failures += 1;
+            }
+        }
+        active.fetch_sub(1, Ordering::Relaxed);
+    };
+    let over = || control.is_cancelled() || active.load(Ordering::Relaxed) == 0;
+    // Right after the warm-up there is too little to count.
+    let begin = |end: Duration| {
+        if end.saturating_sub(warm_up) > warm_up / 2 {
+            warm_up
+        } else {
+            Duration::ZERO
+        }
+    };
+    let speed = |bodies: &[Confirmed], end: Duration| {
+        let from = begin(end);
+        bits_per_second(arrived(bodies, from, end), end.saturating_sub(from))
+    };
+    let (end, limited) = thread::scope(|scope| {
+        for confirmed in &bodies {
+            scope.spawn(|| work(confirmed));
+        }
+        let (end, limited) = loop {
+            thread::sleep(POLL);
+            let elapsed = started.elapsed();
+            if let Some(end) = used_up.get() {
+                break (*end, true);
+            }
+            if elapsed >= length || over() {
+                break (elapsed, false);
+            }
+            // Until then, the answers of every connection are known.
+            let bodies = bodies.each_ref().map(bodies_of);
+            let known = bodies
+                .iter()
+                .map(|bodies| bodies.last().map_or(Duration::ZERO, |body| body.ended))
+                .min()
+                .unwrap_or_default();
+            if !known.is_zero() {
+                control.report(Direction::Upload, speed(&bodies.concat(), known));
+            }
+        };
+        // The bodies on their way were partly sent in the measured time, so they matter. New ones
+        // follow meanwhile, because the last ones would speed up on an emptier line.
+        let known = || {
+            let bodies = bodies.each_ref().map(bodies_of);
+            bodies
+                .iter()
+                .all(|bodies| bodies.last().is_some_and(|body| body.ended >= end))
+        };
+        while !over() && !known() && started.elapsed() < end + PATIENCE {
+            thread::sleep(POLL);
+        }
+        done.store(true, Ordering::Relaxed);
+        (end, limited)
+    });
+    let bits_per_second = speed(&bodies.each_ref().map(bodies_of).concat(), end);
+    if bits_per_second == 0.0 {
+        return Err(failed("The speed test server stopped answering"));
+    }
+    Ok(Speed {
+        bits_per_second,
+        limited,
+    })
+}
+
 /// A request body that stops when the test does.
 struct Upload<'a> {
     noise: &'a [u8],
     left: u64,
-    control: &'a Control,
     done: &'a AtomicBool,
+    control: &'a Control,
 }
 
 impl Read for Upload<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        if self.done.load(Ordering::Relaxed) || self.control.is_used_up(Direction::Upload) {
+        if self.done.load(Ordering::Relaxed) || self.control.is_cancelled() {
             return Err(io::Error::other("the test is over"));
         }
         let count = buffer
@@ -242,32 +392,143 @@ impl Read for Upload<'_> {
             .min(usize::try_from(self.left).unwrap_or(usize::MAX));
         buffer[..count].copy_from_slice(&self.noise[..count]);
         self.left -= count as u64;
-        self.control.count(Direction::Upload, count);
         Ok(count)
     }
 }
 
-fn send(agent: &Agent, url: &str, noise: &[u8], control: &Control, done: &AtomicBool) -> bool {
+/// Sends one body of `bytes` reserved bytes. Returns whether the server confirmed it.
+fn send(
+    agent: &Agent,
+    url: &str,
+    noise: &[u8],
+    bytes: u64,
+    control: &Control,
+    done: &AtomicBool,
+) -> bool {
     let mut body = Upload {
         noise,
-        left: BODY,
-        control,
+        left: bytes,
         done,
+        control,
     };
     let sent = agent
         .post(url)
         .header("Content-Type", "application/octet-stream")
-        .header("Content-Length", BODY.to_string())
+        .header("Content-Length", bytes.to_string())
         .send(SendBody::from_reader(&mut body));
-    match sent {
-        Ok(mut response) => {
-            let _ = response
-                .body_mut()
-                .with_config()
-                .limit(1 << 16)
-                .read_to_vec();
-            true
+    control.release(Direction::Upload, body.left);
+    let Ok(mut response) = sent else {
+        return false;
+    };
+    // Reading to the end keeps the connection open for the next body.
+    let _ = response
+        .body_mut()
+        .with_config()
+        .limit(1 << 16)
+        .read_to_vec();
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+
+    use super::*;
+
+    const RATE: f64 = 24e6;
+
+    /// Lets bytes pass at [`RATE`], for all connections together.
+    struct Line(Mutex<Instant>);
+
+    impl Line {
+        fn pass(&self, bytes: usize) {
+            let until = {
+                let mut free = self.0.lock().expect("is not poisoned");
+                *free = (*free).max(Instant::now())
+                    + Duration::from_secs_f64(bytes as f64 * 8.0 / RATE);
+                *free
+            };
+            thread::sleep(until.saturating_duration_since(Instant::now()));
         }
-        Err(_) => false,
+    }
+
+    /// Reads bodies no faster than the line, and answers each one when all of it has arrived.
+    fn serve(stream: TcpStream, line: &Line) -> Option<()> {
+        let mut answers = stream.try_clone().ok()?;
+        let mut stream = BufReader::new(stream);
+        let mut buffer = vec![0; 1 << 13];
+        loop {
+            let mut left = 0;
+            loop {
+                let mut header = String::new();
+                if stream.read_line(&mut header).ok()? == 0 {
+                    return None;
+                }
+                let header = header.trim().to_ascii_lowercase();
+                if let Some(length) = header.strip_prefix("content-length:") {
+                    left = length.trim().parse().ok()?;
+                }
+                if header.is_empty() {
+                    break;
+                }
+            }
+            while left > 0 {
+                let part = left.min(buffer.len());
+                let count = stream.read(&mut buffer[..part]).ok().filter(|&n| n > 0)?;
+                line.pass(count);
+                left -= count;
+            }
+            answers
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                .ok()?;
+        }
+    }
+
+    #[test]
+    fn data_that_waits_in_buffers_is_not_counted_as_uploaded() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listens");
+        let url = format!("http://{}/", listener.local_addr().expect("has an address"));
+        thread::spawn(move || {
+            let line = Arc::new(Line(Mutex::new(Instant::now())));
+            for stream in listener.incoming().flatten() {
+                let line = Arc::clone(&line);
+                thread::spawn(move || serve(stream, &line));
+            }
+        });
+        let agent = http::agent_for(&url, Duration::from_secs(20));
+        for (limit, limited) in [(1 << 30, false), (8 << 20, true)] {
+            let control = Control::new(limit, Arc::new(|| {}));
+            let speed = upload(
+                &agent,
+                &url,
+                &control,
+                Duration::from_secs(3),
+                Duration::from_secs(1),
+            )
+            .expect("uploads");
+            assert_eq!(speed.limited, limited);
+            assert!(
+                (speed.bits_per_second / RATE - 1.0).abs() < 0.15,
+                "{} instead of {RATE}",
+                speed.bits_per_second
+            );
+            assert!(control.bytes(Direction::Upload) <= limit / 2);
+        }
+    }
+
+    #[test]
+    fn a_body_counts_only_for_the_time_it_took() {
+        let seconds = Duration::from_secs;
+        let bodies =
+            [(0, 2, 200), (2, 4, 400), (3, 7, 400)].map(|(begun, ended, bytes)| Confirmed {
+                begun: seconds(begun),
+                ended: seconds(ended),
+                bytes,
+            });
+        assert_eq!(arrived(&bodies, seconds(0), seconds(7)), 1000);
+        assert_eq!(arrived(&bodies, seconds(1), seconds(5)), 100 + 400 + 200);
+        assert_eq!(arrived(&bodies, seconds(8), seconds(9)), 0);
     }
 }
