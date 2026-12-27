@@ -51,6 +51,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
+- **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
 - **Time ranges** are half-open, and stored time is UTC.
 

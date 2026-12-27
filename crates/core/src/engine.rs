@@ -210,8 +210,17 @@ impl MetricHistory {
         }
     }
 
-    /// The series for `metric`, or `None` if it has never been measured. Percentages run from 0
-    /// to 100 and transfer rates are in bytes per second. A failed measurement leaves no point.
+    /// The series for `metric`, or `None` if it has never been measured. A missing measurement
+    /// leaves no point, so it shows as a gap and never as zero.
+    ///
+    /// - CPU, GPU, memory and battery charge are percentages from 0 to 100.
+    /// - Download and upload are in bytes per second.
+    /// - Disk is reads plus writes over all devices, in bytes per second.
+    /// - Temperature is that of the processor package, in degrees Celsius.
+    /// - Latency is in milliseconds.
+    ///
+    /// A computer with several batteries has no battery series, because their combined charge is
+    /// unknown without their capacities. Quota and clock have no series.
     #[must_use]
     pub fn series(&self, metric: Metric) -> Option<&History<f64>> {
         self.series
@@ -235,6 +244,9 @@ impl MetricHistory {
                 if let Some(value) = cpu.utilization.value() {
                     push(Metric::Cpu, f64::from(*value));
                 }
+                if let Some(value) = cpu.temperature_celsius.value() {
+                    push(Metric::Temperature, f64::from(*value));
+                }
             }
             Payload::Memory(memory) => {
                 if let Some(value) = memory.used_percent().value() {
@@ -255,6 +267,23 @@ impl MetricHistory {
                     .reduce(f32::max);
                 if let Some(value) = busiest {
                     push(Metric::Gpu, f64::from(value));
+                }
+            }
+            Payload::DiskActivity(disks) => {
+                if let Some(rate) = disks.total_rate().value() {
+                    push(Metric::Disk, rate.read + rate.written);
+                }
+            }
+            Payload::Battery(sample) => {
+                if let [battery] = sample.batteries.as_slice()
+                    && let Some(value) = battery.charge_percent.value()
+                {
+                    push(Metric::Battery, f64::from(*value));
+                }
+            }
+            Payload::Quality(quality) => {
+                if let Some(value) = quality.latency_millis.value() {
+                    push(Metric::Latency, *value);
                 }
             }
             _ => {}
@@ -529,8 +558,10 @@ mod tests {
     use super::*;
     use crate::clock::{ManualClock, Timestamp};
     use crate::collector::CollectorError;
-    use crate::sample::{MemorySample, StorageCapacitySample};
+    use crate::reading::Reading;
+    use crate::sample::{DiskActivity, DiskActivitySample, MemorySample, StorageCapacitySample};
     use crate::sampling::SamplingMode;
+    use crate::source::SourceId;
 
     fn memory(used: u64) -> MemorySample {
         MemorySample {
@@ -582,6 +613,45 @@ mod tests {
             self.1.fetch_add(1, Ordering::SeqCst);
             Ok(())
         }
+    }
+
+    #[test]
+    fn disk_history_leaves_a_gap_until_every_device_has_a_rate() {
+        let device = |name: &str, read_rate, write_rate| DiskActivity {
+            id: SourceId::new(name),
+            name: name.to_owned(),
+            read_rate,
+            write_rate,
+            read_ops: Reading::unsupported(),
+            write_ops: Reading::unsupported(),
+            busy_percent: Reading::unsupported(),
+        };
+        let known = || device("a", Reading::Available(300.0), Reading::Available(200.0));
+        let mut history = MetricHistory::new(8);
+        for devices in [
+            vec![known(), device("b", Reading::pending(), Reading::pending())],
+            vec![known()],
+            // A device that can never report does not hide the others.
+            vec![
+                known(),
+                device("c", Reading::unsupported(), Reading::unsupported()),
+            ],
+            vec![],
+        ] {
+            history.record(&Update {
+                topic: Topic::DiskActivity,
+                at: ManualClock::new(0).now(),
+                took: Duration::ZERO,
+                result: Ok(DiskActivitySample { devices }.into()),
+            });
+        }
+        let values: Vec<f64> = history
+            .series(Metric::Disk)
+            .expect("has points")
+            .iter()
+            .map(|(_, value)| *value)
+            .collect();
+        assert_eq!(values, [500.0, 500.0]);
     }
 
     fn eventually(what: &str, mut check: impl FnMut() -> bool) {
