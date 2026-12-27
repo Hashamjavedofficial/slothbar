@@ -197,7 +197,8 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 
 | Check | Result |
 |---|---|
-| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files | All 14 checks passed |
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files, and remove with `/DELETEDATA` | All 17 checks passed |
+| Answering Yes and No to the question about deleting data | Yes left only a saved report. No kept everything |
 | Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
 
 **macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
