@@ -46,7 +46,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Email reports, speeds per application and releases. Usage totals, data plans, reports, speed tests and the public address have no screen yet.
+Email reports, speeds per application and releases. Speed tests and the public address have no screen yet.
 
 ## Next
 

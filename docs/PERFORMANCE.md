@@ -52,6 +52,8 @@ Release build on the same kind of virtual machine (4 logical processors) with so
 | Overview and floating widget open | 1.19% and 1.23% | 125 MB | 40 MB | 26 |
 | Only the floating widget, after an overlay was opened and the main window closed | 0.17% in both | 136 MB | 54 MB | 26 |
 
+Later that day, with a day of saved history and in one run of 8 to 10 seconds per page, in percent of all processors: the timeline of 24 hours used 3.3%, of which about 2 points were software drawing, and the reports page 1.0%.
+
 **How to read this:** the open dashboard is over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. Runs this short cannot tell memory kept for reuse from a leak, so this needs a longer test.
 
 ### 27 December 2026, hardware collectors

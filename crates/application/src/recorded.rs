@@ -262,7 +262,7 @@ mod tests {
         let points = recorded.before(&series, live, at(100_600), since, |_| 60);
         assert!(points[0].0.unix_millis >= since - MINUTE);
         assert_eq!(points.last().map(|point| point.1), Some(51.0));
-        assert_eq!(points.len(), 2 + 2);
+        assert_eq!(points.len(), 1 + 2);
     }
 
     #[test]

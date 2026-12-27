@@ -162,9 +162,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | WID-03 | Drag and drop with keyboard alternative, live preview, apply, cancel and reset | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | WID-04 | Profiles, import and export without secrets | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | WID-05 | Disk, temperature, battery, latency, quota and clock widgets | 10 | v0.7.0 | In progress | In progress | In progress | All | Quota waits for history | — | — |
-| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Implemented | Implemented | Tested | All | The history page arrives with history | — | — |
+| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | DSH-02 | First launch and onboarding | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
+| DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Implemented | Implemented | Tested | All | Readings other than traffic compare only with the period before, up to 24 hours | [Test results](TEST_RESULTS.md#27-december-2026-reports-and-data-plans) | — |
 | DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 
 ## History and storage

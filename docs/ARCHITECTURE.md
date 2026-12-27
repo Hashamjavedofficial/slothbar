@@ -34,7 +34,7 @@ flowchart LR
 | `cli` | `slothbar-cli` | |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
-Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`, and `usage` joins `storage`, `analytics` and `notifications`.
+Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.
 
 System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
 
@@ -57,6 +57,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
+- **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
 - **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
 - **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
