@@ -272,16 +272,31 @@ pub enum Arrangement {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Floating {
+    /// Whether to show it at all. It holds the metrics placed on the desktop, and those whose
+    /// place on the taskbar does not exist on this system.
+    pub visible: bool,
     /// Whether it stays above other windows.
     pub always_on_top: bool,
+    /// The direction in which its metrics are placed.
+    pub arrangement: Arrangement,
+    /// Opacity as a percentage, within [`Floating::OPACITY`].
+    pub opacity: u8,
     /// Its top left corner in logical pixels of the virtual desktop, once it has been moved.
     pub position: Option<[i32; 2]>,
+}
+
+impl Floating {
+    /// Allowed opacity. Below the lower limit, text is hard to read on a busy desktop.
+    pub const OPACITY: RangeInclusive<u8> = 40..=100;
 }
 
 impl Default for Floating {
     fn default() -> Self {
         Self {
+            visible: true,
             always_on_top: true,
+            arrangement: Arrangement::Vertical,
+            opacity: 100,
             position: None,
         }
     }
@@ -317,6 +332,11 @@ impl Layout {
     pub fn normalize(&mut self) {
         self.spacing = self.spacing.min(Self::MAX_SPACING);
         self.background_opacity = self.background_opacity.min(100);
+        let opacity = Floating::OPACITY;
+        self.floating.opacity = self
+            .floating
+            .opacity
+            .clamp(*opacity.start(), *opacity.end());
         let mut seen = Vec::with_capacity(Metric::ALL.len());
         self.items.retain(|item| {
             let first = !seen.contains(&item.metric);
@@ -337,6 +357,12 @@ impl Layout {
                 self.items.push(MetricItem::new(metric, Placement::Hidden));
             }
         }
+    }
+
+    /// Removes what is tied to the displays of one computer.
+    pub(crate) fn forget_displays(&mut self) {
+        self.secondary_monitor = None;
+        self.floating.position = None;
     }
 
     /// The items in one position, in display order.

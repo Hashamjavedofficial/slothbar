@@ -1,5 +1,7 @@
 //! Compact metric widgets.
 
+pub mod presets;
+
 use slothbar_core::layout::{Layout, Metric, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic, UnavailableKind};

@@ -59,6 +59,10 @@ impl Settings {
         self.units.precision = self.units.precision.min(3);
         self.layout.normalize();
         self.overlays.normalize();
+        self.quality
+            .targets
+            .retain(|target| target.parse::<ProbeTarget>().is_ok());
+        self.quality.targets.truncate(QualitySettings::MAX_TARGETS);
         let mut names: Vec<String> = Vec::new();
         self.profiles.retain_mut(|profile| {
             profile.name = profile.name.trim().to_owned();
@@ -68,6 +72,49 @@ impl Settings {
             names.push(profile.name.clone());
             keep
         });
+    }
+
+    /// A copy to share or move to another computer.
+    ///
+    /// Identities of adapters and displays are left out, because they describe this computer and
+    /// mean nothing on another one. There are no secrets to remove: they are never settings.
+    #[must_use]
+    pub fn portable(&self) -> Self {
+        let mut copy = Self {
+            onboarded: false,
+            network: match self.network {
+                InterfaceSelection::Physical => InterfaceSelection::Physical,
+                _ => InterfaceSelection::Automatic,
+            },
+            ..self.clone()
+        };
+        copy.layout.forget_displays();
+        for profile in &mut copy.profiles {
+            profile.layout.forget_displays();
+        }
+        copy
+    }
+
+    /// Replaces these settings with `imported` ones, except for what [`Settings::portable`] leaves
+    /// out and the choices that record more about the user or contact other computers. Importing a
+    /// file must never turn those on.
+    pub fn import(&mut self, imported: Self) {
+        let current = std::mem::take(self);
+        *self = Self {
+            version: SETTINGS_VERSION,
+            onboarded: current.onboarded,
+            network: current.network,
+            privacy_mode: current.privacy_mode || imported.privacy_mode,
+            application_history: current.application_history && imported.application_history,
+            quality: QualitySettings {
+                enabled: current.quality.enabled && imported.quality.enabled,
+                ..imported.quality
+            },
+            ..imported
+        };
+        self.layout.secondary_monitor = current.layout.secondary_monitor;
+        self.layout.floating.position = current.layout.floating.position;
+        self.normalize();
     }
 
     /// Everything a profile covers, as it is now.
@@ -354,5 +401,38 @@ mod tests {
         settings.normalize();
         assert_eq!(settings.profiles.len(), 1);
         assert_eq!(settings.profiles[0].name, "Work");
+    }
+
+    #[test]
+    fn an_exported_file_names_no_devices_and_an_import_never_weakens_privacy() {
+        let mut mine = Settings {
+            network: InterfaceSelection::Only(vec![SourceId::new("net:secret")]),
+            privacy_mode: true,
+            onboarded: true,
+            ..Settings::default()
+        };
+        mine.layout.secondary_monitor = Some("display-serial".to_owned());
+        mine.profiles.push(mine.to_profile("Work"));
+        let exported = toml::to_string(&mine.portable()).expect("serializes");
+        assert!(!exported.contains("secret") && !exported.contains("serial"));
+
+        let mut theirs = Settings {
+            theme: ThemeChoice::Dark,
+            application_history: true,
+            ..Settings::default()
+        };
+        theirs.quality.enabled = true;
+        theirs.quality.targets = vec!["[broken".to_owned(), "example.com".to_owned()];
+        let network = mine.network.clone();
+        mine.import(theirs);
+        assert_eq!(mine.theme, ThemeChoice::Dark);
+        assert_eq!(mine.network, network);
+        assert_eq!(mine.quality.targets, ["example.com"]);
+        assert!(mine.privacy_mode && mine.onboarded);
+        assert!(!mine.application_history && !mine.quality.enabled);
+        assert_eq!(
+            mine.layout.secondary_monitor.as_deref(),
+            Some("display-serial")
+        );
     }
 }
