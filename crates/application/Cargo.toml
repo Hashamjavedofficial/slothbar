@@ -18,9 +18,11 @@ slothbar-collectors.workspace = true
 slothbar-core.workspace = true
 slothbar-hardware.workspace = true
 slothbar-network.workspace = true
+slothbar-platform.workspace = true
 slothbar-storage.workspace = true
 slothbar-theme.workspace = true
 slothbar-ui.workspace = true
+slothbar-widgets.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

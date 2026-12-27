@@ -4,7 +4,18 @@
 //! each operating system live in their own modules, and are the only places where unsafe code may
 //! be allowed. Nothing here may inject code into another process.
 
+pub mod autostart;
 pub mod geometry;
+pub mod instance;
+pub mod tray;
+
+// Each module provides `shell`, `create_tray`, `autostart` and `claim_instance`.
+#[cfg(windows)]
+#[path = "unsupported.rs"]
+mod os;
+#[cfg(not(windows))]
+#[path = "unsupported.rs"]
+mod os;
 
 use geometry::{Edge, Rect};
 use serde::{Deserialize, Serialize};
@@ -127,5 +138,5 @@ impl Shell for WindowOnlyShell {
 /// The integration for the current desktop.
 #[must_use]
 pub fn current() -> Box<dyn Shell> {
-    Box::new(WindowOnlyShell)
+    os::shell()
 }

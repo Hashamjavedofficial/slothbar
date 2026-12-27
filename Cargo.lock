@@ -2887,9 +2887,11 @@ dependencies = [
  "slothbar-core",
  "slothbar-hardware",
  "slothbar-network",
+ "slothbar-platform",
  "slothbar-storage",
  "slothbar-theme",
  "slothbar-ui",
+ "slothbar-widgets",
  "tracing",
  "tracing-subscriber",
 ]

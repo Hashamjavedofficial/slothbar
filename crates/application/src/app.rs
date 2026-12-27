@@ -1,99 +1,126 @@
-use std::error::Error;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-use slothbar_core::settings::{Settings, ThemeChoice};
-use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
-use slothbar_network::{NetworkCollector, SharedSelection};
-use slothbar_storage::{History, TrafficRecorder, load_settings};
+use slothbar_core::settings::ThemeChoice;
+use slothbar_core::{DemandGuard, Topic};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overview;
 
-/// Connects the engine, storage and views.
+use crate::background::Background;
+use crate::tray::Request;
+
+/// macOS runs its menu bar on the main event loop, so the window is hidden there and not closed.
+const HIDES_WINDOW: bool = cfg!(target_os = "macos");
+
+/// How a window ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Ending {
+    /// The user closed the window.
+    #[default]
+    Closed,
+    /// The user quit SlothBar.
+    Quit,
+}
+
+/// The main window. It exists only while it is open.
 pub struct App {
-    engine: Engine,
-    clock: Arc<dyn Clock>,
-    settings: Settings,
-    notice: Option<String>,
+    background: Rc<RefCell<Background>>,
+    ending: Rc<RefCell<Ending>>,
+    hidden: bool,
     applied_theme: Option<Mode>,
-    // Held so that these topics stay measured while the window exists.
-    _demand: Vec<DemandGuard>,
+    // Held so that these topics stay measured while the window is visible.
+    demand: Vec<DemandGuard>,
 }
 
 impl App {
-    /// Starts monitoring and connects it to the window.
+    /// Connects the window to what is already running. The window tells `ending` why it closed.
     pub fn new(
         creation: &eframe::CreationContext<'_>,
-    ) -> Result<Box<Self>, Box<dyn Error + Send + Sync>> {
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-        let mut notices = Vec::new();
-        let directory = data_directory().map_err(|error| notices.push(error)).ok();
-
-        let settings = directory
-            .as_deref()
-            .map_or_else(Settings::default, |directory| {
-                load_settings(&directory.join("settings.toml")).unwrap_or_else(|error| {
-                    notices.push(format!("Using default settings: {error}"));
-                    Settings::default()
-                })
-            });
+        background: Rc<RefCell<Background>>,
+        ending: Rc<RefCell<Ending>>,
+        hidden: bool,
+    ) -> Self {
         slothbar_theme::install_fonts(&creation.egui_ctx);
-
-        let selection = SharedSelection::default();
-        selection.set(settings.network.clone());
-        let context = creation.egui_ctx.clone();
-        let mut builder = Engine::builder()
-            .clock(Arc::clone(&clock))
-            .sampling(settings.sampling.clone())
-            .collectors(slothbar_collectors::all())
-            .collectors(slothbar_hardware::all())
-            .collector(NetworkCollector::new(selection))
-            // Several topics finish together, so let one repaint cover them.
-            .on_change(move || context.request_repaint_after(Duration::from_millis(50)));
-        if let Some(directory) = &directory {
-            match open_history(directory) {
-                Ok(history) => {
-                    let session = SessionId(clock.now().unix_millis);
-                    builder = builder.sink(TrafficRecorder::new(history, session));
-                }
-                Err(error) => notices.push(format!("History is not being saved: {error}")),
-            }
+        {
+            let mut background = background.borrow_mut();
+            background.waker.set_window(Some(creation.egui_ctx.clone()));
+            background.show_tray();
         }
-        let engine = builder.start()?;
-        let demand = [
-            Topic::Cpu,
-            Topic::Memory,
-            Topic::Gpu,
-            Topic::Network,
-            Topic::Processes,
-        ]
-        .map(|topic| engine.request(topic))
-        .into();
-        Ok(Box::new(Self {
-            engine,
-            clock,
-            settings,
-            notice: (!notices.is_empty()).then(|| notices.join(" ")),
+        let mut app = Self {
+            background,
+            ending,
+            hidden: false,
             applied_theme: None,
-            _demand: demand,
-        }))
+            demand: Vec::new(),
+        };
+        app.set_hidden(&creation.egui_ctx, hidden);
+        app
+    }
+
+    /// Shows the window in front, or hides it and stops what only it needs.
+    fn set_hidden(&mut self, context: &egui::Context, hidden: bool) {
+        self.hidden = hidden;
+        context.send_viewport_cmd(egui::ViewportCommand::Visible(!hidden));
+        if hidden {
+            self.demand.clear();
+        } else {
+            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            context.send_viewport_cmd(egui::ViewportCommand::Focus);
+            let background = self.background.borrow();
+            self.demand = [
+                Topic::Cpu,
+                Topic::Memory,
+                Topic::Gpu,
+                Topic::Network,
+                Topic::Processes,
+            ]
+            .map(|topic| background.engine.request(topic))
+            .into();
+        }
     }
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        let requests = self.background.borrow_mut().poll();
+        for request in requests {
+            match request {
+                Request::Quit => {
+                    *self.ending.borrow_mut() = Ending::Quit;
+                    context.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                // The settings screen and the overlays will open here. The window is the closest
+                // view until they exist.
+                Request::Open | Request::Settings | Request::Overlay(_) => {
+                    self.set_hidden(context, false);
+                }
+                Request::TogglePause => {}
+            }
+        }
+        let quitting = *self.ending.borrow() == Ending::Quit;
+        if HIDES_WINDOW
+            && !quitting
+            && context.input(|input| input.viewport().close_requested())
+            && self.background.borrow().tray_available()
+        {
+            context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.set_hidden(context, true);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        let mode = mode(self.settings.theme, ui.ctx());
+        let background = self.background.borrow();
+        let mode = mode(background.settings.theme, ui.ctx());
         if self.applied_theme != Some(mode) {
             slothbar_theme::apply(ui.ctx(), mode, Density::default(), false);
             self.applied_theme = Some(mode);
         }
-        let snapshot = self.engine.snapshot();
+        let snapshot = background.engine.snapshot();
         egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(notice) = &self.notice {
+            if let Some(notice) = &background.notice {
                 ui.colored_label(ui.visuals().warn_fg_color, notice);
             }
-            overview(ui, &snapshot, self.clock.now(), &self.settings);
+            overview(ui, &snapshot, background.clock.now(), &background.settings);
         });
     }
 }
@@ -109,38 +136,4 @@ fn mode(choice: ThemeChoice, context: &egui::Context) -> Mode {
             _ => Mode::Light,
         },
     }
-}
-
-/// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.
-fn data_directory() -> Result<PathBuf, String> {
-    let directory = match std::env::var_os("SLOTHBAR_DATA_DIR") {
-        Some(directory) => PathBuf::from(directory),
-        None => {
-            default_data_directory().ok_or("No home folder was found, so nothing will be saved.")?
-        }
-    };
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("The data folder could not be created: {error}."))?;
-    Ok(directory)
-}
-
-fn default_data_directory() -> Option<PathBuf> {
-    let absolute = |name| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    if cfg!(windows) {
-        absolute("LOCALAPPDATA").map(|path| path.join("SlothBar"))
-    } else if cfg!(target_os = "macos") {
-        std::env::home_dir().map(|home| home.join("Library/Application Support/SlothBar"))
-    } else {
-        absolute("XDG_DATA_HOME")
-            .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")))
-            .map(|path| path.join("slothbar"))
-    }
-}
-
-fn open_history(directory: &Path) -> Result<History, slothbar_storage::StorageError> {
-    History::open(&directory.join("history.db"))
 }
