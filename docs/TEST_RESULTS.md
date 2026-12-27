@@ -17,7 +17,11 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Found and fixed while running it:** an open overlay redrew without a pause and used a whole processor core, and it could close itself while it was opening because the focus moved.
 
-**Not tested:** Windows and macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
+**Windows build under Wine 9, sample data only:** the CPU overlay opened, and clicking a program opened the inspector beside it. Wine drew a title bar over the overlays' own title row, so that row still has to be looked at on real Windows. The full application stops under Wine, because Wine lacks a performance counter function that SlothBar uses.
+
+**Application names and icons:** tested with a stand-in catalog. The real lookup exists only on Windows and has not been seen in an overlay yet.
+
+**Not tested:** real Windows, macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
 
 ## 27 December 2026, first baseline
 

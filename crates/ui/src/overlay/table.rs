@@ -591,6 +591,12 @@ pub(crate) fn table(
         pos2(canvas.rect.right(), bottom.max(canvas.y)),
     );
     canvas.y = body.bottom();
+    if !state.search.trim().is_empty() {
+        // Names are looked up for rows on screen, but a search has to know all of them.
+        for app in view.apps {
+            view.names.get(canvas.ui.ctx(), view.catalog, app.root);
+        }
+    }
     let rows = state.rows(view.apps, view.names);
     let ids: Vec<RowId> = rows
         .iter()
