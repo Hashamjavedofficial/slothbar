@@ -1,11 +1,16 @@
 //! What the tray icon shows and offers.
 
-use slothbar_core::layout::Metric;
+use std::collections::BTreeSet;
+
+use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
 use slothbar_platform::ShellError;
-use slothbar_platform::tray::{self, Tray, TrayCommand, TrayEvent, TrayMenuItem, TrayState, Wake};
-use slothbar_widgets::{missing_text, value_text};
+use slothbar_platform::geometry::Rect;
+use slothbar_platform::tray::{
+    self, Tray, TrayCommand, TrayEvent, TrayFeatures, TrayMenuItem, TrayMetric, TrayState, Wake,
+};
+use slothbar_widgets::{accessible_name, label, missing_text, topic, value_text};
 
 use crate::tray_image::{Activity, icons};
 
@@ -20,8 +25,8 @@ pub enum Request {
     Open,
     /// Show the settings.
     Settings,
-    /// Show one metric's overlay.
-    Overlay(Metric),
+    /// Show one metric's overlay, beside the place that was clicked if the desktop said where.
+    Overlay(Metric, Option<Rect>),
     /// Pause or resume measuring.
     TogglePause,
     /// Exit.
@@ -31,17 +36,36 @@ pub enum Request {
 /// The tray icon and what it currently shows.
 pub struct TrayIcon {
     tray: Box<dyn Tray>,
+    features: TrayFeatures,
     shown: TrayState,
 }
 
 impl TrayIcon {
     /// Creates the icon. It shows "…" until the first measurement.
     pub fn new(now: Timestamp, wake: Wake) -> Result<Self, ShellError> {
-        let shown = state(&Snapshot::default(), now, &Settings::default(), false);
+        let shown = state(
+            &Snapshot::default(),
+            now,
+            &Settings::default(),
+            false,
+            TrayFeatures::default(),
+        );
+        let tray = tray::create(&shown, wake)?;
         Ok(Self {
-            tray: tray::create(&shown, wake)?,
+            features: tray.features(),
+            tray,
             shown,
         })
+    }
+
+    /// The topics that the tray needs for what it shows all the time.
+    pub fn topics(&self, layout: &Layout) -> BTreeSet<Topic> {
+        if !self.tray.available() || self.features == TrayFeatures::default() {
+            return BTreeSet::new();
+        }
+        visible(layout)
+            .filter_map(|item| topic(item.metric))
+            .collect()
     }
 
     /// Whether the desktop shows the icon.
@@ -56,10 +80,13 @@ impl TrayIcon {
             .into_iter()
             .filter_map(|event| match event {
                 TrayEvent::Activated { .. } => Some(Request::Open),
+                TrayEvent::MetricActivated { metric, anchor } => {
+                    Some(Request::Overlay(metric, anchor))
+                }
                 TrayEvent::Command(command) => Some(match command {
                     TrayCommand::Open => Request::Open,
                     TrayCommand::Settings => Request::Settings,
-                    TrayCommand::Overlay(metric) => Request::Overlay(metric),
+                    TrayCommand::Overlay(metric) => Request::Overlay(metric, None),
                     TrayCommand::TogglePause => Request::TogglePause,
                     TrayCommand::Quit => Request::Quit,
                 }),
@@ -79,7 +106,7 @@ impl TrayIcon {
         settings: &Settings,
         paused: bool,
     ) {
-        let state = state(snapshot, now, settings, paused);
+        let state = state(snapshot, now, settings, paused, self.features);
         if state != self.shown {
             match self.tray.set(&state) {
                 Ok(()) => self.shown = state,
@@ -89,16 +116,67 @@ impl TrayIcon {
     }
 }
 
-fn state(snapshot: &Snapshot, now: Timestamp, settings: &Settings, paused: bool) -> TrayState {
-    let rate = |metric| match value_text(metric, snapshot, now, settings) {
+fn visible(layout: &Layout) -> impl Iterator<Item = &MetricItem> {
+    layout
+        .items
+        .iter()
+        .filter(|item| item.placement != Placement::Hidden)
+}
+
+fn state(
+    snapshot: &Snapshot,
+    now: Timestamp,
+    settings: &Settings,
+    paused: bool,
+    features: TrayFeatures,
+) -> TrayState {
+    let value = |metric| match value_text(metric, snapshot, now, settings) {
         Reading::Available(text) => text,
         Reading::Unavailable(reason) => missing_text(reason.kind).to_owned(),
     };
     let rates = if paused {
         "Paused".to_owned()
     } else {
-        format!("↓ {}  ↑ {}", rate(Metric::Download), rate(Metric::Upload))
+        format!("↓ {}  ↑ {}", value(Metric::Download), value(Metric::Upload))
     };
+    let shown = |item: &MetricItem| {
+        let value = if paused {
+            "–".to_owned()
+        } else {
+            value(item.metric)
+        };
+        if item.label {
+            format!("{} {value}", label(item.metric))
+        } else {
+            value
+        }
+    };
+    let text = features.text.then(|| {
+        if paused {
+            "Paused".to_owned()
+        } else {
+            visible(&settings.layout)
+                .map(shown)
+                .collect::<Vec<_>>()
+                .join("  ")
+        }
+    });
+    let metrics = visible(&settings.layout)
+        .filter(|_| features.metrics)
+        .map(|item| TrayMetric {
+            metric: item.metric,
+            text: shown(item),
+            spoken: format!(
+                "{}: {}",
+                accessible_name(item.metric),
+                if paused {
+                    "paused".to_owned()
+                } else {
+                    value(item.metric)
+                }
+            ),
+        })
+        .collect();
     let command = |command, label: &str| TrayMenuItem::Command {
         command,
         label: label.to_owned(),
@@ -106,7 +184,8 @@ fn state(snapshot: &Snapshot, now: Timestamp, settings: &Settings, paused: bool)
     TrayState {
         icons: icons(activity(snapshot, now, settings, paused)),
         template: true,
-        text: Some(rates.clone()),
+        text,
+        metrics,
         tooltip: format!("SlothBar\n{rates}"),
         // Settings and the metric overlays get their lines together with their screens.
         menu: vec![
@@ -142,4 +221,50 @@ fn activity(snapshot: &Snapshot, now: Timestamp, settings: &Settings, paused: bo
         down: rate.received >= ACTIVE,
         up: rate.transmitted >= ACTIVE,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use slothbar_core::{Clock, ManualClock};
+
+    use super::*;
+
+    fn shown(settings: &Settings, paused: bool, features: TrayFeatures) -> TrayState {
+        let now = ManualClock::new(0).now();
+        state(&Snapshot::default(), now, settings, paused, features)
+    }
+
+    #[test]
+    fn the_layout_decides_what_the_desktop_shows() {
+        let mut settings = Settings::default();
+        let menu_bar = TrayFeatures {
+            text: false,
+            metrics: true,
+        };
+        let metrics = |settings: &Settings| -> Vec<Metric> {
+            shown(settings, false, menu_bar)
+                .metrics
+                .iter()
+                .map(|metric| metric.metric)
+                .collect()
+        };
+        let all = metrics(&settings);
+        settings.layout.items[0].placement = Placement::Hidden;
+        assert_eq!(metrics(&settings), all[1..]);
+        let plain = shown(&settings, false, TrayFeatures::default());
+        assert_eq!((plain.text, plain.metrics), (None, Vec::new()));
+    }
+
+    #[test]
+    fn quit_and_open_are_always_offered() {
+        for paused in [false, true] {
+            let menu = shown(&Settings::default(), paused, TrayFeatures::default()).menu;
+            for wanted in [TrayCommand::Open, TrayCommand::Quit] {
+                assert!(menu.iter().any(|item| matches!(
+                    item,
+                    TrayMenuItem::Command { command, .. } if *command == wanted
+                )));
+            }
+        }
+    }
 }

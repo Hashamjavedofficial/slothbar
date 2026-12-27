@@ -91,8 +91,11 @@ fn run_windows(
         for request in requests {
             match request {
                 Request::Quit => return Ok(()),
-                Request::Overlay(metric) => {
-                    let opened = surfaces.borrow_mut().activate(metric, &background.borrow());
+                Request::Overlay(metric, anchor) => {
+                    let opened =
+                        surfaces
+                            .borrow_mut()
+                            .activate(metric, anchor, &background.borrow());
                     main_window |= !opened;
                 }
                 Request::Open | Request::Settings => main_window = true,

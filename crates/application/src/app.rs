@@ -87,6 +87,7 @@ impl App {
     fn set_hidden(&mut self, context: &egui::Context, hidden: bool) {
         self.hidden = hidden;
         context.send_viewport_cmd(egui::ViewportCommand::Visible(!hidden));
+        slothbar_platform::window_visible(!hidden);
         if hidden {
             self.demand.clear();
         } else {
@@ -112,11 +113,12 @@ impl eframe::App for App {
         for request in requests {
             match request {
                 Request::Quit => self.close(context, Ending::Quit),
-                Request::Overlay(metric) => {
-                    let opened = self
-                        .surfaces
-                        .borrow_mut()
-                        .activate(metric, &self.background.borrow());
+                Request::Overlay(metric, anchor) => {
+                    let opened = self.surfaces.borrow_mut().activate(
+                        metric,
+                        anchor,
+                        &self.background.borrow(),
+                    );
                     if !opened {
                         self.open_main(context);
                     }
@@ -186,7 +188,9 @@ impl eframe::App for App {
             activated = overview(ui, &snapshot, background.clock.now(), &background.settings);
         });
         if let Some(metric) = activated {
-            self.surfaces.borrow_mut().activate(metric, &background);
+            self.surfaces
+                .borrow_mut()
+                .activate(metric, None, &background);
             ui.ctx().request_repaint();
         }
     }

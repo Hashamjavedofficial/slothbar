@@ -3,6 +3,7 @@
 //! [`Background`] lives in `main` and outlasts the window. Closing the window frees its graphics
 //! memory, while the engine, the recorder and the tray icon continue. See [`Background::wait`].
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -121,6 +122,8 @@ pub struct Background {
     // it. Outages are found only while the quality checks run, and an earlier moment can only be
     // explained if applications were measured then, if the user turned those on.
     _demand: Vec<DemandGuard>,
+    // What the tray shows all the time.
+    tray_demand: BTreeMap<Topic, DemandGuard>,
 }
 
 impl Background {
@@ -203,6 +206,7 @@ impl Background {
             paused: false,
             settings_file,
             _demand: demand,
+            tray_demand: BTreeMap::new(),
         }))
     }
 
@@ -243,6 +247,13 @@ impl Background {
             requests.push(Request::Open);
         }
         if let Some(tray) = &mut self.tray {
+            let topics = tray.topics(&self.settings.layout);
+            self.tray_demand.retain(|topic, _| topics.contains(topic));
+            for topic in topics {
+                self.tray_demand
+                    .entry(topic)
+                    .or_insert_with(|| self.engine.request(topic));
+            }
             tray.update(
                 &self.engine.snapshot(),
                 self.clock.now(),

@@ -1,7 +1,10 @@
 //! Connects the overlays and the inspector to the engine, the settings and the main window.
 
+use eframe::egui;
 use slothbar_core::layout::Metric;
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
+use slothbar_platform::Monitor;
+use slothbar_platform::geometry::{Edge, Rect, place_overlay};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overlay::{Action, DataUsage, Inputs, Overlays, Series};
 
@@ -34,11 +37,20 @@ impl Surfaces {
         }
     }
 
-    /// Opens or closes the overlay of `metric`. Returns whether it has one.
-    pub fn activate(&mut self, metric: Metric, background: &Background) -> bool {
-        // The tray says which metric was chosen and not where it is on the screen, so the desktop
-        // chooses the place.
-        self.overlays.activate(metric, None, background.clock.now())
+    /// Opens or closes the overlay of `metric`, next to `anchor` if the desktop says where the user
+    /// clicked. Returns whether the metric has an overlay.
+    pub fn activate(
+        &mut self,
+        metric: Metric,
+        anchor: Option<Rect>,
+        background: &Background,
+    ) -> bool {
+        let place = anchor.and_then(|anchor| {
+            let monitors = slothbar_platform::current().monitors().ok()?;
+            place(anchor, self.overlays.size(metric), &monitors)
+        });
+        self.overlays
+            .activate(metric, place, background.clock.now())
     }
 
     /// Closes what is not pinned and prepares the rest for another window.
@@ -126,5 +138,49 @@ impl Surfaces {
             }
         }
         open_window
+    }
+}
+
+/// Where an overlay of `size` points opens next to `anchor`, in points.
+fn place(anchor: Rect, size: egui::Vec2, monitors: &[Monitor]) -> Option<egui::Rect> {
+    let monitor = monitors
+        .iter()
+        .find(|monitor| monitor.bounds.overlaps(anchor))?;
+    let pixels = |points: f32| (points * monitor.scale).round() as i32;
+    let middle = monitor.bounds.y + monitor.bounds.height / 2;
+    let edge = if anchor.y < middle {
+        Edge::Top
+    } else {
+        Edge::Bottom
+    };
+    let size = (pixels(size.x), pixels(size.y));
+    let placed = place_overlay(anchor, size, edge, monitor.work_area);
+    let points = |pixels: i32| pixels as f32 / monitor.scale;
+    Some(egui::Rect::from_min_size(
+        egui::pos2(points(placed.x), points(placed.y)),
+        egui::vec2(points(placed.width), points(placed.height)),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_below_a_menu_bar_and_above_a_bottom_panel() {
+        let monitor = Monitor {
+            id: "one".to_owned(),
+            bounds: Rect::new(0, 0, 3000, 2000),
+            work_area: Rect::new(0, 60, 3000, 1860),
+            scale: 2.0,
+            primary: true,
+        };
+        let size = egui::vec2(400.0, 500.0);
+        let place = |anchor| place(anchor, size, std::slice::from_ref(&monitor));
+        let below = place(Rect::new(1000, 0, 100, 60)).expect("is on the display");
+        assert_eq!((below.min, below.size()), (egui::pos2(325.0, 30.0), size));
+        let above = place(Rect::new(1000, 1920, 100, 80)).expect("is on the display");
+        assert_eq!(above.max.y, 960.0);
+        assert_eq!(place(Rect::new(5000, 0, 100, 60)), None);
     }
 }
