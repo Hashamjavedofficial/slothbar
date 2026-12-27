@@ -22,7 +22,7 @@ python3 scripts/check_links.py    # if you changed documentation
 
 On Linux, `scripts/smoke_window.sh target/release/slothbar` opens the window on a virtual display. It needs `xvfb`.
 
-If you change `assets/themes/tokens.json` or `scripts/brand/icons.py`, run `python3 scripts/design/gen_tokens.py`. It needs `fonttools`.
+If you change `assets/themes/tokens.json` or the drawings in `scripts/brand`, run `python3 scripts/design/gen_tokens.py`. It needs `fonttools`.
 
 ## Rules that protect accuracy
 

@@ -12,6 +12,7 @@ SMILE = "M446 756C478 780 546 780 578 756"
 
 # Each eye is a gauge: centre x, share of the scale that is filled, tilt. The tilt gives the sloth's droop.
 EYE_Y, EYE_R, EYE_W, HUB, NEEDLE = 514, 112, 58, 34, 24
+LID_W, SMILE_W = 56, 19
 START, SWEEP = 165, 210
 EYES = ((348, .32, -16), (676, .66, 16))
 
@@ -54,16 +55,21 @@ def gauge_parts(cx, v, tilt):
     return a0, a, a1, f"M{cx} {EYE_Y}L{x:.2f} {y:.2f}"
 
 
+def lid(cx):
+    """A closed eye."""
+    return arc(cx, EYE_Y - 26, 110, 6, 174)
+
+
 def face(mask=IVORY, ink=FOREST, fills=(TEAL, AMBER), asleep=False):
     b = f'<path d="{FACE}" fill="{mask}"/><path d="{stripe(-1)}" fill="{ink}"/><path d="{stripe(1)}" fill="{ink}"/>'
     for (cx, v, tilt), fill in zip(EYES, fills):
         if asleep:  # closed lids sit where the lower rim of the gauge would be
-            b += stroke(arc(cx, EYE_Y - 26, 106, 6, 174), 46, ink)
+            b += stroke(lid(cx), LID_W, ink)
             continue
         a0, a, a1, needle = gauge_parts(cx, v, tilt)
         b += stroke(arc(cx, EYE_Y, EYE_R, a0, a1), EYE_W, ink) + stroke(arc(cx, EYE_Y, EYE_R, a0, a), EYE_W, fill)
         b += stroke(needle, NEEDLE, ink) + f'<circle cx="{cx}" cy="{EYE_Y}" r="{HUB}" fill="{ink}"/>'
-    return b + f'<path d="{NOSE}" fill="{ink}"/>' + stroke(SMILE, 19, ink)
+    return b + f'<path d="{NOSE}" fill="{ink}"/>' + stroke(SMILE, SMILE_W, ink)
 
 
 def mark(fur=FOREST, asleep=False):
@@ -116,7 +122,7 @@ def one_color(reversed_=False):
     The needles alone show the reading, because there is no color to fill the gauge."""
     U, X = pathops.PathOp.UNION, pathops.PathOp.DIFFERENCE
     op = lambda a, b, k: pathops.op(a, b, k, fix_winding=True)
-    ink = op(_path(NOSE), _stroked(SMILE, 19), U)
+    ink = op(_path(NOSE), _stroked(SMILE, SMILE_W), U)
     for side in (-1, 1):
         ink = op(ink, _path(stripe(side)), U)
     for cx, v, tilt in EYES:
