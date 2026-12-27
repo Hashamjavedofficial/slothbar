@@ -184,7 +184,7 @@ fn copy_whole(from: &Path, to: &Path) -> Result<(), StorageError> {
     Ok(copied?)
 }
 
-fn open_copy(path: &Path) -> Result<Connection, StorageError> {
+pub(crate) fn open_copy(path: &Path) -> Result<Connection, StorageError> {
     Ok(Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -273,6 +273,22 @@ pub(crate) fn copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
             copies.push(path);
         }
     }
+    Ok(copies)
+}
+
+/// The copies made before a restore or an update, which stay until the user deletes history.
+pub(crate) fn intact_copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut copies = copies(database)?;
+    let (backup, damaged) = (backup_path(database), copy_path(database, "damaged"));
+    let damaged = damaged.with_extension("");
+    copies.retain(|copy| {
+        let is_damaged = copy
+            .to_string_lossy()
+            .starts_with(&*damaged.to_string_lossy());
+        copy.extension().is_some_and(|extension| extension == "db")
+            && *copy != backup
+            && !is_damaged
+    });
     Ok(copies)
 }
 

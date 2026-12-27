@@ -35,7 +35,9 @@ The rules for deleting old history, checked again after their correction. Linux 
 
 `cargo test --workspace` with the new tests: 508 passed, 0 failed.
 
-**Found:** copies of the history that are made before a restore keep application history after its 7 days are over, and so does application history that was recorded while the date was in the future. Both are in the [known issues](KNOWN_ISSUES.md).
+**Found:** application history that was recorded while the date was in the future stays after its 7 days. It is in the [known issues](KNOWN_ISSUES.md).
+
+**Found and fixed since:** copies made before a restore or an update kept application history for good. A damaged file that was set aside still does.
 
 **Not tested:** Windows, macOS and a real computer whose clock is changed.
 
