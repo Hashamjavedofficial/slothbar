@@ -170,6 +170,24 @@ impl Place {
     const fn is_floating(self) -> bool {
         matches!(self, Self::Floating { .. })
     }
+
+    /// Whether it stays in front of other windows. The strip always does, or the taskbar would
+    /// cover it.
+    const fn is_on_top(self) -> bool {
+        !matches!(self, Self::Floating { on_top: false, .. })
+    }
+}
+
+fn register_class() {
+    register(&WNDCLASSW {
+        style: CS_DBLCLKS,
+        lpfnWndProc: Some(procedure),
+        hInstance: module(),
+        // SAFETY: a system cursor needs no module and is never destroyed.
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
+        lpszClassName: w!("SlothBarStrip"),
+        ..WNDCLASSW::default()
+    });
 }
 
 /// One window with one picture.
@@ -184,6 +202,8 @@ struct Surface {
     pressed: Option<Metric>,
     drag: Option<Drag>,
     shown: bool,
+    /// Whether the window is in front of others now.
+    on_top: bool,
     adapter: Adapter,
 }
 
@@ -218,15 +238,7 @@ impl StripHost {
         content: Box<dyn StripContent>,
         shared: Arc<StripShared>,
     ) -> std::io::Result<Self> {
-        register(&WNDCLASSW {
-            style: CS_DBLCLKS,
-            lpfnWndProc: Some(procedure),
-            hInstance: module(),
-            // SAFETY: a system cursor needs no module and is never destroyed.
-            hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
-            lpszClassName: w!("SlothBarStrip"),
-            ..WNDCLASSW::default()
-        });
+        register_class();
         let (scout, requests) = channel();
         let window = controller.0 as isize;
         std::thread::Builder::new()
@@ -840,6 +852,7 @@ impl Surface {
             pressed: None,
             drag: None,
             shown: false,
+            on_top: true,
             adapter,
         })
     }
@@ -904,8 +917,9 @@ impl Surface {
             let (targets, focused) = (&self.targets, self.pointing.focused);
             raised.extend(self.adapter.update_if_active(|| tree(targets, focused)));
         }
-        if !self.shown {
-            self.show(true);
+        self.show(true);
+        if self.on_top != self.wanted.place.is_on_top() {
+            self.put_in_order();
         }
     }
 
@@ -935,15 +949,21 @@ impl Surface {
         }
         self.shown = shown;
         if shown {
-            self.set_order(match self.wanted.place {
-                Place::Floating { on_top: false, .. } => HWND_NOTOPMOST,
-                _ => HWND_TOPMOST,
-            });
+            self.put_in_order();
         }
         // SAFETY: the window belongs to this thread.
         unsafe {
             let _ = ShowWindow(self.window, if shown { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
+    }
+
+    fn put_in_order(&mut self) {
+        self.on_top = self.wanted.place.is_on_top();
+        self.set_order(if self.on_top {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        });
     }
 
     fn set_order(&self, order: HWND) {
@@ -1377,5 +1397,69 @@ impl StripHost {
             surface.adapter.update_window_focus_state(focused)
         });
         self.raised.extend(raised.flatten());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface::{Picture, ShellTheme};
+
+    struct Dot;
+
+    impl StripContent for Dot {
+        fn update(&mut self) -> Arrangement {
+            Arrangement::default()
+        }
+
+        fn lengths(&mut self, _: usize, _: &Look) -> Vec<i32> {
+            vec![1]
+        }
+
+        fn draw(&mut self, _: &[usize], _: usize, _: &Look, _: Pointing) -> Picture {
+            Picture {
+                width: 1,
+                height: 1,
+                pixels: vec![0; 4],
+                targets: Vec::new(),
+            }
+        }
+    }
+
+    #[test]
+    fn a_visible_widget_follows_the_setting_to_stay_on_top() {
+        register_class();
+        let place = |on_top| Place::Floating {
+            corner: Some((0, 0)),
+            on_top,
+        };
+        let area = Rect::new(0, 0, 800, 600);
+        let mut surface = Surface::new(Wanted {
+            groups: vec![0],
+            level: 0,
+            look: Look {
+                scale: 1.0,
+                theme: ShellTheme::Dark,
+                edge: None,
+                thickness: 0,
+            },
+            place: place(true),
+            monitor: Monitor {
+                id: "display".to_owned(),
+                bounds: area,
+                work_area: area,
+                scale: 1.0,
+                primary: true,
+            },
+            visible: true,
+        })
+        .expect("a window");
+        for on_top in [true, false, true] {
+            surface.wanted.place = place(on_top);
+            surface.draw(&mut Dot, 0, &mut Vec::new());
+            // SAFETY: the window is open.
+            let style = unsafe { GetWindowLongW(surface.window, GWL_EXSTYLE) }.cast_unsigned();
+            assert_eq!(style & WS_EX_TOPMOST.0 != 0, on_top);
+        }
     }
 }
