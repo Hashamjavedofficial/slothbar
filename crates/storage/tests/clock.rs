@@ -81,6 +81,35 @@ fn run(recorder: &mut Recorder, monotonic: &mut i64, wall: i64, minutes: i64) {
     }
 }
 
+/// A computer that is used for an hour each weekend, with a correct clock.
+#[test]
+fn history_expires_on_a_computer_that_is_used_once_a_week() {
+    let mut recorder = Recorder::new(with_old_row(), SessionId(2));
+    let mut monotonic = 0;
+    for week in 0..12 {
+        run(&mut recorder, &mut monotonic, NOW + week * 7 * DAY, 60);
+    }
+    assert_eq!(received(&recorder, "wifi"), 0, "still there 9 weeks later");
+}
+
+/// The doubts about the date after a holiday must not make a wrong date trusted.
+#[test]
+fn doubts_about_one_date_do_not_count_for_another() {
+    let mut recorder = Recorder::new(with_old_row(), SessionId(2));
+    let mut monotonic = 0;
+    run(&mut recorder, &mut monotonic, NOW, 30);
+    let after_holiday = NOW + 10 * DAY;
+    // Nearly a day of recording, then the clock is 12 years ahead for two hours.
+    run(&mut recorder, &mut monotonic, after_holiday, 22 * 60 + 50);
+    let before = received(&recorder, "lan");
+    run(&mut recorder, &mut monotonic, NOW + 12 * 366 * DAY, 120);
+    assert!(before > 0);
+    assert!(
+        received(&recorder, "lan") >= before,
+        "the wrong date expired recent history"
+    );
+}
+
 /// A dead battery sets an old date at each start, and a time server corrects it.
 #[test]
 fn an_old_date_at_each_start_neither_expires_nor_blocks() {
