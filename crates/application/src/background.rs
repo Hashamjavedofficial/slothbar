@@ -197,10 +197,15 @@ impl Background {
         if let Some(tray) = &mut self.tray {
             requests = tray.poll();
         }
-        if requests.contains(&Request::TogglePause) {
-            self.paused = !self.paused;
+        let was_paused = self.paused;
+        requests.retain(|request| {
+            let toggle = *request == Request::TogglePause;
+            // Two quick clicks cancel out.
+            self.paused ^= toggle;
+            !toggle
+        });
+        if self.paused != was_paused {
             self.engine.set_paused(self.paused);
-            requests.retain(|request| *request != Request::TogglePause);
         }
         if let Some(instance) = &mut self.instance
             && instance.open_requested()
