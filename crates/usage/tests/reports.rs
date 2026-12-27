@@ -216,6 +216,39 @@ fn only_so_many_missed_reports_are_written_and_the_user_is_told() {
     assert!(problems[0].contains("last 100 periods"), "{problems:?}");
 }
 
+/// The user exports a plan's month before SlothBar writes its own report on that month.
+#[test]
+fn a_scheduled_report_does_not_replace_what_the_user_exported() {
+    let mut computer = Computer::new("2027-01-31T12:00:00Z");
+    computer.settings.usage.reports.enabled = true;
+    computer.settings.usage.reports.formats = vec![ReportFormat::Csv];
+    computer.write(&[
+        row("lan", at("2027-01-05T00:00:00Z"), 1),
+        row("phone", at("2027-01-05T00:00:00Z"), 2),
+    ]);
+    let service = computer.start("UTC");
+    settle(&service);
+    let folder = computer.folder.path().join("reports");
+    let calendar = Calendar::new(TimeZone::UTC, Weekday::Monday);
+    let month = calendar.period(&Cycle::Month { day: 1 }, computer.clock.now().unix_millis);
+    let exported = service
+        .export(
+            "Phone".to_owned(),
+            PlanScope::Only(vec![SourceId::new("phone")]),
+            month,
+            ReportFormat::Csv,
+            folder.clone(),
+        )
+        .wait()
+        .expect("exports");
+    let before = fs::read_to_string(&exported).expect("reads");
+    computer.clock.set_wall(at("2027-02-01T12:00:00Z"));
+    settle(&service);
+    let after = fs::read_to_string(&exported).expect("reads");
+    assert!(after == before, "the exported report was replaced");
+    assert_eq!(files(&folder).len(), 2);
+}
+
 /// The clock is a month ahead for a while around the end of a day.
 #[test]
 fn a_report_written_too_early_is_written_again() {

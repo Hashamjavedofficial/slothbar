@@ -98,11 +98,24 @@ impl Report {
         }
     }
 
-    /// A file name without personal data, such as `slothbar-usage-2027-01-01-to-2027-01-31.csv`.
+    /// The file name for a scheduled report, without personal data, such as
+    /// `slothbar-usage-2027-01-01-to-2027-01-31.csv`.
     #[must_use]
     pub fn file_name(&self, format: ReportFormat) -> String {
+        self.named("usage", format)
+    }
+
+    /// The file name for a report that the user asked for, such as
+    /// `slothbar-export-2027-01-01-to-2027-01-31.csv`. It differs from [`Self::file_name`], so
+    /// that a scheduled report never replaces it.
+    #[must_use]
+    pub fn export_name(&self, format: ReportFormat) -> String {
+        self.named("export", format)
+    }
+
+    fn named(&self, kind: &str, format: ReportFormat) -> String {
         format!(
-            "slothbar-usage-{}-to-{}.{}",
+            "slothbar-{kind}-{}-to-{}.{}",
             self.period.first_day,
             self.period.last_day(),
             format.extension()

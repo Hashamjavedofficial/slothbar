@@ -186,7 +186,7 @@ impl UsageService {
                 .queries
                 .report(&title, &scope, period, now)
                 .map_err(|error| error.to_string())?;
-            let target = unused(&folder.join(report.file_name(format)));
+            let target = unused(&folder.join(report.export_name(format)));
             worker.save(&report, format, &target)?;
             Ok(target)
         })

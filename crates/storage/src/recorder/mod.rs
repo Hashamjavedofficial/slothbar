@@ -33,15 +33,20 @@ const MAX_PLAUSIBLE_RATE: f64 = 1e12;
 /// The delay keeps a clock that is briefly wrong after start from expiring everything.
 const MAINTENANCE_DELAY: Duration = Duration::from_secs(10 * 60);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60 * 60);
-/// A clock this far from the previous maintenance may be wrong. Nothing is moved or deleted until
-/// that many runs have seen it there, which is about a day of recording.
-const PLAUSIBLE_CLOCK_STEP: u64 = 3 * 24 * 60 * 60 * 1000;
-const RUNS_UNTIL_TRUSTED: i64 = 24;
+const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
+/// A clock this many milliseconds from the previous maintenance may be wrong. Traffic and metrics
+/// are not moved or deleted until it was seen there on several days, each at most
+/// [`PLAUSIBLE_BREAK`] days after the one before. Those are days of use and not hours, because some
+/// computers are used for an hour a week.
+const PLAUSIBLE_CLOCK_STEP: u64 = 3 * DAY_MILLIS.unsigned_abs();
+const PLAUSIBLE_BREAK: i64 = 60;
+const DAYS_UNTIL_TRUSTED: i64 = 3;
 
 const LAST_SEEN: &str = "last_seen";
 const LAST_AWAKE: &str = "last_awake";
 const TRUSTED_CLOCK: &str = "trusted_clock";
-const CLOCK_DOUBTS: &str = "clock_doubts";
+const DOUBTED_CLOCK: &str = "doubted_clock";
+const DOUBTED_DAYS: &str = "doubted_days";
 
 /// What to record besides traffic totals, and for how long to keep it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -623,6 +628,9 @@ impl State {
         };
         if due && !self.keeps_everything {
             self.maintained_at = Some(now.monotonic);
+            // Which programs ran is private, so it goes on time even if the clock may be wrong.
+            self.history
+                .expire_applications(now.unix_millis, self.options.retention)?;
             if self.trusts_clock(now.unix_millis)? {
                 self.history
                     .maintain(now.unix_millis, self.options.retention)?;
@@ -631,8 +639,8 @@ impl State {
         Ok(())
     }
 
-    /// Whether the clock is near the time of the previous maintenance, or has stayed elsewhere for
-    /// long enough. A clock that is years ahead for an hour would otherwise expire all history.
+    /// Whether the clock is near the time of the previous maintenance, or was seen elsewhere on
+    /// enough days. A clock that is years ahead for an hour would otherwise expire all history.
     fn trusts_clock(&self, now: i64) -> Result<bool, StorageError> {
         let known = match self.history.state(TRUSTED_CLOCK)? {
             Some(known) => Some(known),
@@ -642,15 +650,24 @@ impl State {
                 .or(self.first_update.map(|first| first.unix_millis)),
         };
         if known.is_some_and(|known| known.abs_diff(now) > PLAUSIBLE_CLOCK_STEP) {
-            let doubts = self.history.state(CLOCK_DOUBTS)?.unwrap_or(0) + 1;
-            if doubts < RUNS_UNTIL_TRUSTED {
-                tracing::info!(doubts, "old history is kept while the clock may be wrong");
-                self.history.remember(CLOCK_DOUBTS, doubts)?;
+            let day = |millis: i64| millis.div_euclid(DAY_MILLIS);
+            let earlier = self
+                .history
+                .state(DOUBTED_CLOCK)?
+                .zip(self.history.state(DOUBTED_DAYS)?)
+                .filter(|(doubted, _)| (0..=PLAUSIBLE_BREAK).contains(&(day(now) - day(*doubted))));
+            let days = earlier.map_or(1, |(doubted, days)| {
+                days + i64::from(day(now) > day(doubted))
+            });
+            if days < DAYS_UNTIL_TRUSTED {
+                tracing::info!(days, "old history is kept while the clock may be wrong");
+                self.history.remember(DOUBTED_CLOCK, now)?;
+                self.history.remember(DOUBTED_DAYS, days)?;
                 return Ok(false);
             }
         }
         self.history.remember(TRUSTED_CLOCK, now)?;
-        self.history.remember(CLOCK_DOUBTS, 0)?;
+        self.history.remember(DOUBTED_DAYS, 0)?;
         Ok(true)
     }
 
