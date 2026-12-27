@@ -17,13 +17,12 @@ use slothbar_usage::UsageService;
 
 use crate::app::Destination;
 use crate::background::Background;
-use crate::recorded::{Recorded, data_usage};
+use crate::recorded::{data_usage, step_before};
 use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
 pub struct Surfaces {
     overlays: Overlays,
-    recorded: Recorded,
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
@@ -36,7 +35,6 @@ impl Surfaces {
                 background.engine.demand(),
                 background.settings.overlays.clone(),
             ),
-            recorded: Recorded::default(),
             catalog: OnceCell::new(),
         }
     }
@@ -112,13 +110,11 @@ impl Surfaces {
     ) -> Option<Destination> {
         let snapshot = background.engine.snapshot();
         let now = background.clock.now();
-        if self.overlays.is_open()
-            && let Some(usage) = &background.usage
-        {
-            self.recorded.update(usage, &snapshot, now);
+        if self.overlays.is_open() {
+            background.load_recorded(&snapshot);
         }
         let view = background.usage.as_ref().map(UsageService::view);
-        let recorded = &self.recorded;
+        let recorded = &background.recorded;
         let history = |series: &Series| {
             let live = background.engine.with_history(|history| {
                 match series {
@@ -128,7 +124,7 @@ impl Surfaces {
                 .map(|series| series.iter().copied().collect())
                 .unwrap_or_default()
             });
-            recorded.before(series, live, now)
+            recorded.before(series, live, now, i64::MIN, step_before(now))
         };
         let catalog = self.overlays.is_open().then(|| {
             self.catalog.get_or_init(|| {

@@ -195,6 +195,13 @@ pub fn time_of_day(unix_millis: i64, zone: &TimeZone, seconds: bool) -> String {
         .to_string()
 }
 
+/// How far local time is ahead of UTC at a moment, in milliseconds.
+#[must_use]
+pub fn offset_millis(unix_millis: i64, zone: &TimeZone) -> i64 {
+    Instant::from_millisecond(unix_millis)
+        .map_or(0, |at| i64::from(zone.to_offset(at).seconds()) * 1000)
+}
+
 /// A length of time in its two largest units, such as `6 h 12 min`.
 #[must_use]
 pub fn duration(seconds: u64) -> String {

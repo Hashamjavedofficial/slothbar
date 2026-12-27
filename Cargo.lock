@@ -3340,6 +3340,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "jiff",
+ "slothbar-analytics",
  "slothbar-core",
  "slothbar-theme",
  "slothbar-widgets",

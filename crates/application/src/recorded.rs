@@ -1,4 +1,4 @@
-//! Saved history and usage totals for the overlays.
+//! Saved history and usage totals for the overlays and the timeline.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -22,15 +22,23 @@ const DENSE: i64 = 1;
 /// How long before now the points are dense.
 const DENSE_TIME: i64 = 16 * MINUTE;
 
+/// Seconds between points that suit every graph of up to an hour that ends `now`.
+pub fn step_before(now: Timestamp) -> impl Fn(i64) -> i64 {
+    let dense_from = now.unix_millis - DENSE_TIME;
+    move |start| if start >= dense_from { DENSE } else { SPARSE }
+}
+
 /// Averages per minute: the start in UTC milliseconds, and the value.
 type Minutes = Vec<(i64, f64)>;
 
-/// The saved history of the last day, loaded in the background while an overlay is open.
+/// The saved history of the last two days, loaded in the background while something shows it. The
+/// second day is there to compare with.
 #[derive(Default)]
 pub struct Recorded {
     minutes: HashMap<Series, Minutes>,
     loading: Option<Answer<Vec<(Series, Minutes)>>>,
     asked_at: Option<Timestamp>,
+    version: u64,
 }
 
 impl Recorded {
@@ -40,7 +48,10 @@ impl Recorded {
             && let Some(result) = answer.get()
         {
             match result {
-                Ok(minutes) => self.minutes = minutes.iter().cloned().collect(),
+                Ok(minutes) => {
+                    self.minutes = minutes.iter().cloned().collect();
+                    self.version += 1;
+                }
                 Err(error) => tracing::warn!(%error, "saved history is missing from graphs"),
             }
             self.loading = None;
@@ -58,6 +69,8 @@ impl Recorded {
             Metric::Gpu,
             Metric::Download,
             Metric::Upload,
+            Metric::Disk,
+            Metric::Temperature,
         ];
         let devices = snapshot
             .gpu
@@ -79,7 +92,7 @@ impl Recorded {
                     };
                     let points = queries.history().metric_series(
                         key,
-                        now - DAY - MINUTE,
+                        now - 2 * DAY - MINUTE,
                         now + MINUTE,
                         MINUTE,
                     )?;
@@ -90,23 +103,32 @@ impl Recorded {
         }));
     }
 
-    /// Puts the saved history from before the first point of `live` in front of it.
+    /// Counts how often history was loaded.
+    pub const fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Puts the saved history from before the first point of `live` in front of it, from
+    /// `since` on. `step` says how many seconds apart the points of the minute that starts at a
+    /// moment are. Both moments are in UTC milliseconds.
     pub fn before(
         &self,
         series: &Series,
         live: Vec<(Timestamp, f64)>,
         now: Timestamp,
+        since: i64,
+        step: impl Fn(i64) -> i64,
     ) -> Vec<(Timestamp, f64)> {
         let Some(minutes) = self.minutes.get(series) else {
             return live;
         };
         // Measured from the first live point, so that sleep since then cannot make them overlap.
         let first = live.first().map_or(now, |(at, _)| *at);
-        let dense_from = now.unix_millis - DENSE_TIME;
-        let mut points: Vec<_> = minutes
+        let skipped = minutes.partition_point(|(start, _)| start + MINUTE < since);
+        let mut points: Vec<_> = minutes[skipped..]
             .iter()
             .flat_map(|(start, value)| {
-                let step = if *start >= dense_from { DENSE } else { SPARSE };
+                let step = step(*start);
                 (1..=60 / step).map(move |index| (start + index * step * 1000, *value))
             })
             .filter_map(|(at, value)| {
@@ -202,7 +224,13 @@ mod tests {
         );
         // Live measurements begin in the middle of the sixth minute.
         let live = vec![(at(100_330), 50.0), (at(100_331), 51.0)];
-        let points = recorded.before(&series, live, at(100_600));
+        let points = recorded.before(
+            &series,
+            live.clone(),
+            at(100_600),
+            i64::MIN,
+            step_before(at(100_600)),
+        );
 
         assert!(points.is_sorted_by(|a, b| a.0.monotonic < b.0.monotonic));
         assert!(points.is_sorted_by(|a, b| a.0.unix_millis < b.0.unix_millis));
@@ -212,12 +240,29 @@ mod tests {
         assert_eq!(points.len(), 329 + 2);
 
         // Older history needs fewer points.
-        let points = recorded.before(&series, Vec::new(), at(105_000));
+        let points = recorded.before(
+            &series,
+            Vec::new(),
+            at(105_000),
+            i64::MIN,
+            step_before(at(105_000)),
+        );
         assert_eq!(points[0].0, at(100_015));
         assert_eq!(points.len(), 40);
 
         let other = Series::Metric(Metric::Memory);
-        assert!(recorded.before(&other, Vec::new(), at(0)).is_empty());
+        assert!(
+            recorded
+                .before(&other, Vec::new(), at(0), 0, |_| 1)
+                .is_empty()
+        );
+
+        // Only the minutes that a short graph shows are used.
+        let since = at(100_300).unix_millis;
+        let points = recorded.before(&series, live, at(100_600), since, |_| 60);
+        assert!(points[0].0.unix_millis >= since - MINUTE);
+        assert_eq!(points.last().map(|point| point.1), Some(51.0));
+        assert_eq!(points.len(), 2 + 2);
     }
 
     #[test]

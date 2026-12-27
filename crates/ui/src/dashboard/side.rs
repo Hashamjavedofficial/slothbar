@@ -1,11 +1,12 @@
 //! What was running at the moment under the cursor.
 
 use egui::{RichText, ScrollArea, Ui};
+use slothbar_analytics::view::{NoActivity, PastActivity};
 use slothbar_core::activity::{ActivityRow, ActivitySample};
 use slothbar_core::layout::{GraphStyle, Metric};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::units::UnitFormat;
-use slothbar_core::{Topic, UnavailableKind};
+use slothbar_core::{Timestamp, Topic, UnavailableKind};
 use slothbar_theme::tokens::{space, text};
 use slothbar_theme::{Icon, data_font};
 
@@ -13,6 +14,7 @@ use super::lanes::Timeline;
 use crate::controls::{
     Explanation, button, caption, explain, heading, link, metric_color, primary_button,
 };
+use crate::records::Question;
 use crate::table::{self, RowStyle, column};
 use crate::window::{Page, Section};
 use crate::{Action, Points, View, timeline, value};
@@ -118,6 +120,16 @@ fn no_values(view: &View<'_>, metric: Metric, past: bool) -> String {
     }
 }
 
+/// What to ask saved history about a moment. All moments of a minute have the same answer.
+#[must_use]
+pub fn question(at: Timestamp) -> Question {
+    Question::Activity(minute(at))
+}
+
+const fn minute(at: Timestamp) -> i64 {
+    at.unix_millis - at.unix_millis.rem_euclid(60_000)
+}
+
 /// Draws the panel.
 pub fn show(
     ui: &mut Ui,
@@ -130,7 +142,15 @@ pub fn show(
     let metric = ranked_by(timeline.metric);
     let moment = timeline.cursor.unwrap_or_else(|| view.edge());
     let reach = view.interval(Topic::Processes).mul_f64(2.5);
-    let sample = view.activity.nearest(moment, reach);
+    let live = view.activity.nearest(moment, reach);
+    let saved = timeline
+        .cursor
+        .and_then(|at| view.records.activity(minute(at)));
+    let sample = match (&live, saved) {
+        (Some(sample), _) => Some(&**sample),
+        (None, Some(Ok(PastActivity::Recorded(sample)))) => Some(sample),
+        _ => None,
+    };
 
     let when = timeline.cursor.map_or_else(
         || "now".to_owned(),
@@ -210,14 +230,14 @@ pub fn show(
                         *chosen = (*chosen != Some(row.process)).then_some(row.process);
                     }
                 }
-                rest(ui, view, &sample, metric, &columns);
+                rest(ui, view, sample, metric, &columns);
             });
     });
 
     if let Some(key) = *chosen {
         margin(ui, &mut |ui| {
             ui.add_space(space::MD);
-            details_of(ui, view, timeline, key, &sample, metric, &mut requests);
+            details_of(ui, view, timeline, key, sample, metric, &mut requests);
         });
     }
     requests
@@ -273,13 +293,29 @@ fn missing(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, requests: &mut
         explain(ui, palette, &explanation);
         return;
     }
+    let saved = timeline.cursor.map(|at| view.records.activity(minute(at)));
+    let detail = match saved {
+        Some(None) => {
+            ui.label(caption("Looking it up", palette));
+            return;
+        }
+        Some(Some(Err(error))) => format!("Saved history could not be read: {error}"),
+        Some(Some(Ok(PastActivity::Unknown(NoActivity::ComputerOff)))) => {
+            "The computer was off or asleep.".to_owned()
+        }
+        Some(Some(Ok(PastActivity::Unknown(NoActivity::NotRunning)))) => {
+            "SlothBar was not running then, or was paused.".to_owned()
+        }
+        Some(Some(Ok(PastActivity::Unknown(NoActivity::Expired)))) => {
+            "It is older than applications are kept.".to_owned()
+        }
+        _ => "Applications were not being recorded then, so SlothBar cannot say what caused this."
+            .to_owned(),
+    };
     let explanation = Explanation {
         icon: Icon::History,
         title: "No application history for this time".to_owned(),
-        detail: Some(
-            "Applications were not being measured then, so SlothBar cannot say what caused this."
-                .to_owned(),
-        ),
+        detail: Some(detail),
         recovery: None,
     };
     explain(ui, palette, &explanation);

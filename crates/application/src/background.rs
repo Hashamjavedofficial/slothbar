@@ -15,7 +15,7 @@ use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Placement;
 use slothbar_core::settings::Settings;
 use slothbar_core::{
-    Clock, DemandGuard, Engine, Reading, SessionId, SystemClock, Topic, Unavailable,
+    Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
 };
 use slothbar_network::{SharedQuality, SharedSelection};
 use slothbar_notifications::Notifier;
@@ -29,7 +29,8 @@ use slothbar_ui::records::{Forget, Question};
 use slothbar_ui::{Action, Host, Notice};
 use slothbar_usage::{ServiceConfig, UsageService};
 
-use crate::records::Records;
+use crate::recorded::Recorded;
+use crate::records::{NOTHING_SAVED, Records, Report};
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
@@ -146,6 +147,8 @@ pub struct Background {
     pub usage: Option<UsageService>,
     /// What the window asked about saved history.
     pub records: Records,
+    /// Saved minutes for graphs that go back to before SlothBar started.
+    pub recorded: Recorded,
     usage_problems: Vec<String>,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
@@ -296,6 +299,7 @@ impl Background {
             usage,
             tray: None,
             records: Records::default(),
+            recorded: Recorded::default(),
             usage_problems: Vec::new(),
             strip: None,
             desktop: None,
@@ -403,7 +407,37 @@ impl Background {
 
     /// Asks saved history what the window wants to know.
     pub fn ask(&mut self, questions: Vec<Question>) {
-        self.records.ask(questions, self.usage.as_ref());
+        let retention = self.settings.usage.retention;
+        self.records.ask(questions, self.usage.as_ref(), retention);
+    }
+
+    /// Loads the saved minutes for graphs, unless that was done not long ago.
+    pub fn load_recorded(&mut self, snapshot: &Snapshot) {
+        if let Some(usage) = &self.usage {
+            self.recorded.update(usage, snapshot, self.clock.now());
+        }
+    }
+
+    /// Saves a report into `folder`, and says so once it is done.
+    pub fn export(&mut self, report: Report, folder: PathBuf) {
+        match &self.usage {
+            Some(usage) => self.records.export(report, folder, usage),
+            None => self.report(NOTHING_SAVED.to_owned()),
+        }
+    }
+
+    /// Copies the history now.
+    pub fn back_up(&mut self) {
+        if let Some(usage) = &self.usage {
+            self.records.back_up(usage);
+        }
+    }
+
+    /// Replaces the history with its last backup, which the user confirmed.
+    pub fn restore_backup(&mut self) {
+        if let Some(usage) = &self.usage {
+            self.records.restore_backup(usage);
+        }
     }
 
     /// Deletes a part of the history that the user confirmed.
@@ -418,7 +452,10 @@ impl Background {
 
     /// Shows a problem in the window until the user dismisses it.
     pub fn report(&mut self, text: String) {
-        let notice = problem(text);
+        self.notify(problem(text));
+    }
+
+    fn notify(&mut self, notice: Notice) {
         if !self.host.notices.contains(&notice) {
             self.host.notices.push(notice);
         }
@@ -531,8 +568,8 @@ impl Background {
         });
         self.set_paused(paused);
         self.follow_usage_problems();
-        for failure in self.records.failures() {
-            self.report(failure);
+        for notice in self.records.finished() {
+            self.notify(notice);
         }
         if let Some(failure) = self.file.as_ref().and_then(SettingsFile::problem) {
             self.report(failure);
@@ -614,7 +651,11 @@ impl Background {
 const SETTINGS: &str = "settings.toml";
 
 const fn problem(text: String) -> Notice {
-    Notice { text, remedy: None }
+    Notice {
+        text,
+        done: false,
+        remedy: None,
+    }
 }
 
 fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
@@ -624,6 +665,7 @@ fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
     let action = Box::new(Action::ReplaceSettingsFile);
     Notice {
         text,
+        done: false,
         remedy: Some(("Keep a copy and start a new file".to_owned(), action)),
     }
 }

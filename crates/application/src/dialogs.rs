@@ -1,11 +1,11 @@
-//! The system's dialogs for exporting and importing settings.
+//! The system's dialogs for exporting and importing settings and for saving reports.
 //!
 //! Dialogs are created on the window's thread, which macOS requires, and awaited on another one, so
 //! that measurements stay on screen while a dialog is open.
 
 use std::fs;
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -16,6 +16,8 @@ use rfd::AsyncFileDialog;
 use slothbar_core::settings::Settings;
 use slothbar_storage::{load_settings, save_settings};
 
+use crate::records::Report;
+
 /// Far more than any settings file. A larger file was chosen by mistake.
 const MAX_SIZE: u64 = 1 << 20;
 
@@ -25,6 +27,10 @@ pub enum Answer {
     Nothing,
     /// Settings from a file, to show before they are used.
     Import(Box<Settings>),
+    /// Where to save a report.
+    ReportInto(Box<Report>, PathBuf),
+    /// Where to save the reports on a schedule.
+    ReportFolder(PathBuf),
     /// Something went wrong.
     Problem(String),
 }
@@ -57,6 +63,31 @@ impl Dialogs {
         self.wait_for(repaint, async move {
             match dialog.await {
                 Some(file) => read(file.path()),
+                None => Answer::Nothing,
+            }
+        });
+    }
+
+    /// Asks for a folder for `report`.
+    pub fn export_report(&mut self, report: Report, repaint: egui::Context) {
+        let report = Box::new(report);
+        self.choose_folder(repaint, |folder| Answer::ReportInto(report, folder));
+    }
+
+    /// Asks for the folder of reports on a schedule.
+    pub fn report_folder(&mut self, repaint: egui::Context) {
+        self.choose_folder(repaint, Answer::ReportFolder);
+    }
+
+    fn choose_folder(
+        &mut self,
+        repaint: egui::Context,
+        then: impl FnOnce(PathBuf) -> Answer + Send + 'static,
+    ) {
+        let dialog = AsyncFileDialog::new().pick_folder();
+        self.wait_for(repaint, async move {
+            match dialog.await {
+                Some(folder) => then(folder.path().to_owned()),
                 None => Answer::Nothing,
             }
         });

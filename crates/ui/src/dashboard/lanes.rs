@@ -16,6 +16,10 @@ const AXIS_HEIGHT: f32 = 30.0;
 const LABEL_WIDTH: f32 = 132.0;
 const LANE_MIN: f32 = 62.0;
 const LANE_MAX: f32 = 150.0;
+/// The time between two points of saved history in a graph of 24 hours.
+const SAVED_STEP: Duration = Duration::from_secs(60);
+/// A graph of 24 hours moves on this often. One pixel is longer than that.
+const DAY_STEP: Duration = Duration::from_secs(15);
 /// A lane that can never show anything here does not take room from the others.
 const QUIET_LANE: f32 = 30.0;
 
@@ -48,7 +52,7 @@ impl Default for Timeline {
 /// Points copied from the engine once per measurement and not once per frame.
 #[derive(Debug, Default)]
 struct Cache {
-    key: Option<(u64, Range, bool)>,
+    key: Option<(u64, u64, Range, bool)>,
     points: Vec<(Metric, Points)>,
 }
 
@@ -56,14 +60,27 @@ impl Timeline {
     /// The part of time that is shown.
     #[must_use]
     pub fn window(&self, view: &View<'_>) -> Window {
+        let edge = view.edge();
+        let end = if self.range == Range::Day {
+            let since_step = edge.unix_millis.rem_euclid(DAY_STEP.as_millis() as i64);
+            timeline::moved_back(edge, Duration::from_millis(since_step.unsigned_abs()))
+        } else {
+            edge
+        };
         Window {
-            end: view.edge(),
+            end,
             length: self.range.duration(),
         }
     }
 
     fn points(&mut self, view: &View<'_>, metric: Metric) -> &Points {
-        let key = (view.snapshot.sequence, self.range, self.compare);
+        let end = self.window(view).end;
+        let version = if self.range == Range::Day {
+            end.unix_millis.unsigned_abs()
+        } else {
+            view.snapshot.sequence
+        };
+        let key = (version, view.history_version, self.range, self.compare);
         if self.cache.key != Some(key) {
             self.cache.key = Some(key);
             self.cache.points.clear();
@@ -77,7 +94,7 @@ impl Timeline {
             let periods = if self.compare { 2 } else { 1 };
             // A little more, so that the line can enter from outside the graph.
             let length = self.range.duration() * periods + Duration::from_secs(10);
-            let since = timeline::moved_back(view.edge(), length);
+            let since = timeline::moved_back(end, length);
             let points = (view.history)(metric, since);
             self.cache.points.push((metric, points));
             self.cache.points.len() - 1
@@ -88,11 +105,13 @@ impl Timeline {
 
 /// How far from a measurement a moment may be and still be described by it.
 #[must_use]
-pub fn tolerance(view: &View<'_>, metric: Metric) -> Duration {
-    let topic = value::topic(metric);
-    topic
-        .map_or(Duration::from_secs(1), |topic| view.interval(topic))
-        .mul_f64(2.5)
+pub fn tolerance(view: &View<'_>, metric: Metric, range: Range) -> Duration {
+    let interval = if range == Range::Day {
+        SAVED_STEP
+    } else {
+        value::topic(metric).map_or(Duration::from_secs(1), |topic| view.interval(topic))
+    };
+    interval.mul_f64(2.5)
 }
 
 struct Lane {
@@ -218,11 +237,8 @@ fn inspect(
         }
         let moment = window.moment((pointer.x - plots.left()) / plots.width());
         let metric = timeline.metric;
-        let snapped = timeline::nearest(
-            timeline.points(view, metric),
-            moment,
-            tolerance(view, metric),
-        );
+        let reach = tolerance(view, metric, timeline.range);
+        let snapped = timeline::nearest(timeline.points(view, metric), moment, reach);
         timeline.cursor = Some(snapped.map_or(moment, |point| point.0));
     }
     if response.has_focus() {
@@ -336,9 +352,12 @@ fn axis(ui: &Ui, view: &View<'_>, timeline: &Timeline, window: Window, plots: Re
             Range::FiveMinutes => 60,
             Range::QuarterHour => 180,
             Range::Hour => 600,
+            Range::Day => 10_800,
         };
     let start = window.end.unix_millis - window.length.as_millis() as i64;
-    let mut tick = start.div_euclid(step_millis) * step_millis + step_millis;
+    // Counted in local time, so that three-hour steps fall on midnight and noon.
+    let offset = value::offset_millis(start, zone);
+    let mut tick = (start + offset).div_euclid(step_millis) * step_millis + step_millis - offset;
     while tick < window.end.unix_millis {
         let position = (tick - start) as f32 / window.length.as_millis() as f32;
         let label = value::time_of_day(tick, zone, timeline.range == Range::Minute);
@@ -438,7 +457,7 @@ fn draw(ui: &Ui, view: &View<'_>, timeline: &mut Timeline, lane: &Lane, window: 
 
     let compare = timeline.compare;
     let at_cursor = timeline.cursor;
-    let reach = tolerance(view, metric);
+    let reach = tolerance(view, metric, timeline.range);
     let interval =
         value::topic(metric).map_or(Duration::from_secs(1), |topic| view.interval(topic));
     let points = timeline.points(view, metric);
