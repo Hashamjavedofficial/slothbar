@@ -24,7 +24,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 35 | 15 | 14 | 42 | 0 | 5 | 1 |
+| Windows | 34 | 15 | 14 | 43 | 0 | 5 | 1 |
 | macOS | 37 | 23 | 22 | 20 | 0 | 8 | 2 |
 | Linux | 30 | 26 | 17 | 2 | 31 | 6 | 0 |
 
@@ -134,7 +134,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Planned | Planned | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | Planned | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | 24 h needs durable history (phase 9) | — | — |
