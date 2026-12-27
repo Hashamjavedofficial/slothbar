@@ -13,6 +13,7 @@ struct State {
     policy: SamplingPolicy,
     paused: bool,
     stopping: bool,
+    on_battery: bool,
 }
 
 #[derive(Debug, Default)]
@@ -73,6 +74,14 @@ impl Demand {
         self.shared.changed.notify_all();
     }
 
+    pub(crate) fn set_on_battery(&self, on_battery: bool) {
+        let mut state = self.lock();
+        if state.on_battery != on_battery {
+            state.on_battery = on_battery;
+            self.shared.changed.notify_all();
+        }
+    }
+
     pub(crate) fn stop(&self) {
         self.lock().stopping = true;
         self.shared.changed.notify_all();
@@ -81,8 +90,14 @@ impl Demand {
     /// Blocks until `topic` is due, no longer needed, or the engine stops.
     ///
     /// `active` says whether the worker is running rather than already suspended, so that a
-    /// suspended worker sleeps here without waking.
-    pub(crate) fn wait(&self, topic: Topic, last_start: Option<Instant>, active: bool) -> Next {
+    /// suspended worker sleeps here without waking. `warm_up` shortens one interval.
+    pub(crate) fn wait(
+        &self,
+        topic: Topic,
+        last_start: Option<Instant>,
+        active: bool,
+        warm_up: Option<Duration>,
+    ) -> Next {
         let mut state = self.lock();
         loop {
             if state.stopping {
@@ -102,7 +117,10 @@ impl Demand {
                 continue;
             }
             let remaining = last_start.map_or(Duration::ZERO, |start| {
-                state.policy.interval(topic).saturating_sub(start.elapsed())
+                let interval = state.policy.interval(topic, state.on_battery);
+                warm_up
+                    .map_or(interval, |delay| delay.min(interval))
+                    .saturating_sub(start.elapsed())
             });
             if remaining.is_zero() {
                 return Next::Collect;

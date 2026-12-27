@@ -51,6 +51,10 @@ pub trait ObservationSink: Send {
 pub struct SinkError(pub String);
 
 type Listener = Box<dyn Fn() + Send>;
+type PowerSource = dyn Fn() -> bool + Send + Sync;
+
+/// How often to check whether the computer runs on its battery.
+const POWER_CHECK_INTERVAL: Duration = Duration::from_secs(10);
 
 /// Configures an [`Engine`].
 pub struct EngineBuilder {
@@ -59,6 +63,7 @@ pub struct EngineBuilder {
     sinks: Vec<Box<dyn ObservationSink>>,
     policy: SamplingPolicy,
     on_change: Option<Listener>,
+    on_battery: Option<Box<PowerSource>>,
     history_capacity: usize,
 }
 
@@ -70,6 +75,7 @@ impl Default for EngineBuilder {
             sinks: Vec::new(),
             policy: SamplingPolicy::default(),
             on_change: None,
+            on_battery: None,
             history_capacity: 3600,
         }
     }
@@ -126,6 +132,17 @@ impl EngineBuilder {
         self
     }
 
+    /// Sets a function that says whether the computer runs on its battery. Without it, the engine
+    /// assumes that it does not.
+    ///
+    /// Workers call it after a measurement and at most every ten seconds, so it causes no wakeups
+    /// of its own. It must return quickly.
+    #[must_use]
+    pub fn on_battery(mut self, source: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        self.on_battery = Some(Box::new(source));
+        self
+    }
+
     /// Starts the worker threads. Nothing is measured until a topic is requested.
     ///
     /// # Errors
@@ -142,6 +159,9 @@ impl EngineBuilder {
         });
         let demand = Demand::default();
         demand.set_policy(self.policy);
+        let power = self
+            .on_battery
+            .map(|source| Arc::new(PowerWatch::new(source, &demand)));
         let (sender, receiver) = sync_channel(QUEUE_CAPACITY);
 
         let mut engine = Engine {
@@ -157,10 +177,13 @@ impl EngineBuilder {
                 Arc::clone(&self.clock),
                 sender.clone(),
             );
+            let power = power.clone();
             // On failure, dropping `engine` stops the workers already started.
             let worker = thread::Builder::new()
                 .name(format!("collect-{topic:?}").to_lowercase())
-                .spawn(move || run_worker(collector, &demand, &*clock, &sender))?;
+                .spawn(move || {
+                    run_worker(collector, &demand, &*clock, &sender, power.as_deref())
+                })?;
             engine.workers.push((topic, worker));
         }
         let (sinks, on_change) = (self.sinks, self.on_change);
@@ -374,20 +397,50 @@ fn panic_message(panic: &(dyn Any + Send)) -> &str {
         .unwrap_or("unknown")
 }
 
+/// Checks the power source now and then, on whichever worker happens to be awake.
+struct PowerWatch {
+    source: Box<PowerSource>,
+    checked: Mutex<Instant>,
+}
+
+impl PowerWatch {
+    fn new(source: Box<PowerSource>, demand: &Demand) -> Self {
+        demand.set_on_battery(source());
+        Self {
+            source,
+            checked: Mutex::new(Instant::now()),
+        }
+    }
+
+    fn refresh(&self, demand: &Demand) {
+        // Whoever holds the lock is already checking.
+        let Ok(mut checked) = self.checked.try_lock() else {
+            return;
+        };
+        if checked.elapsed() >= POWER_CHECK_INTERVAL {
+            *checked = Instant::now();
+            demand.set_on_battery((self.source)());
+        }
+    }
+}
+
 fn run_worker(
     mut collector: Box<dyn Collector>,
     demand: &Demand,
     clock: &dyn Clock,
     sender: &SyncSender<Message>,
+    power: Option<&PowerWatch>,
 ) {
     let topic = collector.topic();
     let mut last_start = None;
     let mut active = false;
+    let mut warm_up = None;
     loop {
-        match demand.wait(topic, last_start, active) {
+        match demand.wait(topic, last_start, active, warm_up) {
             Next::Stop => break,
             Next::Suspend => {
                 active = false;
+                warm_up = None;
                 if catch_unwind(AssertUnwindSafe(|| collector.suspend())).is_err() {
                     tracing::error!(?topic, "collector panicked while suspending");
                 }
@@ -396,6 +449,14 @@ fn run_worker(
                 active = true;
                 last_start = Some(Instant::now());
                 let update = collect_once(&mut *collector, clock);
+                warm_up = update
+                    .result
+                    .as_ref()
+                    .ok()
+                    .and_then(|_| collector.warm_up());
+                if let Some(power) = power {
+                    power.refresh(demand);
+                }
                 if sender.send(Message::Update(update)).is_err() {
                     break;
                 }
@@ -454,7 +515,6 @@ mod tests {
     use super::*;
     use crate::clock::{ManualClock, Timestamp};
     use crate::collector::CollectorError;
-    use crate::reading::Reading;
     use crate::sample::{MemorySample, StorageCapacitySample};
     use crate::sampling::SamplingMode;
 
@@ -463,10 +523,7 @@ mod tests {
             total: 100,
             used,
             available: 100 - used,
-            cached: Reading::unsupported(),
-            compressed: Reading::unsupported(),
-            swap_total: 0,
-            swap_used: 0,
+            ..MemorySample::default()
         }
     }
 
@@ -525,6 +582,7 @@ mod tests {
         SamplingPolicy {
             mode: SamplingMode::Custom,
             custom_millis: Topic::ALL.iter().map(|topic| (*topic, 1)).collect(),
+            ..SamplingPolicy::default()
         }
     }
 
@@ -592,6 +650,57 @@ mod tests {
             engine.snapshot().memory.last_good.is_some(),
             "the cached value stays"
         );
+    }
+
+    struct Rates(Arc<AtomicUsize>);
+    impl Collector for Rates {
+        fn topic(&self) -> Topic {
+            Topic::Memory
+        }
+        fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(memory(50).into())
+        }
+        fn warm_up(&self) -> Option<Duration> {
+            (self.0.load(Ordering::SeqCst) == 1).then_some(Duration::from_millis(20))
+        }
+    }
+
+    #[test]
+    fn a_baseline_is_followed_up_early_and_only_once() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(Rates(Arc::clone(&runs)))
+            .sampling(SamplingPolicy {
+                mode: SamplingMode::Custom,
+                custom_millis: [(Topic::Memory, 60_000)].into(),
+                ..SamplingPolicy::default()
+            })
+            .start()
+            .expect("starts");
+        let _guard = engine.request(Topic::Memory);
+        eventually("the second run", || runs.load(Ordering::SeqCst) >= 2);
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_battery_slows_collection() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(Memory(Arc::clone(&runs)))
+            .sampling(SamplingPolicy {
+                mode: SamplingMode::RealTime,
+                ..SamplingPolicy::default()
+            })
+            .on_battery(|| true)
+            .start()
+            .expect("starts");
+        let _guard = engine.request(Topic::Memory);
+        eventually("the first run", || runs.load(Ordering::SeqCst) == 1);
+        // Real-time mode would run again after half a second.
+        thread::sleep(Duration::from_millis(1200));
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 
     #[test]

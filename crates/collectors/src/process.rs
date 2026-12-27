@@ -64,6 +64,8 @@ impl Collector for ProcessCollector {
                         Reading::pending()
                     },
                     memory: process.memory(),
+                    private_memory: Reading::unsupported(),
+                    role: Reading::unsupported(),
                     threads: Reading::unsupported(),
                     disk_read_rate: Reading::unsupported(),
                     disk_write_rate: Reading::unsupported(),

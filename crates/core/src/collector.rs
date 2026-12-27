@@ -150,6 +150,15 @@ pub trait Collector: Send {
     /// return a payload whose missing fields are [`crate::Reading::Unavailable`].
     fn collect(&mut self, now: Timestamp) -> Result<Payload, CollectorError>;
 
+    /// How soon to measure again when the latest result was only a baseline.
+    ///
+    /// Rates need two measurements. Returning a short delay after the first one gives a view that
+    /// just opened its rates at once instead of after a full interval. The engine ignores the
+    /// delay when the normal interval is shorter.
+    fn warm_up(&self) -> Option<Duration> {
+        None
+    }
+
     /// Called when nothing needs the topic any more, or monitoring is paused.
     ///
     /// Release expensive handles here. Keep counter baselines: the interval is still accountable,

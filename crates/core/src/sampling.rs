@@ -28,22 +28,46 @@ pub enum SamplingMode {
 }
 
 /// Chooses the interval for each topic.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SamplingPolicy {
     /// The preset.
     pub mode: SamplingMode,
     /// Milliseconds per topic, used by [`SamplingMode::Custom`].
     pub custom_millis: BTreeMap<Topic, u64>,
+    /// Use [`SamplingMode::MaximumEfficiency`] while the computer runs on its battery. Totals stay
+    /// complete, because counters keep counting between measurements. Custom intervals are the
+    /// user's explicit choice and stay as they are.
+    pub save_on_battery: bool,
+}
+
+impl Default for SamplingPolicy {
+    fn default() -> Self {
+        Self {
+            mode: SamplingMode::default(),
+            custom_millis: BTreeMap::new(),
+            save_on_battery: true,
+        }
+    }
 }
 
 impl SamplingPolicy {
+    /// The mode in effect for the current power source.
+    #[must_use]
+    pub fn effective_mode(&self, on_battery: bool) -> SamplingMode {
+        if on_battery && self.save_on_battery && self.mode != SamplingMode::Custom {
+            SamplingMode::MaximumEfficiency
+        } else {
+            self.mode
+        }
+    }
+
     /// The interval between the starts of two measurements.
     #[must_use]
-    pub fn interval(&self, topic: Topic) -> Duration {
+    pub fn interval(&self, topic: Topic, on_battery: bool) -> Duration {
         let default = default_interval(topic);
         let live = default <= Duration::from_secs(3);
-        match self.mode {
+        match self.effective_mode(on_battery) {
             SamplingMode::Balanced => default,
             SamplingMode::MaximumEfficiency => default * if live { 3 } else { 2 },
             SamplingMode::RealTime if live => default / 2,
@@ -76,20 +100,60 @@ mod tests {
         let policy = SamplingPolicy {
             mode: SamplingMode::Custom,
             custom_millis: BTreeMap::from([(Topic::Cpu, 1), (Topic::Gpu, u64::MAX)]),
+            ..SamplingPolicy::default()
         };
-        assert_eq!(policy.interval(Topic::Cpu), MIN_INTERVAL);
-        assert_eq!(policy.interval(Topic::Gpu), MAX_INTERVAL);
-        assert_eq!(policy.interval(Topic::Battery), Duration::from_secs(10));
+        assert_eq!(policy.interval(Topic::Cpu, false), MIN_INTERVAL);
+        assert_eq!(policy.interval(Topic::Gpu, false), MAX_INTERVAL);
+        assert_eq!(
+            policy.interval(Topic::Battery, false),
+            Duration::from_secs(10)
+        );
+    }
+
+    #[test]
+    fn a_battery_slows_presets_but_not_custom_intervals() {
+        let mut policy = SamplingPolicy {
+            mode: SamplingMode::RealTime,
+            ..SamplingPolicy::default()
+        };
+        assert_eq!(
+            policy.interval(Topic::Cpu, false),
+            Duration::from_millis(500)
+        );
+        assert_eq!(policy.interval(Topic::Cpu, true), Duration::from_secs(3));
+        policy.save_on_battery = false;
+        assert_eq!(
+            policy.interval(Topic::Cpu, true),
+            Duration::from_millis(500)
+        );
+        policy = SamplingPolicy {
+            mode: SamplingMode::Custom,
+            custom_millis: BTreeMap::from([(Topic::Cpu, 700)]),
+            save_on_battery: true,
+        };
+        assert_eq!(
+            policy.interval(Topic::Cpu, true),
+            Duration::from_millis(700)
+        );
     }
 
     #[test]
     fn default_schedule_matches_the_documented_one() {
         let policy = SamplingPolicy::default();
-        assert_eq!(policy.interval(Topic::Network), Duration::from_secs(1));
-        assert_eq!(policy.interval(Topic::DiskActivity), Duration::from_secs(2));
-        assert_eq!(policy.interval(Topic::Sensors), Duration::from_secs(3));
         assert_eq!(
-            policy.interval(Topic::StorageCapacity),
+            policy.interval(Topic::Network, false),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            policy.interval(Topic::DiskActivity, false),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            policy.interval(Topic::Sensors, false),
+            Duration::from_secs(3)
+        );
+        assert_eq!(
+            policy.interval(Topic::StorageCapacity, false),
             Duration::from_secs(30)
         );
     }

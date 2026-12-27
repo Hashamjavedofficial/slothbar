@@ -38,6 +38,8 @@ impl Collector for MemoryCollector {
             compressed: Reading::unsupported(),
             swap_total: system.total_swap(),
             swap_used: system.used_swap(),
+            installed: Reading::unsupported(),
+            pressure: Reading::unsupported(),
         }
         .into())
     }

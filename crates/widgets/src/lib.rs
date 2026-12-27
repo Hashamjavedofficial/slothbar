@@ -193,10 +193,7 @@ mod tests {
                 total: 200,
                 used: 76,
                 available: 124,
-                cached: Reading::unsupported(),
-                compressed: Reading::unsupported(),
-                swap_total: 0,
-                swap_used: 0,
+                ..MemorySample::default()
             }
             .into()),
         });

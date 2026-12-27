@@ -75,6 +75,9 @@ impl Collector for DiskActivityCollector {
                 name: disk.name().to_string_lossy().into_owned(),
                 read_rate: rate(0, usage.total_read_bytes),
                 write_rate: rate(1, usage.total_written_bytes),
+                read_ops: Reading::unsupported(),
+                write_ops: Reading::unsupported(),
+                busy_percent: Reading::unsupported(),
             });
         }
         self.trackers
