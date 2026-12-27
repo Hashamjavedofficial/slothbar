@@ -26,7 +26,7 @@ pub mod units;
 pub mod usage;
 
 pub use activity::{ActivityLog, ActivityRecorder};
-pub use clock::{Clock, ManualClock, SystemClock, Timestamp};
+pub use clock::{Clock, ManualClock, SystemClock, Timestamp, Uptime};
 pub use collector::{Collector, CollectorError, Payload, Topic, Update};
 pub use counter::{CounterStep, CounterTracker, CounterWidth, GapReason};
 pub use demand::{Demand, DemandGuard};

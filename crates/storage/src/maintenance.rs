@@ -202,11 +202,15 @@ impl History {
                     }
                 }
                 delete_applications(&transaction, divide_up(*moment, 60_000))?;
-                transaction.execute("DELETE FROM span WHERE end_ms <= ?1", [moment])?;
+                // Stretches overlap if the clock was set back. Keep the longest rest of each kind.
                 transaction.execute(
-                    "UPDATE OR REPLACE span SET start_ms = ?1 WHERE start_ms < ?1",
+                    "INSERT INTO span (kind, start_ms, end_ms)
+                     SELECT kind, ?1, max(end_ms) FROM span
+                     WHERE start_ms < ?1 AND end_ms > ?1 GROUP BY kind
+                     ON CONFLICT DO UPDATE SET end_ms = max(end_ms, excluded.end_ms)",
                     [moment],
                 )?;
+                transaction.execute("DELETE FROM span WHERE start_ms < ?1", [moment])?;
                 transaction.execute("DELETE FROM outage WHERE started_ms < ?1", [moment])?;
                 transaction.execute("DELETE FROM speed_test WHERE finished_ms < ?1", [moment])?;
             }
@@ -243,7 +247,11 @@ impl History {
         let length = |path| fs::metadata(path).map_or(0, |file| file.len());
         StorageSize {
             database: length(path.clone()) + length(recovery::with_suffix(path, "-wal")),
-            copies: recovery::copies(path).into_iter().map(length).sum(),
+            copies: recovery::copies(path)
+                .unwrap_or_default()
+                .into_iter()
+                .map(length)
+                .sum(),
         }
     }
 }

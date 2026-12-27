@@ -22,7 +22,8 @@ impl History {
     /// Opens the database like [`History::open`], and recovers if the file is damaged, or if it
     /// is missing or empty although there is a backup.
     ///
-    /// The damaged file is kept next to the database, and the last good backup takes its place.
+    /// The damaged file is kept next to the database under a name of its own, and the last good
+    /// backup takes its place.
     /// Deleting all history deletes the backups too, so it cannot come back this way.
     ///
     /// # Errors
@@ -61,14 +62,13 @@ impl History {
         } else {
             None
         };
-        // An empty file must not replace the copy of a damaged one from an earlier attempt.
-        let damaged = copy_path(path, "damaged");
+        let damaged = unused_copy_path(path, "damaged");
         for suffix in ["", "-wal", "-shm"] {
             let file = with_suffix(path, suffix);
             if lost {
                 remove_if_present(&file)?;
             } else {
-                replace_if_present(&file, &with_suffix(&damaged, suffix))?;
+                rename_if_present(&file, &with_suffix(&damaged, suffix))?;
             }
         }
         if restored_from.is_some() {
@@ -100,7 +100,9 @@ impl History {
     }
 
     /// Replaces all history with the last backup. The current history is kept in a separate copy
-    /// first.
+    /// first, and every copy has its own name.
+    ///
+    /// What was already shown or written stays known, so that no alert or report is repeated.
     pub(crate) fn restore(&mut self) -> Result<(), StorageError> {
         let path = self.path.clone().ok_or(StorageError::NoBackup)?;
         let backup = backup_path(&path);
@@ -108,7 +110,9 @@ impl History {
             return Err(StorageError::NoBackup);
         }
         verify(&backup)?;
-        back_up_to(&self.connection, &copy_path(&path, "before-restore"))?;
+        back_up_to(&self.connection, &unused_copy_path(&path, "before-restore"))?;
+        let alerts = self.alerts()?;
+        let reported_until = self.reported_until()?;
         let source = open_copy(&backup)?;
         // Copying everything in one step means that readers see the old history or the new one.
         Backup::new(&source, &mut self.connection)?.run_to_completion(
@@ -116,7 +120,12 @@ impl History {
             Duration::from_millis(50),
             None,
         )?;
-        schema::migrate(&mut self.connection)
+        schema::migrate(&mut self.connection)?;
+        self.remember_alerts(&alerts)?;
+        if let Some(until) = reported_until.max(self.reported_until()?) {
+            self.set_reported_until(until)?;
+        }
+        Ok(())
     }
 
     /// Checks the whole database for damage.
@@ -214,9 +223,6 @@ pub(crate) fn back_up_to(connection: &Connection, target: &Path) -> Result<(), S
     written
 }
 
-/// The names of copies other than those made before a migration.
-const COPIES: [&str; 3] = ["backup", "damaged", "before-restore"];
-
 pub(crate) fn backup_path(database: &Path) -> PathBuf {
     copy_path(database, "backup")
 }
@@ -232,6 +238,22 @@ fn copy_path(database: &Path, what: &str) -> PathBuf {
     database.with_file_name(name)
 }
 
+/// A copy path that no file uses yet: `history.<what>.db`, `history.<what>-2.db` and so on.
+fn unused_copy_path(database: &Path, what: &str) -> PathBuf {
+    let used = |path: &PathBuf| {
+        ["", "-wal", "-shm"]
+            .iter()
+            .any(|suffix| with_suffix(path, suffix).exists())
+    };
+    let mut path = copy_path(database, what);
+    let mut number = 1_u32;
+    while used(&path) {
+        number += 1;
+        path = copy_path(database, &format!("{what}-{number}"));
+    }
+    path
+}
+
 pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(suffix);
@@ -239,19 +261,58 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Every copy that SlothBar made of `database` and that exists.
-pub(crate) fn copies(database: &Path) -> Vec<PathBuf> {
-    COPIES
-        .iter()
-        .map(|what| copy_path(database, what))
-        .chain((1..schema::supported()).map(|version| migration_backup(database, version)))
-        .flat_map(|path| ["", "-wal", "-shm", ".new"].map(|suffix| with_suffix(&path, suffix)))
-        .chain([with_suffix(database, ".new")])
-        .filter(|path| path.exists())
-        .collect()
+pub(crate) fn copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let folder = match database.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let mut copies = Vec::new();
+    for file in fs::read_dir(folder)? {
+        let path = file?.path();
+        if is_copy(database, &path) {
+            copies.push(path);
+        }
+    }
+    Ok(copies)
+}
+
+/// Whether `file` has a name that SlothBar gives to copies of `database`.
+fn is_copy(database: &Path, file: &Path) -> bool {
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    };
+    let (Some(name), Some(database_name), Some(stem)) =
+        (name(file), name(database), database.file_stem())
+    else {
+        return false;
+    };
+    if name == format!("{database_name}.new") {
+        return true;
+    }
+    let Some(what) = name
+        .strip_prefix(&*stem.to_string_lossy())
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| {
+            ["", "-wal", "-shm", ".new"]
+                .iter()
+                .find_map(|suffix| rest.strip_suffix(suffix)?.strip_suffix(".db"))
+        })
+    else {
+        return false;
+    };
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    what == "backup"
+        || what.strip_prefix('v').is_some_and(is_number)
+        || ["damaged", "before-restore"].iter().any(|kind| {
+            what.strip_prefix(kind).is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix('-').is_some_and(is_number)
+            })
+        })
 }
 
 pub(crate) fn remove_copies(database: &Path) -> Result<(), StorageError> {
-    for copy in copies(database) {
+    for copy in copies(database)? {
         remove_if_present(&copy)?;
     }
     Ok(())
@@ -264,11 +325,10 @@ fn remove_if_present(path: &Path) -> Result<(), StorageError> {
     }
 }
 
-/// Moves `from` to `to`, or removes an outdated `to` if there is no `from`.
-fn replace_if_present(from: &Path, to: &Path) -> Result<(), StorageError> {
+fn rename_if_present(from: &Path, to: &Path) -> Result<(), StorageError> {
     match fs::rename(from, to) {
-        Err(error) if error.kind() == ErrorKind::NotFound => remove_if_present(to),
-        result => Ok(result?),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
     }
 }
 

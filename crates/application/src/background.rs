@@ -21,7 +21,7 @@ use slothbar_core::{
 use slothbar_network::{Shared, SpeedTester};
 use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
-use slothbar_platform::awake::awake_time;
+use slothbar_platform::awake::uptime;
 use slothbar_platform::bell::Bell;
 use slothbar_platform::end::EndRequest;
 use slothbar_platform::instance::{self, Claim, Instance};
@@ -257,7 +257,7 @@ impl Background {
                         retention: settings.usage.retention,
                         applications: settings.application_history,
                     };
-                    let new = Recorder::with_options(history, session, options, awake_time);
+                    let new = Recorder::with_options(history, session, options, uptime);
                     builder = builder.sink(new.clone());
                     recorder = Some((path, new));
                 }
@@ -289,7 +289,7 @@ impl Background {
                 path,
                 recorder,
                 clock: Arc::clone(&clock),
-                system_zone: TimeZone::try_system().unwrap_or(TimeZone::UTC),
+                system_zone: Box::new(|| TimeZone::try_system().ok()),
                 notifier: notifier(),
                 demand: engine.demand(),
                 on_change: Box::new(move || on_change.wake()),
@@ -612,6 +612,8 @@ impl Background {
             !toggle
         });
         self.set_paused(paused);
+        // It changes when people travel.
+        self.host.time_zone = TimeZone::system();
         self.follow_usage_problems();
         for notice in self.records.finished() {
             self.notify(notice);

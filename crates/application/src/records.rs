@@ -311,7 +311,7 @@ mod tests {
             path,
             recorder: Recorder::new(history, SessionId(2)),
             clock: Arc::new(SystemClock::new()),
-            system_zone: jiff::tz::TimeZone::UTC,
+            system_zone: Box::new(|| None),
             demand: Demand::default(),
             notifier: Box::new(Silent),
             on_change: Box::new(|| {}),
