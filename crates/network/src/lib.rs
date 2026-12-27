@@ -145,21 +145,26 @@ pub struct NetworkCollector<S = SystemInterfaces> {
     source: S,
     selection: SharedSelection,
     trackers: HashMap<SourceId, Tracker>,
+    last: Option<Timestamp>,
     baseline: bool,
 }
 
 struct Tracker {
     received: CounterTracker,
     transmitted: CounterTracker,
+    /// Whether it was seen without a connection, so that the next one is seen from its start.
+    disconnected: bool,
     connected_since: Option<i64>,
 }
 
 impl Tracker {
-    fn new() -> Self {
+    /// `appeared` says that the adapter was not there a moment ago.
+    fn new(appeared: bool) -> Self {
         let counter = || CounterTracker::new(CounterWidth::Bits64, MAX_INTERVAL);
         Self {
             received: counter(),
             transmitted: counter(),
+            disconnected: appeared,
             connected_since: None,
         }
     }
@@ -168,16 +173,29 @@ impl Tracker {
         let received = self.received.observe(now, interface.received);
         let transmitted = self.transmitted.observe(now, interface.transmitted);
         // After a gap nobody knows whether the connection lasted.
-        if interface.connected.value() == Some(&false)
-            || matches!(received, CounterStep::Gap { .. })
-        {
+        if matches!(received, CounterStep::Gap { .. }) {
             self.connected_since = None;
+            self.disconnected = false;
         }
         let connected_since = match &interface.connected {
             Reading::Available(true) => {
-                Reading::Available(*self.connected_since.get_or_insert(now.unix_millis))
+                if std::mem::take(&mut self.disconnected) {
+                    self.connected_since = Some(now.unix_millis);
+                }
+                self.connected_since.map_or_else(
+                    || {
+                        Unavailable::new(UnavailableKind::Unsupported)
+                            .with_detail("It was connected before SlothBar started to watch it")
+                            .into()
+                    },
+                    Reading::Available,
+                )
             }
-            Reading::Available(false) => Unavailable::new(UnavailableKind::Disconnected).into(),
+            Reading::Available(false) => {
+                self.connected_since = None;
+                self.disconnected = true;
+                Unavailable::new(UnavailableKind::Disconnected).into()
+            }
             Reading::Unavailable(reason) => reason.clone().into(),
         };
         InterfaceSample {
@@ -209,6 +227,7 @@ impl<S: InterfaceSource> NetworkCollector<S> {
             source,
             selection,
             trackers: HashMap::new(),
+            last: None,
             baseline: false,
         }
     }
@@ -224,6 +243,10 @@ impl<S: InterfaceSource> NetworkCollector<S> {
         // A returning interface starts from a new baseline.
         self.trackers
             .retain(|id, _| counters.iter().any(|interface| interface.id == *id));
+        let watched = self
+            .last
+            .replace(now)
+            .is_some_and(|last| now.elapsed_since(last) <= MAX_INTERVAL);
         let routed: Vec<_> = counters
             .iter()
             .filter(|interface| interface.default_route == Some(true))
@@ -234,7 +257,7 @@ impl<S: InterfaceSource> NetworkCollector<S> {
             .map(|interface| {
                 self.trackers
                     .entry(interface.id.clone())
-                    .or_insert_with(Tracker::new)
+                    .or_insert_with(|| Tracker::new(watched))
                     .observe(now, interface)
             })
             .collect();
@@ -369,7 +392,25 @@ mod tests {
             .iter()
             .map(|sample| sample.interfaces[0].connected_since.value().copied())
             .collect();
-        assert_eq!(since, [Some(0), Some(0), None, Some(3000)]);
+        // It was up already, so nobody knows since when until it reconnects.
+        assert_eq!(since, [None, None, None, Some(3000)]);
+    }
+
+    #[test]
+    fn an_adapter_that_appears_has_just_connected() {
+        let old = || interface("a", "eth0", 0);
+        let new = || interface("b", "tun0", 0);
+        let since = |step| {
+            let samples = replay(vec![vec![old()], vec![old(), new()]], step);
+            samples[1]
+                .interfaces
+                .iter()
+                .map(|interface| interface.connected_since.value().copied())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(since(Duration::from_secs(1)), [None, Some(1000)]);
+        // After a long pause it may have appeared at any time.
+        assert_eq!(since(Duration::from_secs(600)), [None, None]);
     }
 
     #[test]
