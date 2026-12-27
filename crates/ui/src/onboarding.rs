@@ -110,8 +110,11 @@ fn choices(ui: &mut Ui, view: &View<'_>, state: &mut Onboarding) {
     option_row(
         ui,
         palette,
-        "Keep track of applications in the background",
-        "Lets you look back at a spike from the last hour. Kept in memory only, and gone when SlothBar closes.",
+        "Record applications in the background",
+        &format!(
+            "Lets you see later what caused a spike. The busiest applications of each minute are saved on this computer for {} days, and never sent anywhere.",
+            view.settings.usage.retention.limited().application_days
+        ),
         &mut state.history,
     );
     if view.host.topics.contains(&Topic::Quality) {

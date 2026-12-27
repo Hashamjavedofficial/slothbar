@@ -24,6 +24,7 @@ use slothbar_core::source::SourceId;
 use slothbar_core::{ObservationSink, Payload, Snapshot, Timestamp, Topic, Update};
 use slothbar_theme::{Density, Mode};
 
+use crate::records::{Answers, Deletion, Forget, Question, Reply};
 use crate::{Action, Host, MainWindow, View};
 
 const GIB: u64 = 1 << 30;
@@ -42,6 +43,7 @@ pub struct Desk {
     pub activity: ActivityLog,
     pub host: Host,
     pub mode: Mode,
+    pub records: Answers,
     pub actions: Vec<Action>,
 }
 
@@ -86,6 +88,7 @@ impl Desk {
             activity,
             host: host(),
             mode: Mode::Light,
+            records: records(),
             actions: Vec::new(),
         }
     }
@@ -108,6 +111,7 @@ impl Desk {
             activity: self.activity.clone(),
             host: self.host.clone(),
             mode: self.mode,
+            records: self.records.clone(),
             actions: Vec::new(),
         }
     }
@@ -138,6 +142,7 @@ impl Desk {
             history: &history,
             activity: &self.activity,
             host: &self.host,
+            records: &self.records,
         })
     }
 
@@ -233,6 +238,27 @@ fn host() -> Host {
         data_folder: Some("/data/slothbar".to_owned()),
         notices: Vec::new(),
     }
+}
+
+fn records() -> Answers {
+    let deletion = |what, deletion| (Question::Deletion(what), Ok(Reply::Deletion(deletion)));
+    Answers(vec![
+        deletion(
+            Forget::Applications,
+            Deletion {
+                applications: 48_210,
+                ..Deletion::default()
+            },
+        ),
+        deletion(
+            Forget::Everything,
+            Deletion {
+                traffic_bytes: 412_000_000_000,
+                entries: 96_400,
+                applications: 48_210,
+            },
+        ),
+    ])
 }
 
 fn ok<T>(value: T) -> Reading<T> {

@@ -10,6 +10,7 @@ pub mod dashboard;
 pub mod floating;
 pub mod onboarding;
 pub mod overlay;
+pub mod records;
 pub mod settings;
 pub mod table;
 pub mod timeline;
@@ -47,6 +48,8 @@ pub struct View<'a> {
     pub activity: &'a ActivityLog,
     /// The computer and the application itself.
     pub host: &'a Host,
+    /// Answers from saved history to what the window asked.
+    pub records: &'a records::Answers,
 }
 
 impl View<'_> {
@@ -168,8 +171,8 @@ pub enum Action {
     SetPaused(bool),
     /// Start at sign-in, or stop doing so.
     SetAutostart(bool),
-    /// Forget which applications were running.
-    ClearApplicationHistory,
+    /// Delete a part of the saved history. The user has seen how much and confirmed.
+    Delete(records::Forget),
     /// Ask where to save the settings, and save them without anything specific to this computer.
     ExportSettings,
     /// Ask for a settings file and show what it contains before using it.

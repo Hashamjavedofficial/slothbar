@@ -14,6 +14,7 @@ use slothbar_theme::Mode;
 use slothbar_widgets::presets::Preset;
 
 use crate::dashboard::Tab;
+use crate::records::{Answers, Forget, Question};
 use crate::testing::{Desk, at};
 use crate::window::Section;
 use crate::{Action, Notice, Page};
@@ -366,6 +367,42 @@ fn profiles_are_saved_used_and_deleted_after_a_question() {
     click(&mut harness, "Delete Work");
     click(&mut harness, "Delete profile");
     assert_eq!(harness.state().settings.profiles, []);
+}
+
+#[test]
+fn history_is_deleted_only_after_a_question_that_says_how_much() {
+    let mut harness = open(Page::Settings(Section::Privacy));
+    assert_eq!(harness.state().window.questions().len(), 2);
+    assert!(words(&harness).contains("for 7 days"));
+    click(&mut harness, "Forget applications");
+    assert!(words(&harness).contains("48210 saved entries"));
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().actions, []);
+
+    click(&mut harness, "Delete all history");
+    assert!(words(&harness).contains("412"));
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().actions, []);
+
+    // Without saved history, the last hour can still be forgotten.
+    harness.state_mut().records = Answers(vec![(
+        Question::Deletion(Forget::Applications),
+        Err("Nothing is being saved".to_owned()),
+    )]);
+    harness.run();
+    assert!(harness.query_by_label("Delete all history").is_none());
+    click(&mut harness, "Forget applications");
+    assert!(words(&harness).contains("only in memory"));
+    harness
+        .get_all_by_role_and_label(Role::Button, "Forget applications")
+        .last()
+        .expect("a button to confirm")
+        .click();
+    harness.run();
+    assert_eq!(
+        harness.state().actions,
+        [Action::Delete(Forget::Applications)]
+    );
 }
 
 #[test]

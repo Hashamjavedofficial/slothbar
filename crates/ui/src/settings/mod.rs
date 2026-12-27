@@ -18,6 +18,7 @@ use crate::controls::{
     button, caption, choice, explain, explanation, field, heading, list_entry, option_row, rule,
     segmented,
 };
+use crate::records::{Forget, Question};
 use crate::window::Section;
 use crate::{Action, View};
 
@@ -30,6 +31,8 @@ pub struct SettingsPages {
     editor: layout::Editor,
     profiles: profiles::State,
     new_target: String,
+    /// A deletion that waits for confirmation.
+    forget: Option<Forget>,
 }
 
 impl SettingsPages {
@@ -42,6 +45,17 @@ impl SettingsPages {
     #[must_use]
     pub fn has_draft(&self, settings: &Settings) -> bool {
         self.editor.is_changed(settings)
+    }
+
+    /// What a section wants to know from saved history.
+    pub(crate) fn questions(section: Section) -> Vec<Question> {
+        match section {
+            Section::Privacy => vec![
+                Question::Deletion(Forget::Applications),
+                Question::Deletion(Forget::Everything),
+            ],
+            _ => Vec::new(),
+        }
     }
 
     /// Topics that a section needs for its live content.
@@ -125,7 +139,7 @@ fn page(
         Section::General => general(ui, view, &mut settings, actions),
         Section::Measuring => measuring::show(ui, view, &mut settings.sampling),
         Section::Network => network::show(ui, view, &mut pages.new_target, &mut settings),
-        Section::Privacy => privacy(ui, view, &mut settings, actions),
+        Section::Privacy => privacy(ui, view, &mut pages.forget, &mut settings, actions),
         Section::Profiles => {
             profiles::show(ui, view, &mut pages.profiles, &mut settings, actions);
         }
@@ -214,7 +228,13 @@ fn general(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut 
     });
 }
 
-fn privacy(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut Vec<Action>) {
+fn privacy(
+    ui: &mut Ui,
+    view: &View<'_>,
+    forget: &mut Option<Forget>,
+    settings: &mut Settings,
+    actions: &mut Vec<Action>,
+) {
     let palette = view.palette;
     option_row(
         ui,
@@ -226,15 +246,20 @@ fn privacy(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut 
     option_row(
         ui,
         palette,
-        "Keep track of applications in the background",
-        "Shows what was running at any moment of the last hour. Without it, that is known only for the time a list of applications was open. Kept in memory, and gone when SlothBar quits.",
+        "Record applications in the background",
+        &format!(
+            "Lets you look back at what was running. Every minute, the 24 busiest applications are saved on this computer with their use of the processor, memory and network, for {}. Without it, SlothBar knows only the last hour, and only while a list of applications was open.",
+            days(settings.usage.retention.limited().application_days)
+        ),
         &mut settings.application_history,
     );
+    let applications = view.records.deletion(Forget::Applications);
+    let saved = applications.is_some_and(|known| known.is_ok_and(|known| known.applications > 0));
     ui.horizontal(|ui| {
-        let recorded = !view.activity.is_empty();
+        let recorded = saved || !view.activity.is_empty();
         ui.add_enabled_ui(recorded, |ui| {
-            if button(ui, palette, "Forget applications now").clicked() {
-                actions.push(Action::ClearApplicationHistory);
+            if button(ui, palette, "Forget applications").clicked() {
+                *forget = Some(Forget::Applications);
             }
         });
         if !recorded {
@@ -243,7 +268,10 @@ fn privacy(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut 
     });
     section(ui, view, "Saved on this computer");
     if let Some(folder) = &view.host.data_folder {
-        ui.label("Settings and network totals are in:");
+        let what = "Settings, network traffic and the average of other readings per minute, when the computer was off, outages while internet quality is checked, applications if you turn that on, sent alerts, and a daily backup of all of this. Reports are saved only when you ask for them.";
+        ui.add(egui::Label::new(what).wrap());
+        ui.add_space(space::SM);
+        ui.label("The folder is:");
         let shown = if settings.privacy_mode {
             "Hidden by privacy mode"
         } else {
@@ -252,6 +280,20 @@ fn privacy(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut 
         ui.add(egui::Label::new(RichText::new(shown).monospace()).wrap());
     } else {
         ui.label("Nothing is saved, because no folder for it is available.");
+    }
+    if let Some(Ok(all)) = view.records.deletion(Forget::Everything)
+        && all.entries + all.applications > 0
+    {
+        ui.add_space(space::SM);
+        if button(ui, palette, "Delete all history").clicked() {
+            *forget = Some(Forget::Everything);
+        }
+    }
+    if let Some(what) = *forget
+        && let Some(answer) = confirm_deletion(ui, view, what)
+    {
+        actions.extend(answer.then_some(Action::Delete(what)));
+        *forget = None;
     }
     section(ui, view, "Servers that SlothBar contacts");
     let contacted = if settings.quality.enabled {
@@ -264,6 +306,44 @@ fn privacy(ui: &mut Ui, view: &View<'_>, settings: &mut Settings, actions: &mut 
         "None. There is no account, no tracking and no automatic update check.".to_owned()
     };
     ui.add(egui::Label::new(contacted).wrap());
+}
+
+fn days(count: u32) -> String {
+    if count == 1 {
+        "1 day".to_owned()
+    } else {
+        format!("{count} days")
+    }
+}
+
+/// Says how much would be gone, and asks. Waits until that is known.
+fn confirm_deletion(ui: &Ui, view: &View<'_>, what: Forget) -> Option<bool> {
+    // Without saved history, what is in memory can still be forgotten.
+    let known = view.records.deletion(what)?.unwrap_or_default();
+    let (question, detail, action) = match what {
+        Forget::Applications => (
+            "Forget which applications were running?",
+            if known.applications == 0 {
+                "This forgets the last hour, which is only in memory.".to_owned()
+            } else {
+                format!(
+                    "This deletes {} saved entries, the last hour in memory, and the backups, because they hold the same entries. A new backup is made within a day.",
+                    known.applications
+                )
+            },
+            "Forget applications",
+        ),
+        Forget::Everything => (
+            "Delete all history?",
+            format!(
+                "This deletes the record of {} of traffic, {} entries in total, and every backup. It cannot be undone. Reports you saved stay.",
+                view.settings.units.bytes(known.traffic_bytes),
+                known.entries + known.applications
+            ),
+            "Delete all history",
+        ),
+    };
+    profiles::confirm(ui, view, question, &detail, action)
 }
 
 fn about(ui: &mut Ui, view: &View<'_>) {

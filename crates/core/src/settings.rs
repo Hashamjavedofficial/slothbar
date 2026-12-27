@@ -13,7 +13,7 @@ use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
 use crate::source::SourceId;
 use crate::units::UnitFormat;
-use crate::usage::UsageSettings;
+use crate::usage::{DataPlan, PlanScope, UsageSettings};
 
 /// The settings format written by this version.
 pub const SETTINGS_VERSION: u32 = 1;
@@ -79,8 +79,8 @@ impl Settings {
 
     /// A copy to share or move to another computer.
     ///
-    /// Identities of adapters and displays are left out, because they describe this computer and
-    /// mean nothing on another one. There are no secrets to remove: they are never settings.
+    /// Identities of adapters and displays and the folder for reports are left out, because they
+    /// describe this computer and mean nothing on another one. There are no secrets to remove: they are never settings.
     #[must_use]
     pub fn portable(&self) -> Self {
         let mut copy = Self {
@@ -91,6 +91,10 @@ impl Settings {
             },
             ..self.clone()
         };
+        copy.usage.reports.folder = None;
+        for plan in &mut copy.usage.plans {
+            plan.scope = PlanScope::Automatic;
+        }
         copy.layout.forget_displays();
         for profile in &mut copy.profiles {
             profile.layout.forget_displays();
@@ -99,8 +103,9 @@ impl Settings {
     }
 
     /// Replaces these settings with `imported` ones, except for what [`Settings::portable`] leaves
-    /// out and the choices that record more about the user or contact other computers. Importing a
-    /// file must never turn those on.
+    /// out and the choices that record more about the user, contact other computers, write reports
+    /// or decide how long history is kept. Importing a file must never turn those on or delete
+    /// history.
     pub fn import(&mut self, imported: Self) {
         let current = std::mem::take(self);
         *self = Self {
@@ -113,8 +118,19 @@ impl Settings {
                 enabled: current.quality.enabled && imported.quality.enabled,
                 ..imported.quality
             },
+            usage: UsageSettings {
+                retention: current.usage.retention,
+                reports: current.usage.reports,
+                record_metrics: current.usage.record_metrics,
+                ..imported.usage
+            },
             ..imported
         };
+        for plan in &mut self.usage.plans {
+            let same = |known: &&DataPlan| known.id == plan.id;
+            let known = current.usage.plans.iter().find(same);
+            plan.scope = known.map_or(PlanScope::Automatic, |known| known.scope.clone());
+        }
         self.layout.secondary_monitor = current.layout.secondary_monitor;
         self.layout.floating.position = current.layout.floating.position;
         self.normalize();
@@ -416,6 +432,11 @@ mod tests {
             ..Settings::default()
         };
         mine.layout.secondary_monitor = Some("display-serial".to_owned());
+        mine.usage.reports.folder = Some("/secret/reports".into());
+        mine.usage.retention.minute_days = 90;
+        let mut plan = DataPlan::new("home", "Home");
+        plan.scope = PlanScope::Only(vec![SourceId::new("net:secret")]);
+        mine.usage.plans.push(plan.clone());
         mine.profiles.push(mine.to_profile("Work"));
         let exported = toml::to_string(&mine.portable()).expect("serializes");
         assert!(!exported.contains("secret") && !exported.contains("serial"));
@@ -426,6 +447,9 @@ mod tests {
             ..Settings::default()
         };
         theirs.quality.enabled = true;
+        theirs.usage.reports.enabled = true;
+        theirs.usage.retention.minute_days = 2;
+        theirs.usage.plans = vec![DataPlan::new("home", "At home")];
         theirs.quality.targets = vec!["[broken".to_owned(), "example.com".to_owned()];
         let network = mine.network.clone();
         mine.import(theirs);
@@ -434,6 +458,10 @@ mod tests {
         assert_eq!(mine.quality.targets, ["example.com"]);
         assert!(mine.privacy_mode && mine.onboarded);
         assert!(!mine.application_history && !mine.quality.enabled);
+        assert!(!mine.usage.reports.enabled && mine.usage.reports.folder.is_some());
+        assert_eq!(mine.usage.retention.minute_days, 90);
+        assert_eq!(mine.usage.plans[0].name, "At home");
+        assert_eq!(mine.usage.plans[0].scope, plan.scope);
         assert_eq!(
             mine.layout.secondary_monitor.as_deref(),
             Some("display-serial")

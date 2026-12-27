@@ -114,7 +114,13 @@ fn save(ui: &mut Ui, view: &View<'_>, typed: &mut String, settings: &mut Setting
 }
 
 /// Asks before doing something that cannot be undone. Leaving the dialog counts as "no".
-fn confirm(ui: &Ui, view: &View<'_>, question: &str, detail: &str, action: &str) -> Option<bool> {
+pub(super) fn confirm(
+    ui: &Ui,
+    view: &View<'_>,
+    question: &str,
+    detail: &str,
+    action: &str,
+) -> Option<bool> {
     let palette = view.palette;
     let modal = egui::Modal::new(egui::Id::unique("confirm")).show(ui.ctx(), |ui| {
         ui.set_max_width(360.0);

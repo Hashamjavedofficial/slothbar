@@ -10,6 +10,7 @@ use crate::compact::{self, Compact};
 use crate::controls::{button, icon_button, primary_button, rule, segmented, toggle};
 use crate::dashboard::{Dashboard, Tab};
 use crate::onboarding::{self, Onboarding};
+use crate::records::Question;
 use crate::settings::{self, SettingsPages};
 use crate::timeline::Range;
 use crate::{Action, View, value};
@@ -139,6 +140,15 @@ impl MainWindow {
             Page::Dashboard(tab) => self.dashboard.topics(tab),
             Page::Settings(section) => self.settings.topics(section, settings),
             Page::Compact => compact::TOPICS.to_vec(),
+        }
+    }
+
+    /// What the current page wants to know from saved history.
+    #[must_use]
+    pub fn questions(&self) -> Vec<Question> {
+        match self.page {
+            Page::Settings(section) => SettingsPages::questions(section),
+            _ => Vec::new(),
         }
     }
 

@@ -25,9 +25,11 @@ use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
 use slothbar_storage::{History, Recorder, RecorderOptions, load_settings};
+use slothbar_ui::records::{Forget, Question};
 use slothbar_ui::{Action, Host, Notice};
 use slothbar_usage::{ServiceConfig, UsageService};
 
+use crate::records::Records;
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
@@ -142,6 +144,9 @@ pub struct Background {
     pub waker: Waker,
     /// Saved usage, plans, alerts and reports. `None` if nothing can be saved.
     pub usage: Option<UsageService>,
+    /// What the window asked about saved history.
+    pub records: Records,
+    usage_problems: Vec<String>,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
     /// The answer of the desktop, while it is awaited.
@@ -290,6 +295,8 @@ impl Background {
             waker,
             usage,
             tray: None,
+            records: Records::default(),
+            usage_problems: Vec::new(),
             strip: None,
             desktop: None,
             instance: only,
@@ -324,17 +331,29 @@ impl Background {
         if let Some(strip) = &self.strip {
             strip.set_settings(&settings);
         }
+        let recorded = |settings: &Settings| {
+            let Settings {
+                usage,
+                units,
+                application_history,
+                ..
+            } = settings.clone();
+            (usage, units, application_history)
+        };
+        if let Some(usage) = &self.usage
+            && recorded(&settings) != recorded(&self.settings)
+        {
+            usage.set_settings(&settings);
+        }
         self.settings = settings;
     }
 
-    /// Measures `topics` and what is recorded in the background, and nothing else.
+    /// Measures `topics` and what runs without a window. Usage history asks for what it saves by
+    /// itself.
     pub fn measure(&mut self, topics: impl IntoIterator<Item = Topic>) {
         let mut wanted: BTreeSet<Topic> = topics.into_iter().collect();
         // The tray shows the transfer rate and history records it.
         wanted.insert(Topic::Network);
-        if self.settings.application_history {
-            wanted.extend([Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork]);
-        }
         // These checks also build a record of outages, so they run without a window. They are off
         // until the user turns them on.
         if self.settings.quality.enabled && self.host.topics.contains(&Topic::Quality) {
@@ -382,6 +401,21 @@ impl Background {
             .retain(|notice| !matches!(&notice.remedy, Some((_, action)) if **action == Action::ReplaceSettingsFile));
     }
 
+    /// Asks saved history what the window wants to know.
+    pub fn ask(&mut self, questions: Vec<Question>) {
+        self.records.ask(questions, self.usage.as_ref());
+    }
+
+    /// Deletes a part of the history that the user confirmed.
+    pub fn delete(&mut self, what: Forget) {
+        self.activity.clear();
+        if let Some(usage) = &self.usage
+            && !self.records.delete(what, usage)
+        {
+            self.report("History could not be deleted. Try again.".to_owned());
+        }
+    }
+
     /// Shows a problem in the window until the user dismisses it.
     pub fn report(&mut self, text: String) {
         let notice = problem(text);
@@ -390,12 +424,22 @@ impl Background {
         }
     }
 
-    /// Problems with saving, plans or reports, for the window to show.
-    pub fn usage_problems(&self) -> Vec<String> {
-        self.usage
-            .as_ref()
-            .map(|usage| usage.view().problems.clone())
-            .unwrap_or_default()
+    /// Shows new problems with saving, plans or reports, and takes away those that are over. One
+    /// that the user dismissed does not come back while it lasts.
+    fn follow_usage_problems(&mut self) {
+        let Some(usage) = &self.usage else { return };
+        let view = usage.view();
+        if view.problems == self.usage_problems {
+            return;
+        }
+        let known = std::mem::replace(&mut self.usage_problems, view.problems.clone());
+        let over = |text: &String| known.contains(text) && !view.problems.contains(text);
+        self.host.notices.retain(|notice| !over(&notice.text));
+        for text in &view.problems {
+            if !known.contains(text) {
+                self.report(text.clone());
+            }
+        }
     }
 
     /// Creates the tray icon if there is none. On macOS, call this once the event loop runs.
@@ -486,6 +530,10 @@ impl Background {
             !toggle
         });
         self.set_paused(paused);
+        self.follow_usage_problems();
+        for failure in self.records.failures() {
+            self.report(failure);
+        }
         if let Some(failure) = self.file.as_ref().and_then(SettingsFile::problem) {
             self.report(failure);
         }
@@ -634,9 +682,8 @@ impl Desktop {
 
 /// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.
 fn data_directory() -> Result<PathBuf, Notice> {
-    let directory = slothbar_storage::data_directory().ok_or_else(|| {
-        problem("No home folder was found, so nothing will be saved.".to_owned())
-    })?;
+    let directory = slothbar_storage::data_directory()
+        .ok_or_else(|| problem("No home folder was found, so nothing will be saved.".to_owned()))?;
     std::fs::create_dir_all(&directory)
         .map_err(|error| problem(format!("The data folder could not be created: {error}")))?;
     Ok(directory)

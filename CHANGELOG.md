@@ -32,6 +32,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Saved outages of the internet connection, with the time it was checked.
 - Today's traffic, the data plan and 24 hours of history in the overlays.
 - Optional history of the busiest applications of each minute, off by default.
+- Saved applications, or all history, can be deleted from the privacy settings after seeing how much that is. Problems with saving, plans and reports are shown in the window.
 - `slothbar-cli usage`, `report` and `history`.
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.

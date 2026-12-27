@@ -246,7 +246,7 @@ impl App {
             Action::Change(settings) => self.background.borrow_mut().change(*settings),
             Action::SetPaused(paused) => self.background.borrow_mut().set_paused(paused),
             Action::SetAutostart(enabled) => self.background.borrow_mut().set_autostart(enabled),
-            Action::ClearApplicationHistory => self.background.borrow().activity.clear(),
+            Action::Delete(what) => self.background.borrow_mut().delete(what),
             Action::ReplaceSettingsFile => self.background.borrow_mut().replace_settings_file(),
             Action::DismissNotice(index) => {
                 let notices = &mut self.background.borrow_mut().host.notices;
@@ -268,6 +268,11 @@ impl App {
             topics.extend(widget::topics(&background));
         }
         background.measure(topics);
+        background.ask(if self.hidden {
+            Vec::new()
+        } else {
+            self.window.questions()
+        });
         // Free space on the taskbar changes, and these pages show where metrics can go.
         let page = self.window.page();
         let shows_places = matches!(page, Page::Onboarding | Page::Settings(Section::Layout));
@@ -356,6 +361,7 @@ impl eframe::App for App {
             history: &history,
             activity: &background.activity,
             host: &background.host,
+            records: background.records.answers(),
         };
         let mut actions = Vec::new();
         if !self.hidden {
