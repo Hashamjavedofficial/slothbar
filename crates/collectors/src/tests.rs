@@ -2,6 +2,16 @@ use slothbar_core::{Clock, ManualClock, Payload, SystemClock};
 
 use super::*;
 
+/// Creates files with their directories, as a stand-in for `/proc` and `/sys`.
+#[cfg(target_os = "linux")]
+pub(crate) fn write_files(root: &std::path::Path, files: &[(&str, &str)]) {
+    for (name, text) in files {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().expect("has a directory")).expect("creates it");
+        std::fs::write(path, text).expect("writes the file");
+    }
+}
+
 #[test]
 fn each_topic_has_one_collector() {
     let mut topics: Vec<_> = all().iter().map(|collector| collector.topic()).collect();
@@ -19,6 +29,9 @@ fn memory_adds_up() {
     };
     assert!(memory.total > 0);
     assert_eq!(memory.used + memory.available, memory.total);
+    if let Some(installed) = memory.installed.value() {
+        assert!(*installed >= memory.total);
+    }
 }
 
 #[test]

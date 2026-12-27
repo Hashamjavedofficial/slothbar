@@ -85,7 +85,8 @@ impl Query {
         }
     }
 
-    /// Calls `each` with every instance that has a valid value. An instance that is new to a rate
+    /// Calls `each` with every instance that has a valid value. A counter without instances has one
+    /// unnamed value. An instance that is new to a rate
     /// counter has none until the next sample. Percentages can exceed 100.
     ///
     /// # Errors
@@ -140,14 +141,19 @@ impl Query {
             if !matches!(
                 item.FmtValue.CStatus,
                 PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA
-            ) || item.szName.is_null()
-            {
+            ) {
                 continue;
             }
-            // SAFETY: the name is a string inside the buffer that ends with a zero, and the
-            // format asked for a double.
-            let (units, value) =
-                unsafe { (item.szName.as_wide(), item.FmtValue.Anonymous.doubleValue) };
+            // SAFETY: the format asked for a double. The name of an instance is a string inside
+            // the buffer that ends with a zero.
+            let (units, value) = unsafe {
+                let units = if item.szName.is_null() {
+                    &[][..]
+                } else {
+                    item.szName.as_wide()
+                };
+                (units, item.FmtValue.Anonymous.doubleValue)
+            };
             if value.is_finite() {
                 self.name.clear();
                 self.name.extend(
