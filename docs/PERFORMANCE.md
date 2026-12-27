@@ -289,9 +289,25 @@ Release build of commit baea472 on the same laptop and displays, with the main w
 
 From the click to the first picture, by SlothBar's own log: 153 ms for the first overlay, then 41 to 72 ms, with a median of 61 ms.
 
-**How to read this:** an open overlay takes 7 MB, against about 94 MB with OpenGL on the same laptop. Memory with an overlay, memory after it and processor use are within the budgets, and so is every opening except the first. After the main window and the Explorer restart, memory was over the budget of 35 MB. The run cannot tell which of the two caused it.
+**How to read this:** an open overlay takes 7 MB, against about 94 MB with OpenGL on the same laptop. Memory with an overlay, memory after it and processor use are within the budgets, and so is every opening except the first. After the main window and the Explorer restart, memory was over the budget of 35 MB. The next run shows that the main window causes this.
 
 **Changed since:** when the pointer first reaches a metric on the strip, SlothBar now creates its event loop and one window that is never shown. The first overlay then finds most of what Windows loads for any window. Under Wine 9 the first overlay took 73 and 75 ms before and 42 to 44 ms after the change, with 0.3 seconds between pointing and clicking. Later ones take about 30 ms there. What remains is mostly showing the first window. A click without a pause gains less. Not measured on real Windows.
+
+### 28 December 2026, memory after the main window on real Windows
+
+Release build of commit beec6c4, from before the preparation for the first overlay, on the same laptop and displays. The laptop was busy: SlothBar showed 100% processor use while its window was open.
+
+| Moment | Private memory | Private working set | Handles |
+|---|---|---|---|
+| Before the first overlay | 29.0 MB | 25.0 MB | 404 |
+| First overlay open | 35.1 MB | 31.5 MB | 444 |
+| After closing the fifth overlay | 31.9 MB | 27.9 MB | 452 |
+| 15 seconds after the main window closed | 48.5 MB | 32.9 MB | 504 |
+| 25 seconds after an Explorer restart | 45.6 MB | 32.2 MB | 505 |
+
+The overlays were shown after 144, 180, 81, 84 and 71 ms, and beside the main window after 55 and 51 ms.
+
+**How to read this:** the main window leaves about 17 MB behind, and the Explorer restart adds nothing. The private working set stays within 35 MB, and private memory does not. On a busy computer the second overlay was over the budget of 100 ms too.
 
 ## Rules
 

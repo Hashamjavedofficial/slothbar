@@ -596,7 +596,7 @@ Under Wine 9 with a stand-in taskbar:
 | Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected: it ended by itself within 0.25 seconds |
 | What controls tell a screen reader | Tabs and choices can be selected, switches can be turned | **Not finished:** the test script failed after the first button, "Settings", which offers Toggle |
 
-Asking more often did not help, because Windows took about 5 seconds to say what is on a taskbar that was long visible. SlothBar no longer waits for that. If a new taskbar is exactly where the old one was, the metrics go back at once, keep clear of everything that was there before, and give way to whatever Windows reports meanwhile. This has not run on real Windows yet. Under Wine 9 with a stand-in that is empty for 4.8 seconds and announces itself after 4.9:
+Asking more often did not help, because Windows took about 5 seconds to say what is on a taskbar that was long visible. SlothBar no longer waits for that. If a new taskbar is exactly where the old one was, the metrics go back at once, keep clear of everything that was there before, and give way to whatever Windows reports meanwhile. Under Wine 9 with a stand-in that is empty for 4.8 seconds and announces itself after 4.9:
 
 | Situation | Result |
 |---|---|
@@ -604,7 +604,23 @@ Asking more often did not help, because Windows took about 5 seconds to say what
 | The new taskbar has the same place | The strip was back within one second after the new taskbar started, and stayed where it was |
 | It has the same place and 22 buttons instead of 4 | The strip was back as quickly. The metrics moved aside while the buttons arrived, and to the floating widget when there was no room left |
 
-**Not tested on real Windows:** this change, a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Fifth run, 28 December 2026,** commit beec6c4 on the same laptop and displays:
+
+| Check | Expected | Result |
+|---|---|---|
+| Explorer restart | Everything is back within 5 seconds, once | As expected: 0.4 seconds after the last new taskbar appeared, in the old places, without a floating widget. Nothing was there twice |
+| Items on the taskbars that a strip covers after the restart | None | None of 45 in 11 checks, the first 4.5 seconds after the restart. Before that, Windows reported no items, so nothing could be compared |
+| Corners of an overlay without OpenGL, before a white window | What is behind them shows through | As expected: the two upper corners were white. The two lower ones showed the dark grey that lay there |
+| Corners of an overlay beside the main window, where OpenGL draws it | The same | As expected, over dark grey |
+| "Settings" | A switch for screen readers | Offers Toggle, which opened the settings |
+| "Taskbar and widget" | A tab that can be selected | Offers SelectionItem, and Select opened the tab |
+| "Developer" | A choice that can be selected | Offers SelectionItem, and Select chose it |
+| Closing the window with a layout that was not applied | A question first | As expected. "Close without saving" closed it |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.25 seconds |
+
+The script's own result for the restart was wrong, because it took the old taskbars for new ones during the first moments. The times above come from its log of what was on the screen.
+
+**Not tested on real Windows:** a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 
