@@ -8,15 +8,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::ShellError;
 use crate::instance::{Claim, Instance};
 use crate::tray::Wake;
 
 const OPEN: &[u8] = b"open";
-/// How often and how long to try to reach a copy that has only just started.
-const ATTEMPTS: u32 = 20;
+const OPENING: &[u8] = b"ok";
+/// How long to wait for another copy that is just starting or closing.
+const PATIENCE: Duration = Duration::from_secs(2);
 const ATTEMPT_DELAY: Duration = Duration::from_millis(100);
 const TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -46,14 +47,20 @@ pub(crate) fn claim_instance(folder: &Path, wake: Wake) -> Result<Claim, ShellEr
         .open(folder.join("instance.lock"))
         .map_err(system)?;
     let socket = folder.join("instance.sock");
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => {
-            return ask_to_open(&socket)
-                .map(|()| Claim::AlreadyRunning)
-                .map_err(system);
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(system(error)),
         }
-        Err(TryLockError::Error(error)) => return Err(system(error)),
+        // A copy that is starting has no socket yet. One that is closing has none any more, or
+        // does not answer, and then the lock is free soon.
+        match ask_to_open(&socket) {
+            Ok(()) => return Ok(Claim::AlreadyRunning),
+            Err(error) if Instant::now() >= deadline => return Err(system(error)),
+            Err(_) => thread::sleep(ATTEMPT_DELAY),
+        }
     }
     match fs::remove_file(&socket) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(system(error)),
@@ -89,18 +96,13 @@ pub(crate) fn claim_instance(folder: &Path, wake: Wake) -> Result<Claim, ShellEr
     })))
 }
 
+/// Succeeds only if the other copy answers.
 fn ask_to_open(socket: &Path) -> io::Result<()> {
-    let mut attempt = 0;
-    loop {
-        attempt += 1;
-        match UnixStream::connect(socket).and_then(|mut stream| {
-            stream.set_write_timeout(Some(TIMEOUT))?;
-            stream.write_all(OPEN)
-        }) {
-            Err(_) if attempt < ATTEMPTS => thread::sleep(ATTEMPT_DELAY),
-            result => return result,
-        }
-    }
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.write_all(OPEN)?;
+    stream.read_exact(&mut [0; OPENING.len()])
 }
 
 fn asks_to_open(mut stream: &UnixStream) -> bool {
@@ -108,6 +110,7 @@ fn asks_to_open(mut stream: &UnixStream) -> bool {
     stream.set_read_timeout(Some(TIMEOUT)).is_ok()
         && stream.read_exact(&mut message).is_ok()
         && message == OPEN
+        && stream.write_all(OPENING).is_ok()
 }
 
 struct OnlyCopy {
@@ -166,6 +169,38 @@ mod tests {
 
         drop(first);
         assert!(matches!(claim(), Claim::Only(_)));
+    }
+
+    #[test]
+    fn a_copy_that_is_just_closing_does_not_block_the_next_start() {
+        let folder = tempfile::tempdir().expect("creates a folder");
+        // A closing copy removes its socket first and lets go of the lock a moment later.
+        let lock = File::create(folder.path().join("instance.lock")).expect("creates the lock");
+        lock.lock().expect("locks");
+        let closing = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(200));
+            drop(lock);
+        });
+
+        let claim = claim_instance(folder.path(), Arc::new(|| {})).expect("claims");
+        closing.join().expect("closes");
+        assert!(matches!(claim, Claim::Only(_)));
+    }
+
+    #[test]
+    fn a_request_that_a_closing_copy_ignores_is_not_lost() {
+        let folder = tempfile::tempdir().expect("creates a folder");
+        let lock = File::create(folder.path().join("instance.lock")).expect("creates the lock");
+        lock.lock().expect("locks");
+        let listener = UnixListener::bind(folder.path().join("instance.sock")).expect("binds");
+        let closing = thread::spawn(move || {
+            drop(listener.accept().expect("is asked to open"));
+            drop((listener, lock));
+        });
+
+        let claim = claim_instance(folder.path(), Arc::new(|| {})).expect("claims");
+        closing.join().expect("closes");
+        assert!(matches!(claim, Claim::Only(_)));
     }
 
     #[test]
