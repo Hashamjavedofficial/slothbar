@@ -180,6 +180,9 @@ impl App {
     }
 
     fn close(&mut self, context: &egui::Context, ending: Ending) {
+        if matches!(ending, Ending::Quit) {
+            self.background.borrow_mut().begin_to_quit();
+        }
         *self.ending.borrow_mut() = ending;
         self.closing = true;
         context.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);

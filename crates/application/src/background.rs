@@ -159,6 +159,8 @@ pub struct Background {
     instance: Option<Box<dyn Instance>>,
     /// The system asks to end, for example when the user signs out.
     end: Option<EndRequest>,
+    /// Whether the user or the system has decided to end.
+    quitting: bool,
     network: Shared,
     speed_tests: SpeedTester,
     file: Option<SettingsFile>,
@@ -316,6 +318,7 @@ impl Background {
             desktop: None,
             instance: only,
             end,
+            quitting: false,
             network,
             speed_tests,
             file,
@@ -658,13 +661,16 @@ impl Background {
         if let Some(failure) = self.file.as_ref().and_then(SettingsFile::problem) {
             self.report(failure);
         }
-        if let Some(instance) = &mut self.instance
+        self.quitting |= requests.contains(&Request::Quit)
+            || self.end.as_ref().is_some_and(EndRequest::received);
+        if self.quitting {
+            // A copy that starts now must not take this one for a running one, so it gets no
+            // answer and waits until this one is gone.
+            requests = vec![Request::Quit];
+        } else if let Some(instance) = &mut self.instance
             && instance.open_requested()
         {
             requests.push(Request::Open);
-        }
-        if self.end.as_ref().is_some_and(EndRequest::received) {
-            requests.push(Request::Quit);
         }
         if let Some(tray) = &mut self.tray {
             let topics = tray.topics(&self.settings.layout);
@@ -728,6 +734,11 @@ impl Background {
             };
             self.waker.wait(deadline);
         }
+    }
+
+    /// Notes that the application is about to end.
+    pub const fn begin_to_quit(&mut self) {
+        self.quitting = true;
     }
 
     /// Stops measuring, saves what was counted and removes the tray icon.
