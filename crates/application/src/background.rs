@@ -151,7 +151,6 @@ pub struct Background {
     desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
     network: Shared,
-    // Runs scheduled tests. The dashboard will start tests and show results through it.
     speed_tests: SpeedTester,
     file: Option<SettingsFile>,
     autostart: Option<Box<dyn Autostart>>,
@@ -480,10 +479,13 @@ impl Background {
     /// Deletes a part of the history that the user confirmed.
     pub fn delete(&mut self, what: Forget) {
         self.activity.clear();
-        if let Some(usage) = &self.usage
-            && !self.records.delete(what, usage)
-        {
+        let Some(usage) = &self.usage else {
+            return;
+        };
+        if !self.records.delete(what, usage) {
             self.report("History could not be deleted. Try again.".to_owned());
+        } else if what == Forget::Everything {
+            self.speed_tests.forget();
         }
     }
 

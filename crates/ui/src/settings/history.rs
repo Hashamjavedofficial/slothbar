@@ -114,6 +114,9 @@ fn contacted(settings: &Settings) -> Vec<String> {
             "Speed tests contact Measurement Lab, which publishes the results with your public IP address."
                 .to_owned(),
         ),
+        Some(SpeedTestServer::LibreSpeed(_)) if settings.privacy_mode => {
+            lines.push("Speed tests contact the LibreSpeed server that you entered.".to_owned());
+        }
         Some(SpeedTestServer::LibreSpeed(address)) => {
             lines.push(format!("Speed tests contact {address}."));
         }

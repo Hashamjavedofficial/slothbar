@@ -118,7 +118,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &m
         ui,
         palette,
         "Show the name of the Wi-Fi network",
-        "The name can reveal where you are. It is never saved.",
+        "The name can reveal where you are, and is never saved. Only Windows tells it so far.",
         &mut settings.wifi_name,
     );
 }
@@ -205,11 +205,14 @@ fn speed_test(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut Sp
         if !note.is_empty() {
             note_below(ui, palette, note);
         }
+        if option == Server::MLab {
+            ui.horizontal(|ui| {
+                ui.add_space(ui.spacing().icon_width);
+                let policy = "https://www.measurementlab.net/privacy/";
+                ui.hyperlink_to("Privacy policy of Measurement Lab", policy);
+            });
+        }
     }
-    ui.hyperlink_to(
-        "Privacy policy of Measurement Lab",
-        "https://www.measurementlab.net/privacy/",
-    );
     if chosen != before {
         state.speed_server = None;
         match chosen {

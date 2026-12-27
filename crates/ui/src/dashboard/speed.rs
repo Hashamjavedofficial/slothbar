@@ -8,6 +8,7 @@ use slothbar_core::{Reading, UnavailableKind};
 use slothbar_theme::tokens::{space, stroke, text};
 use slothbar_theme::{data_font, data_strong, ui_medium};
 
+use super::network::HIDDEN;
 use crate::controls::{button, caption, explain, explanation, primary_button};
 use crate::records::SPEED_TEST_DAYS;
 use crate::table::{self, Column, RowStyle, column};
@@ -24,6 +25,8 @@ const RESULTS: [Column; 6] = [
 ];
 /// How many results are listed before the user asks for the rest.
 const FIRST: usize = 5;
+/// How far back from the latest result the comparison with the internet plan looks.
+const COMPARED_DAYS: i64 = 30;
 /// One line of the graph: its name, its color and the reading that it shows.
 type Line = (&'static str, Color32, fn(&SpeedTestResult) -> &Reading<f64>);
 
@@ -142,10 +145,12 @@ fn plan(
         });
         return;
     }
-    // Servers differ, so results of another one say nothing about this one.
+    // Servers differ, so results of another one say nothing about this one. Old results may be
+    // from another provider.
+    let since = latest.finished_at - COMPARED_DAYS * 86_400_000;
     let same = results
         .iter()
-        .filter(|result| result.server == latest.server);
+        .filter(|result| result.server == latest.server && result.finished_at >= since);
     let compared = promised.compare(same.copied());
     let part = |name: &str, percent: Option<f64>, promised: Option<u64>| {
         let speed = bits(promised? as f64, units);
@@ -199,9 +204,16 @@ fn list(ui: &mut Ui, view: &View<'_>, results: &[&SpeedTestResult], all: &mut bo
                 when(result, view),
                 speed(&result.download),
                 speed(&result.upload),
-                latency.map_or_else(String::new, |millis| format!("{millis:.0} ms")),
+                latency.map_or_else(String::new, |millis| {
+                    let digits = usize::from(*millis < 10.0);
+                    format!("{millis:.digits$} ms")
+                }),
                 units.bytes(result.received.saturating_add(result.transmitted)),
-                result.server.clone(),
+                if view.settings.privacy_mode {
+                    HIDDEN.to_owned()
+                } else {
+                    result.server.clone()
+                },
             ];
             let mut notes = Vec::new();
             if result.trigger == SpeedTestTrigger::Scheduled {
