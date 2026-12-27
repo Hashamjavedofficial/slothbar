@@ -57,6 +57,7 @@ impl Surfaces {
         place: impl FnOnce(egui::Vec2) -> Option<Place>,
     ) -> bool {
         self.opening = Some(Instant::now());
+        tracing::trace!(target: TIMING, "an overlay was asked for");
         let place = place(self.overlays.size(metric));
         let has_one = self
             .overlays

@@ -23,10 +23,11 @@ use std::rc::Rc;
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
 use slothbar_window::UserEvent;
 use tracing_subscriber::EnvFilter;
+use winit::error::EventLoopError;
 use winit::event_loop::EventLoop;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 
-use crate::app::{App, Destination, Ending, MIN_SIZE, NAME, SIZE, STAYS_HIDDEN};
+use crate::app::{App, Destination, Ending, MIN_SIZE, NAME, SIZE, STAYS_HIDDEN, TIMING};
 use crate::background::Background;
 use crate::surfaces::Surfaces;
 use crate::tray::Request;
@@ -119,10 +120,35 @@ fn run_windows(
                 }
                 Request::Open => main_window = Some(Destination::default()),
                 Request::Settings => main_window = Some(Destination::settings()),
+                Request::Prepare => {
+                    if let Err(error) = prepare(&mut event_loop) {
+                        // The overlay will report it if it cannot be shown either.
+                        tracing::warn!(%error, "no preparation for overlays");
+                    }
+                }
                 Request::TogglePause => {}
             }
         }
     }
+}
+
+fn get_or_create(
+    event_loop: &mut Option<EventLoop<UserEvent>>,
+) -> Result<&mut EventLoop<UserEvent>, EventLoopError> {
+    match event_loop {
+        Some(event_loop) => Ok(event_loop),
+        None => Ok(event_loop.insert(EventLoop::with_user_event().build()?)),
+    }
+}
+
+/// Lets the system load what it needs for the first window. That takes longer than everything
+/// else about an overlay, and most users only click after the pointer has arrived.
+fn prepare(event_loop: &mut Option<EventLoop<UserEvent>>) -> Result<(), EventLoopError> {
+    if event_loop.is_none() {
+        slothbar_window::prepare(get_or_create(event_loop)?)?;
+        tracing::trace!(target: TIMING, "overlays are prepared");
+    }
+    Ok(())
 }
 
 /// Starts the user interface and returns once it is gone. Without `main_window` it only shows
@@ -134,10 +160,8 @@ fn run_window(
     surfaces: &Rc<RefCell<Surfaces>>,
     main_window: Option<Destination>,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
-    let event_loop = match event_loop {
-        Some(event_loop) => event_loop,
-        None => event_loop.insert(EventLoop::with_user_event().build()?),
-    };
+    let event_loop = get_or_create(event_loop)?;
+    tracing::trace!(target: TIMING, "the event loop is ready");
     let ending = Rc::new(RefCell::new(Ending::default()));
     let started = Cell::new(false);
     let start = |context: &egui::Context| {

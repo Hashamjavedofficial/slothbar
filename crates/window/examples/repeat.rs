@@ -49,7 +49,10 @@ impl Program for Window {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let times = std::env::args().nth(1).map_or(Ok(5), |word| word.parse())?;
+    let started = Instant::now();
     let mut event_loop = EventLoop::with_user_event().build()?;
+    slothbar_window::prepare(&mut event_loop)?;
+    println!("prepared after {:?}", started.elapsed());
     for _ in 0..times {
         let asked = Instant::now();
         slothbar_window::run(&mut event_loop, |_| Window {

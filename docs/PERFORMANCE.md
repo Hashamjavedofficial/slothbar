@@ -291,6 +291,8 @@ From the click to the first picture, by SlothBar's own log: 153 ms for the first
 
 **How to read this:** an open overlay takes 7 MB, against about 94 MB with OpenGL on the same laptop. Memory with an overlay, memory after it and processor use are within the budgets, and so is every opening except the first. After the main window and the Explorer restart, memory was over the budget of 35 MB. The run cannot tell which of the two caused it.
 
+**Changed since:** when the pointer first reaches a metric on the strip, SlothBar now creates its event loop and one window that is never shown. The first overlay then finds most of what Windows loads for any window. Under Wine 9 the first overlay took 73 and 75 ms before and 42 to 44 ms after the change, with 0.3 seconds between pointing and clicking. Later ones take about 30 ms there. What remains is mostly showing the first window. A click without a pause gains less. Not measured on real Windows.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.

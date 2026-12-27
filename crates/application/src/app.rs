@@ -209,8 +209,8 @@ impl App {
                     anchor.map(|anchor| surfaces::beside(&anchor, size))
                 });
             }
-            // Pausing is handled in the background part.
-            Request::TogglePause => {}
+            // Windows are open already, and pausing is handled in the background part.
+            Request::Prepare | Request::TogglePause => {}
         }
     }
 
