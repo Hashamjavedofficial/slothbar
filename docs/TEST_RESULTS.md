@@ -114,6 +114,7 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 | The taskbar slides out of the display and back | The strip hid and came back within 1.3 seconds |
 | The floating widget is dragged | It stayed there, and the position was saved |
 | A metric is clicked | Its overlay opened beside it, and the metric was marked |
+| Display scaling of 150%, SlothBar started in the background | Strip, floating widget and overlay had the right size and place |
 
 **Found in review and fixed, not tested on a scaled display:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
 
