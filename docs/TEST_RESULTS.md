@@ -337,3 +337,17 @@ Processor power had the same fault as the disks and is corrected too. No test ma
 On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
 
 Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.
+
+## 27 December 2026, names cut inside a letter and processor use on Windows
+
+**Linux x64:** a program with a long Cyrillic name showed no memory and no connections, because Linux cuts names after 15 bytes, even inside a letter. Both are read again, and the full name is shown. Two regression tests cover it.
+
+**Windows code under Wine 9**, not on Windows: processor use now comes from the system's processor times and needs no performance counters. Before, damaged counters left it missing, and Wine stopped the program.
+
+| Busy threads of 4 | The kernel's own count | SlothBar, eight readings |
+|---|---|---|
+| None | 0.4% | 0% to 0.7% |
+| One | 25.6% | 25.3% to 26.5%, once 32.2% |
+| Four | 100% | 100% |
+
+**Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which need a different system call.
