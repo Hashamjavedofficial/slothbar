@@ -23,6 +23,7 @@ mod windows {
     use std::collections::HashMap;
     use std::io::{self, Write};
     use std::mem;
+    use std::sync::mpsc::{self, SyncSender, TrySendError};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
     use std::time::Instant;
@@ -32,6 +33,10 @@ mod windows {
 
     type Counts = HashMap<u32, Bytes>;
 
+    /// Reports that may wait. If SlothBar hangs and reads nothing for this many seconds, the
+    /// helper ends instead of keeping its rights.
+    const BACKLOG: usize = 10;
+
     pub(super) fn run() -> io::Result<()> {
         let mut arguments = std::env::args().skip(1);
         let path = arguments
@@ -40,18 +45,29 @@ mod windows {
             .and_then(|identifier| pipe_path(&identifier))
             .ok_or(io::ErrorKind::InvalidInput)?;
         let mut output = pipe::connect(&path)?;
-        let result = report(&mut output);
-        if let Err(error) = &result
-            && error.kind() != io::ErrorKind::BrokenPipe
-        {
-            let code = error.raw_os_error().unwrap_or_default().cast_unsigned();
-            output.write_all(&Message::Failed(code).encode())?;
+        // A write blocks while the pipe is full, so it must not hold up the end of the trace.
+        let (reports, queue) = mpsc::sync_channel::<Message>(BACKLOG);
+        let writer = thread::spawn(move || {
+            // Flushing waits until SlothBar has read the report, so a buffer cannot hide a hang.
+            queue.iter().all(|message| {
+                let written = output.write_all(&message.encode());
+                written.and_then(|()| output.sync_data()).is_ok()
+            })
+        });
+        let Err(error) = measure(&reports) else {
+            // SlothBar has closed the pipe or reads nothing any more.
+            return Ok(());
+        };
+        let code = error.raw_os_error().unwrap_or_default().cast_unsigned();
+        if reports.try_send(Message::Failed(code)).is_ok() {
+            drop(reports);
+            let _ = writer.join();
         }
-        result
+        Err(error)
     }
 
-    /// Reports until the other side closes the pipe. Dropping the trace ends it in Windows too.
-    fn report(output: &mut impl Write) -> io::Result<()> {
+    /// Reports until nobody reads any more. Dropping the trace ends it in Windows too.
+    fn measure(reports: &SyncSender<Message>) -> io::Result<()> {
         let counts = Arc::new(Mutex::new(Counts::new()));
         let counter = Arc::clone(&counts);
         let trace = NetworkTrace::start(move |event, data| {
@@ -72,7 +88,10 @@ mod windows {
                 lost_events: lost.saturating_sub(lost_before),
                 processes: processes.into_iter().collect(),
             };
-            output.write_all(&Message::Traffic(traffic).encode())?;
+            match reports.try_send(Message::Traffic(traffic)) {
+                Ok(()) => {}
+                Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => return Ok(()),
+            }
         }
     }
 }

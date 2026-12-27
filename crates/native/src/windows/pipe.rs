@@ -7,8 +7,13 @@ use std::os::windows::fs::OpenOptionsExt;
 use std::time::Duration;
 
 use windows::Win32::Foundation::{
-    ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, WAIT_OBJECT_0,
+    ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree,
+    WAIT_OBJECT_0,
 };
+use windows::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows::Win32::Storage::FileSystem::{
     FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_INBOUND, ReadFile,
     SECURITY_ANONYMOUS,
@@ -19,7 +24,7 @@ use windows::Win32::System::Pipes::{
     PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, w};
 
 use super::elevation::ElevatedProcess;
 use super::{OwnedHandle, error, wide};
@@ -35,14 +40,20 @@ pub struct Receiver {
 impl Receiver {
     /// Creates a pipe for one writer on this computer.
     ///
-    /// Windows lets only this user and administrators write to it.
+    /// Only this user, administrators and Windows itself can open it.
     ///
     /// # Errors
     ///
     /// Returns an error if a pipe with this name exists, so nobody can offer one in advance.
     pub fn create(path: &str, timeout: Duration) -> io::Result<Self> {
         let path = wide(path);
-        // SAFETY: the name ends with a zero, and there are no other pointers.
+        let access = Access::own_user()?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: access.0.0,
+            bInheritHandle: false.into(),
+        };
+        // SAFETY: the name ends with a zero, and the attributes outlive the call.
         let pipe = unsafe {
             CreateNamedPipeW(
                 PCWSTR(path.as_ptr()),
@@ -52,7 +63,7 @@ impl Receiver {
                 0,
                 64 * 1024,
                 0,
-                None,
+                Some(&attributes),
             )
         };
         if pipe.is_invalid() {
@@ -147,6 +158,35 @@ impl Read for Receiver {
             Err(error) if error.raw_os_error() == Some(ERROR_BROKEN_PIPE.0.cast_signed()) => Ok(0),
             result => result,
         }
+    }
+}
+
+/// Who may open the pipe.
+struct Access(PSECURITY_DESCRIPTOR);
+
+impl Access {
+    fn own_user() -> io::Result<Self> {
+        let mut descriptor = PSECURITY_DESCRIPTOR::default();
+        // The owner of the pipe, administrators and the system. Nobody else, and nothing inherited.
+        let rules = w!("D:P(A;;GA;;;OW)(A;;GA;;;BA)(A;;GA;;;SY)");
+        // SAFETY: the rules are a constant, and the result points to a live variable.
+        unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                rules,
+                SDDL_REVISION_1,
+                &mut descriptor,
+                None,
+            )
+        }
+        .map_err(error)?;
+        Ok(Self(descriptor))
+    }
+}
+
+impl Drop for Access {
+    fn drop(&mut self) {
+        // SAFETY: Windows allocated the block for the caller to free, and nothing uses it any more.
+        unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
     }
 }
 
