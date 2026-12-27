@@ -147,7 +147,9 @@ fn check(sizes: &[egui::Vec2], scales: &[f32], modes: &[Mode], prepare: &dyn Fn(
                     let place = Rect::from_min_size(Pos2::ZERO, *size);
                     match metric {
                         Some(metric) => {
-                            screen.overlays.activate(metric, Some(place), screen.now);
+                            screen
+                                .overlays
+                                .activate(metric, Some(place.into()), screen.now);
                         }
                         None => {
                             screen.overlays.inspect(chrome());

@@ -631,6 +631,57 @@ fn processor_use_that_no_application_explains_is_mentioned() {
 }
 
 #[test]
+fn facts_of_now_are_not_shown_beside_an_earlier_reading() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.record_past(300, |_, _| {});
+    screen.frame(Vec::new());
+    assert!(screen.shows("Clock: "), "{:#?}", screen.labels());
+    screen
+        .overlays
+        .select(screen.now.monotonic - Duration::from_secs(125));
+    screen.frame(Vec::new());
+    assert!(!screen.shows("Clock: "), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_narrow_network_overlay_leaves_out_related_facts_together() {
+    let mut screen = Screen::new();
+    let place = Rect::from_min_size(Pos2::ZERO, vec2(340.0, 560.0));
+    screen
+        .overlays
+        .activate(Metric::Download, Some(place.into()), screen.now);
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    for (one, other) in [("Today ↓", "Today ↑"), ("Ping", "Loss")] {
+        assert_eq!(screen.shows(one), screen.shows(other), "{one}");
+    }
+    assert!(screen.shows("Ping"));
+    assert!(screen.shows("Local IP 192.0.2.14"));
+}
+
+#[test]
+fn a_program_that_has_ended_keeps_its_last_memory_reading() {
+    let mut screen = Screen::inspecting(chrome());
+    screen.advance(2, |_| {});
+    // Linux still lists it, without memory, until its parent has noticed.
+    screen.advance(2, |snapshot| {
+        let slot = &mut snapshot.slots.processes;
+        let Some((at, table)) = slot.last_good.take() else {
+            return;
+        };
+        let mut table = (*table).clone();
+        for process in &mut table.processes {
+            process.memory = 0;
+            process.private_memory = Reading::unsupported();
+        }
+        let table = Arc::new(table);
+        slot.reading = Reading::Available(Arc::clone(&table));
+        slot.last_good = Some((at, table));
+    });
+    assert!(screen.shows("Memory Closed"), "{:#?}", screen.labels());
+}
+
+#[test]
 fn a_selected_row_stays_with_its_application() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.press(Key::ArrowDown, Modifiers::NONE);
@@ -901,7 +952,9 @@ fn every_surface_draws_at_every_size() {
         for metric in METRICS {
             let mut screen = Screen::new();
             let place = Rect::from_min_size(Pos2::ZERO, size);
-            screen.overlays.activate(metric, Some(place), screen.now);
+            screen
+                .overlays
+                .activate(metric, Some(place.into()), screen.now);
             screen.frame(Vec::new());
             screen.frame(Vec::new());
             assert!(screen.shows("Applications, "), "{metric:?} at {size:?}");

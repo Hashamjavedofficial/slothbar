@@ -318,10 +318,10 @@ pub(crate) fn letter_tile(ui: &Ui, rect: Rect, name: &str, p: &Palette) {
         .chars()
         .find(|letter| letter.is_alphanumeric())
         .map_or_else(|| "?".to_owned(), |letter| letter.to_uppercase().collect());
-    let fill = if letter == "?" {
-        p.text_tertiary
+    let (fill, color) = if letter == "?" {
+        (p.text_tertiary, p.panel)
     } else {
-        TILES[hash % TILES.len()]
+        (TILES[hash % TILES.len()], Color32::WHITE)
     };
     ui.painter().rect_filled(rect, radius::CONTROL, fill);
     ui.painter().text(
@@ -329,7 +329,7 @@ pub(crate) fn letter_tile(ui: &Ui, rect: Rect, name: &str, p: &Palette) {
         Align2::CENTER_CENTER,
         letter,
         slothbar_theme::data_strong(rect.height() * 0.65),
-        Color32::WHITE,
+        color,
     );
 }
 

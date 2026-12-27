@@ -213,7 +213,7 @@ fn main() -> eframe::Result {
                 };
                 let place = Rect::from_min_size(pos2(left, 110.0), size);
                 left = place.right() + 10.0;
-                overlays.activate(metric, Some(place), sample::at(Duration::ZERO));
+                overlays.activate(metric, Some(place.into()), sample::at(Duration::ZERO));
                 overlays.pin_all();
             }
             if past {

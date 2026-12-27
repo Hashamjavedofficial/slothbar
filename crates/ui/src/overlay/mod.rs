@@ -40,7 +40,7 @@ const SAME_CLICK: Duration = Duration::from_millis(250);
 /// While a window opens, the desktop can move the focus back and forth. Losing it this soon is not
 /// a click somewhere else, so the overlay asks for it again. It also asks again if the desktop has
 /// not given it the focus at all, because without it neither Escape nor a click elsewhere closes it.
-const SETTLING: Duration = Duration::from_millis(500);
+pub(crate) const SETTLING: Duration = Duration::from_millis(500);
 
 /// A history that a graph can show.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -54,6 +54,21 @@ pub enum Series {
 /// Reads the recent history of a series. Percentages run from 0 to 100, and rates are in bytes
 /// per second.
 pub type ReadHistory<'a> = &'a dyn Fn(&Series) -> Vec<(Timestamp, f64)>;
+
+/// Where to open an overlay.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// The area in points.
+    pub area: Rect,
+    /// Physical pixels per point on the display of that area, if it is known. Displays can differ.
+    pub scale: Option<f32>,
+}
+
+impl From<Rect> for Place {
+    fn from(area: Rect) -> Self {
+        Self { area, scale: None }
+    }
+}
 
 /// What the surfaces show. The caller only passes on what it already has.
 pub struct Inputs<'a> {
@@ -213,11 +228,11 @@ impl Overlays {
         }
     }
 
-    /// Handles a click on `metric` in the taskbar: opens its overlay at `place`, in points, or
+    /// Handles a click on `metric` in the taskbar: opens its overlay at `place`, or
     /// closes it if it is already open for that metric. Without a place, the desktop chooses one.
     ///
     /// Returns whether the metric has an overlay.
-    pub fn activate(&mut self, metric: Metric, place: Option<Rect>, now: Timestamp) -> bool {
+    pub fn activate(&mut self, metric: Metric, place: Option<Place>, now: Timestamp) -> bool {
         let Some(kind) = OverlayKind::for_metric(metric) else {
             return false;
         };
@@ -252,8 +267,8 @@ impl Overlays {
         let mut window = Window::new(
             kind,
             self.preferences.view(kind),
-            place.map_or_else(|| self.size_of(kind), |place| place.size()),
-            place.map(|place| place.min),
+            place.map_or_else(|| self.size_of(kind), |place| place.area.size()),
+            place.map_or((None, None), |place| (Some(place.area.min), place.scale)),
             guards(&self.demand, kind),
             self.free_id(kind),
         );
@@ -283,20 +298,28 @@ impl Overlays {
         }
         let kind = OverlayKind::Inspector;
         let size = self.size_of(kind);
+        let opener = self
+            .windows
+            .iter()
+            .find(|window| window.focused)
+            .or(self.windows.last())
+            .map(|window| window.id);
         // Stay beside the overlay it was opened from.
-        let position = self.windows.iter().find_map(|window| {
+        let place = self.windows.iter().find_map(|window| {
             let opener = window.outer_rect.filter(|_| window.focused)?;
             let x = beside(opener.x_range(), size.x, window.monitor);
-            Some(egui::pos2(x, (opener.bottom() - size.y).max(0.0)))
+            let position = egui::pos2(x, (opener.bottom() - size.y).max(0.0));
+            Some((position, window.scale?))
         });
         let mut window = Window::new(
             kind,
             self.preferences.view(kind),
             size,
-            position,
+            place.unzip(),
             guards(&self.demand, kind),
             self.free_id(kind),
         );
+        window.opener = opener;
         window.inspect(process, cursor);
         self.windows.push(window);
     }
@@ -464,6 +487,7 @@ impl Overlays {
         let mut index = 0;
         while index < self.windows.len() {
             if self.windows[index].closing {
+                self.hand_focus_back(index, inputs.now);
                 self.close(index);
                 ctx.request_repaint();
             } else {
@@ -483,7 +507,7 @@ impl Overlays {
             return;
         }
         for window in &mut self.windows {
-            if window.pinned || window.closing {
+            if window.pinned || window.closing || window.is_grabbed() {
                 continue;
             }
             let shown_since = *window.shown_since.get_or_insert(now);
@@ -496,6 +520,21 @@ impl Overlays {
         }
     }
 
+    /// Escape goes back one step: from the inspector to the overlay that it was opened from.
+    fn hand_focus_back(&mut self, index: usize, now: Timestamp) {
+        let (dismissed, opener) = (self.windows[index].dismissed, self.windows[index].opener);
+        if dismissed
+            && let Some(window) = self
+                .windows
+                .iter_mut()
+                .find(|window| Some(window.id) == opener)
+        {
+            window.focus_requested = true;
+            // Nothing has the focus until the desktop has moved it.
+            window.shown_since = Some(now);
+        }
+    }
+
     fn close_unpinned(&mut self) {
         while let Some(index) = self.windows.iter().position(|window| !window.pinned) {
             self.close(index);
@@ -505,6 +544,9 @@ impl Overlays {
     /// Dropping the window releases its topics.
     fn close(&mut self, index: usize) {
         let window = self.windows.remove(index);
+        for other in &mut self.windows {
+            other.opener = other.opener.filter(|opener| *opener != window.id);
+        }
         let preferences = window.preferences(self.size_of(window.kind));
         if preferences != self.preferences.view(window.kind) {
             self.preferences.views.insert(window.kind, preferences);

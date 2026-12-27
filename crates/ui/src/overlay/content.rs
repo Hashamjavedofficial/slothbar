@@ -122,7 +122,8 @@ pub(crate) enum Detail {
         public_address: Option<Reading<String>>,
         /// Whether privacy mode hides the addresses.
         hidden: bool,
-        right: String,
+        /// Type, signal, speed and uptime, the most important first.
+        details: Vec<String>,
     },
 }
 
@@ -669,6 +670,7 @@ pub(crate) fn network(
     } else {
         &usage.period_name
     };
+    // Related facts share a column, because a narrow window leaves out whole columns.
     content.facts = vec![
         Fact::new(
             "Today ↓",
@@ -677,6 +679,8 @@ pub(crate) fn network(
                 .clone()
                 .map(|(received, _)| units.bytes(received)),
         ),
+        Fact::new(period, usage.period.clone().map(|bytes| units.bytes(bytes))),
+        Fact::new("Ping", ping),
         Fact::new(
             "Today ↑",
             usage
@@ -684,13 +688,11 @@ pub(crate) fn network(
                 .clone()
                 .map(|(_, transmitted)| units.bytes(transmitted)),
         ),
-        Fact::new(period, usage.period.clone().map(|bytes| units.bytes(bytes))),
-        Fact::new("Ping", ping),
-        Fact::new("Loss", loss),
         Fact::new(
             "Quota left",
             usage.quota_left.clone().map(|bytes| units.bytes(bytes)),
         ),
+        Fact::new("Loss", loss),
     ];
     let (detail, icon) = connection(snapshot, &network, now, settings);
     content.detail = detail;
@@ -762,10 +764,10 @@ fn connection(
     else {
         return (Detail::None, Icon::Ethernet);
     };
-    let details = snapshot
+    let measured = snapshot
         .adapter_details
         .fresh(now, settings.sampling.max_age(Topic::AdapterDetails));
-    let adapter: Reading<&AdapterDetails> = match &details {
+    let adapter: Reading<&AdapterDetails> = match &measured {
         Reading::Available(sample) => Reading::from_option(
             sample
                 .adapters
@@ -790,18 +792,18 @@ fn connection(
             .cloned()
             .map_or_else(Reading::unsupported, Into::into),
     };
-    let mut right = vec![adapter_kind(interface.kind).to_owned()];
+    let mut details = vec![adapter_kind(interface.kind).to_owned()];
     if let Some(adapter) = adapter.value() {
         if let Reading::Available(signal) = adapter.wifi_signal_percent {
-            right.push(format!("Signal {signal}%"));
+            details.push(format!("Signal {signal}%"));
         }
         if let Reading::Available(speed) = adapter.link_speed {
-            right.push(link_speed(speed.receive));
+            details.push(link_speed(speed.receive));
         }
     }
     if let Reading::Available(since) = interface.connected_since {
         let up = u64::try_from(now.unix_millis.saturating_sub(since)).unwrap_or(0);
-        right.push(format!("Up {}", duration_text(Duration::from_millis(up))));
+        details.push(format!("Up {}", duration_text(Duration::from_millis(up))));
     }
     (
         Detail::Connection {
@@ -809,7 +811,7 @@ fn connection(
             address,
             public_address: public_address(snapshot, now, settings),
             hidden: settings.privacy_mode,
-            right: right.join("   "),
+            details,
         },
         adapter_icon(interface.kind),
     )

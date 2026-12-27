@@ -60,7 +60,7 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
         Some(at) => past_headlines(window.kind, &graphs, at, inputs),
         None => content.headlines.clone(),
     };
-    reading(window, canvas, &content, &headlines);
+    reading(window, canvas, &content, &headlines, past_at.is_none());
     match (past_at, &content.notice) {
         (Some(at), _) => {
             back_to_now(window, canvas, at, &content, inputs);
@@ -93,7 +93,7 @@ fn colors(kind: OverlayKind) -> Vec<Metric> {
 fn title(window: &mut Window, canvas: &mut Canvas<'_>, content: &Content, shared: &mut Shared<'_>) {
     let p = canvas.p;
     let center = canvas.rect.top() + TITLE_HEIGHT / 2.0;
-    Window::drag_area(canvas, TITLE_HEIGHT);
+    window.drag_area(canvas, TITLE_HEIGHT, shared.inputs.now);
     let dashboard = (Icon::OpenDashboard, "Open dashboard");
     let more = (Icon::More, "More actions");
     let extra: &[_] = if window.kind == OverlayKind::Network {
@@ -251,6 +251,7 @@ fn reading(
     canvas: &mut Canvas<'_>,
     content: &Content,
     headlines: &[Headline],
+    live: bool,
 ) {
     let p = canvas.p;
     let top = canvas.y;
@@ -348,22 +349,29 @@ fn reading(
             x = unit.right() + space::LG;
         }
     }
-    let rows = facts(canvas, content, x, top);
-    canvas.y = top + if rows > 1 { 76.0 } else { 60.0 };
+    // They are only known for now, and beside an earlier reading they would look like part of it.
+    if live {
+        facts(canvas, content, x, top);
+    }
+    let two_rows = facts_per_row(content) < content.facts.len();
+    canvas.y = top + if two_rows { 76.0 } else { 60.0 };
+}
+
+fn facts_per_row(content: &Content) -> usize {
+    match content.facts.len() {
+        count @ 0..=4 => count,
+        count => count.div_ceil(2),
+    }
 }
 
 /// Facts in columns of two, aligned to the right. Those that do not fit are left out from the
-/// left. Returns the number of rows.
-fn facts(canvas: &Canvas<'_>, content: &Content, left_limit: f32, top: f32) -> usize {
+/// left.
+fn facts(canvas: &Canvas<'_>, content: &Content, left_limit: f32, top: f32) {
     let p = canvas.p;
     let facts = &content.facts;
-    let per_row = if facts.len() > 4 {
-        facts.len().div_ceil(2)
-    } else {
-        facts.len()
-    };
+    let per_row = facts_per_row(content);
     if per_row == 0 {
-        return 0;
+        return;
     }
     let mut right = canvas.right();
     for column in (0..per_row).rev() {
@@ -414,7 +422,6 @@ fn facts(canvas: &Canvas<'_>, content: &Content, left_limit: f32, top: f32) -> u
         }
         right = left - space::XL;
     }
-    facts.len().div_ceil(per_row)
 }
 
 /// Collects the graph's lines, resampled only when there is something new.
@@ -678,9 +685,9 @@ fn detail(canvas: &mut Canvas<'_>, detail: &Detail, shared: &mut Shared<'_>) {
             address,
             public_address,
             hidden,
-            right,
+            details,
         } => {
-            connection(canvas, *image, address, *hidden, right, shared);
+            connection(canvas, *image, address, *hidden, details, shared);
             if let Some(address) = public_address {
                 public_address_row(canvas, address, *hidden);
             }
@@ -729,7 +736,7 @@ fn core_bars(canvas: &mut Canvas<'_>, cores: &[(Option<f32>, Option<CoreKind>)])
     let label = if hybrid {
         let of_kind = |kind| cores.iter().filter(|core| core.1 == Some(kind)).count();
         format!(
-            "Per thread: {} on performance cores, {} on efficiency cores",
+            "Per thread: {} performance, {} efficiency",
             of_kind(CoreKind::Performance),
             of_kind(CoreKind::Efficiency)
         )
@@ -751,28 +758,44 @@ fn core_bars(canvas: &mut Canvas<'_>, cores: &[(Option<f32>, Option<CoreKind>)])
 }
 
 fn caption_row(canvas: &Canvas<'_>, offset: f32, left: &str, right: &str) {
-    for (x, align, label) in [
-        (canvas.left(), Align2::LEFT_TOP, left),
-        (canvas.right(), Align2::RIGHT_TOP, right),
-    ] {
-        canvas.text(
-            pos2(x, canvas.y + offset),
-            align,
-            label,
-            data_font(text::CAPTION),
-            canvas.p.text_tertiary,
-        );
-    }
+    let (font, color) = (data_font(text::CAPTION), canvas.p.text_tertiary);
+    let right = canvas.text(
+        pos2(canvas.right(), canvas.y + offset),
+        Align2::RIGHT_TOP,
+        right,
+        font.clone(),
+        color,
+    );
+    canvas.clipped(
+        pos2(canvas.left(), right.center().y),
+        right.left() - space::SM - canvas.left(),
+        left,
+        font,
+        color,
+    );
 }
 
 fn engine_bars(canvas: &mut Canvas<'_>, engines: &[(&'static str, Option<f32>)]) {
     let p = canvas.p;
-    let count = engines.len() as f32;
     let gap = space::MD;
-    let width = (canvas.right() - canvas.left() - gap * (count - 1.0)) / count;
+    let needed = engines
+        .iter()
+        .map(|(name, _)| {
+            canvas.width_of(name, data_font(text::CAPTION))
+                + space::XS
+                + canvas.width_of("100%", data_font(text::CAPTION))
+        })
+        .fold(1.0, f32::max);
+    let room = canvas.right() - canvas.left();
+    let fitting = (((room + gap) / (needed + gap)) as usize).max(1);
+    let rows = engines.len().div_ceil(fitting).max(1);
+    let per_row = engines.len().div_ceil(rows).max(1);
+    let width = (room - gap * (per_row as f32 - 1.0)) / per_row as f32;
+    let top = canvas.y;
     let mut spoken = "Engines".to_owned();
     for (index, (name, percent)) in engines.iter().enumerate() {
-        let left = canvas.left() + index as f32 * (width + gap);
+        let left = canvas.left() + (index % per_row) as f32 * (width + gap);
+        canvas.y = top + (index / per_row) as f32 * 28.0;
         let value = percent.map_or_else(|| "–".to_owned(), |percent| format!("{percent:.0}%"));
         canvas.text(
             pos2(left, canvas.y),
@@ -802,7 +825,7 @@ fn engine_bars(canvas: &mut Canvas<'_>, engines: &[(&'static str, Option<f32>)])
         spoken.push_str(&format!(", {name} {said}"));
     }
     let area = Rect::from_min_max(
-        pos2(canvas.left(), canvas.y),
+        pos2(canvas.left(), top),
         pos2(canvas.right(), canvas.y + 21.0),
     );
     canvas.describe(area, "engines", &spoken);
@@ -878,7 +901,7 @@ fn connection(
     image: Icon,
     address: &Reading<String>,
     hidden: bool,
-    right: &str,
+    details: &[String],
     shared: &mut Shared<'_>,
 ) {
     let p = canvas.p;
@@ -902,19 +925,32 @@ fn connection(
         Reading::Available(address) => address,
         Reading::Unavailable(_) => "Not reported",
     };
-    let right_width = canvas.width_of(right, data_font(text::TABLE));
+    // Room for the button after the address, with space on both sides.
+    let room = canvas.right() - label.right() - 48.0;
+    let needed = canvas.width_of(value, data_font(text::TABLE));
+    // The address comes first. Details that do not fit are left out, the last ones first.
+    let mut shown = details;
+    let mut right = shown.join("   ");
+    while !shown.is_empty()
+        && canvas.width_of(&right, data_font(text::TABLE)) + needed > room - space::SM
+    {
+        shown = &shown[..shown.len() - 1];
+        right = shown.join("   ");
+    }
     let address = canvas.clipped(
         pos2(label.right() + space::SM, center),
-        canvas.right() - right_width - label.right() - 48.0,
+        room + space::MD,
         value,
         data_font(text::TABLE),
         p.text,
     );
-    canvas.describe(
-        label.union(address),
-        "address",
-        &format!("Local IP {value}"),
-    );
+    canvas
+        .describe(
+            label.union(address),
+            "address",
+            &format!("Local IP {value}"),
+        )
+        .on_hover_text(value);
     let eye = Rect::from_center_size(pos2(address.right() + 17.0, center), vec2(24.0, 24.0));
     let name = if hidden {
         "Show addresses"
@@ -930,11 +966,16 @@ fn connection(
     let rect = canvas.text(
         pos2(canvas.right(), center),
         Align2::RIGHT_CENTER,
-        right,
+        &right,
         data_font(text::TABLE),
         p.text_secondary,
     );
-    canvas.describe(rect, "connection", right);
+    if !details.is_empty() {
+        let all = details.join("   ");
+        canvas
+            .describe(rect, "connection", &all)
+            .on_hover_text(&all);
+    }
     canvas.y += 28.0;
 }
 
