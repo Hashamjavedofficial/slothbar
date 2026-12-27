@@ -162,6 +162,7 @@ mod tests {
                     name: "eth0".to_owned(),
                     kind: InterfaceKind::Ethernet,
                     connected: Reading::Available(true),
+                    connected_since: slothbar_core::Reading::pending(),
                     received_total: 0,
                     transmitted_total: 0,
                     received: step,

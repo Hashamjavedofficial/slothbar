@@ -3,6 +3,7 @@
 //! Units are part of each field's name or documentation. Percentages run from 0 to 100. A field
 //! that some systems cannot measure is a [`Reading`], so its absence always has a reason.
 
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -221,6 +222,9 @@ pub struct InterfaceSample {
     pub kind: InterfaceKind,
     /// Whether it is connected, where known.
     pub connected: Reading<bool>,
+    /// When SlothBar first saw the current connection, in milliseconds since the Unix epoch. The
+    /// connection is older if it was already up when monitoring began.
+    pub connected_since: Reading<i64>,
     /// Cumulative bytes received, as the operating system reports them.
     pub received_total: u64,
     /// Cumulative bytes transmitted, as the operating system reports them.
@@ -284,6 +288,58 @@ impl InterfaceKind {
     pub const fn is_physical(self) -> bool {
         matches!(self, Self::Ethernet | Self::WiFi | Self::Mobile)
     }
+}
+
+/// How each adapter is connected. Addresses are personal data: hide them in privacy mode.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AdapterDetailsSample {
+    /// One entry per adapter, with the same identities as [`NetworkSample::interfaces`].
+    pub adapters: Vec<AdapterDetails>,
+    /// Name servers the system uses, most preferred first.
+    pub dns_servers: Reading<Vec<IpAddr>>,
+}
+
+/// The connection details of one adapter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AdapterDetails {
+    /// Same identity as in [`InterfaceSample`].
+    pub id: SourceId,
+    /// Display name.
+    pub name: String,
+    /// The hardware or driver description.
+    pub description: Reading<String>,
+    /// What kind of interface it is.
+    pub kind: InterfaceKind,
+    /// Whether it is connected, where known.
+    pub connected: Reading<bool>,
+    /// IPv4 and IPv6 addresses of this computer on the adapter.
+    pub addresses: Reading<Vec<AdapterAddress>>,
+    /// Gateways reached through the adapter.
+    pub gateways: Reading<Vec<IpAddr>>,
+    /// Negotiated link speed.
+    pub link_speed: Reading<LinkSpeed>,
+    /// Wi-Fi signal quality, where 100 means -50 dBm or better and 0 means -100 dBm or worse.
+    pub wifi_signal_percent: Reading<u8>,
+    /// Wi-Fi network name. Personal data.
+    pub wifi_name: Reading<String>,
+}
+
+/// An address with the length of its network prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdapterAddress {
+    /// The address.
+    pub address: IpAddr,
+    /// Bits that identify the network.
+    pub prefix: u8,
+}
+
+/// Link speed in bits per second. It limits the local link, not the internet connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkSpeed {
+    /// Receiving.
+    pub receive: u64,
+    /// Transmitting.
+    pub transmit: u64,
 }
 
 /// Disk activity per device.
@@ -457,6 +513,8 @@ pub struct ProcessNetworkTable {
     pub entries: Vec<ProcessNetwork>,
     /// Traffic that could not be tied to a process.
     pub unattributed: Reading<TransferRate>,
+    /// Open connections that could not be tied to a process.
+    pub unattributed_connections: u32,
     /// Events the operating system dropped since the previous sample.
     pub dropped_events: u64,
 }
@@ -475,26 +533,132 @@ pub struct ProcessNetwork {
     /// Current transfer rate.
     pub rate: Reading<TransferRate>,
     /// Bytes received since monitoring of the process began.
-    pub received: u64,
+    pub received: Reading<u64>,
     /// Bytes transmitted since monitoring of the process began.
-    pub transmitted: u64,
-    /// Open connections.
+    pub transmitted: Reading<u64>,
+    /// Open TCP connections, without listening sockets. UDP has no connections to count.
     pub connections: Reading<u32>,
 }
 
-/// Internet quality from active probes.
+/// Open sockets and who owns them. Endpoints are personal data: keep them in memory only, and
+/// hide them in privacy mode.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionTable {
+    /// One entry per socket.
+    pub connections: Vec<Connection>,
+}
+
+/// One socket.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Connection {
+    /// The owner, or `None` if the system does not tell this user.
+    pub process: Option<ProcessKey>,
+    /// The transport protocol.
+    pub protocol: TransportProtocol,
+    /// This computer's end.
+    pub local: SocketAddr,
+    /// The other end. `None` for listening and unconnected sockets.
+    pub remote: Option<SocketAddr>,
+    /// The TCP state. `None` for UDP, which has none.
+    pub state: Option<TcpState>,
+}
+
+/// Transport protocols.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransportProtocol {
+    /// TCP.
+    Tcp,
+    /// UDP, which also carries QUIC.
+    Udp,
+}
+
+/// States of a TCP socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TcpState {
+    /// Waiting for incoming connections.
+    Listening,
+    /// Being set up.
+    Opening,
+    /// Open.
+    Established,
+    /// Being closed.
+    Closing,
+    /// Closed, and kept briefly to absorb late packets.
+    TimeWait,
+}
+
+impl TcpState {
+    /// Whether the socket is a connection that still exists.
+    #[must_use]
+    pub const fn is_open(self) -> bool {
+        matches!(self, Self::Opening | Self::Established | Self::Closing)
+    }
+}
+
+/// Internet quality from active probes. Times are in milliseconds since the Unix epoch.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct QualitySample {
-    /// Round-trip latency in milliseconds.
+    /// Round-trip latency to the fastest target in the latest round, in milliseconds.
     pub latency_millis: Reading<f64>,
-    /// Variation between consecutive round trips, in milliseconds.
+    /// Mean difference between consecutive round trips to the same target, in milliseconds.
     pub jitter_millis: Reading<f64>,
-    /// Lost probes as a percentage of those sent.
+    /// Probes lost in the recent window, as a percentage of those sent. Targets that never
+    /// answered are left out, because they say nothing about the connection.
     pub loss_percent: Reading<f32>,
-    /// DNS resolution time in milliseconds.
+    /// Time for a name server to answer, in milliseconds.
     pub dns_millis: Reading<f64>,
+    /// Round-trip latency to the gateway, in milliseconds. Many gateways never answer.
+    pub gateway_millis: Reading<f64>,
     /// What the evidence says about the connection.
     pub state: ConnectionState,
+    /// The evidence in one sentence.
+    pub explanation: String,
+    /// When the state began.
+    pub state_since: i64,
+    /// Start of the current period without an outage or a gap in monitoring.
+    pub up_since: Option<i64>,
+    /// The latest result of each target.
+    pub targets: Vec<TargetQuality>,
+    /// Recent outages, oldest first. The list is bounded, and `started_at` identifies an entry.
+    pub outages: Vec<Outage>,
+}
+
+/// What the probes of one target found.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TargetQuality {
+    /// The target as the user wrote it.
+    pub target: String,
+    /// Median round trip of the latest round, in milliseconds.
+    pub latency_millis: Reading<f64>,
+    /// Probes lost in the recent window, as a percentage of those sent.
+    pub loss_percent: Reading<f32>,
+}
+
+/// A confirmed loss of connectivity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outage {
+    /// The first failed round. The real start is up to one interval earlier.
+    pub started_at: i64,
+    /// The recovery, or the last failed round if there was none yet.
+    pub until: i64,
+    /// What failed.
+    pub cause: ConnectionState,
+    /// How it ended.
+    pub end: OutageEnd,
+}
+
+/// How an outage ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutageEnd {
+    /// Still going on.
+    Ongoing,
+    /// Connectivity returned.
+    Recovered,
+    /// Monitoring stopped or the computer slept, so the real end is unknown.
+    Unknown,
 }
 
 /// The state of the internet connection.

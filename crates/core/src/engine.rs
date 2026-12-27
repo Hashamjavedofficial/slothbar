@@ -188,7 +188,7 @@ impl MetricHistory {
     }
 
     /// The series for `metric`, or `None` if it has never been measured. Percentages run from 0
-    /// to 100 and transfer rates are in bytes per second. A failed measurement leaves no point.
+    /// to 100, transfer rates are in bytes per second and latency is in milliseconds. A failed measurement leaves no point.
     #[must_use]
     pub fn series(&self, metric: Metric) -> Option<&History<f64>> {
         self.series
@@ -222,6 +222,11 @@ impl MetricHistory {
                 if let Some(rate) = network.selected_rate().value() {
                     push(Metric::Download, rate.received);
                     push(Metric::Upload, rate.transmitted);
+                }
+            }
+            Payload::Quality(quality) => {
+                if let Some(value) = quality.latency_millis.value() {
+                    push(Metric::Latency, *value);
                 }
             }
             Payload::Gpu(gpu) => {
