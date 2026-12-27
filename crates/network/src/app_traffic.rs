@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use slothbar_core::sample::{ProcessKey, TransferRate};
 use slothbar_core::{Unavailable, UnavailableKind};
@@ -34,8 +35,20 @@ struct State {
     /// A thread is starting the helper or reading from it.
     working: bool,
     status: AppTrafficStatus,
-    /// Reports since the collector last looked.
-    pending: Option<Traffic>,
+    /// The sum of the reports since the collector last looked.
+    pending: Option<Pending>,
+}
+
+/// Reports that may wait, about one a second. Nothing is measured if nobody takes them for so
+/// long, for example because the user asked for speeds while measuring was paused.
+const MAX_WAITING: u32 = 120;
+
+#[derive(Default)]
+struct Pending {
+    reports: u32,
+    elapsed: Duration,
+    lost_events: u64,
+    processes: HashMap<u32, Bytes>,
 }
 
 /// Keeps the helper running. Drop it when the view closes.
@@ -50,6 +63,22 @@ impl Drop for AppTrafficView {
             // The thread notices at the next report and closes the pipe, which ends the helper.
             state.status = AppTrafficStatus::Off;
             state.pending = None;
+        }
+    }
+}
+
+impl State {
+    fn pause(&mut self) {
+        if matches!(
+            self.status,
+            AppTrafficStatus::Asking | AppTrafficStatus::Measuring
+        ) {
+            self.pending = None;
+            self.status = AppTrafficStatus::Stopped(
+                Unavailable::new(UnavailableKind::Disabled)
+                    .with_detail("Measuring was paused, which also ended the permission")
+                    .with_recovery("Choose to show speeds again"),
+            );
         }
     }
 }
@@ -98,7 +127,11 @@ impl AppTraffic {
             AppTrafficStatus::Off => Err(off()),
             AppTrafficStatus::Asking => Err(Unavailable::new(UnavailableKind::Pending)
                 .with_detail("Waiting for your answer to the Windows prompt")),
-            AppTrafficStatus::Measuring => Ok(state.pending.take()),
+            AppTrafficStatus::Measuring => Ok(state.pending.take().map(|sum| Traffic {
+                elapsed: sum.elapsed,
+                lost_events: sum.lost_events,
+                processes: sum.processes.into_iter().collect(),
+            })),
             AppTrafficStatus::Stopped(reason) => Err(reason.clone()),
         }
     }
@@ -107,16 +140,30 @@ impl AppTraffic {
     #[cfg_attr(not(windows), allow(dead_code))]
     fn add(&self, report: Traffic) -> bool {
         let mut state = self.lock();
-        if state.views == 0 {
+        if state.views == 0 || matches!(state.status, AppTrafficStatus::Stopped(_)) {
             state.working = false;
             return false;
         }
         state.status = AppTrafficStatus::Measuring;
         let pending = state.pending.get_or_insert_default();
-        pending.elapsed += report.elapsed;
-        pending.lost_events += report.lost_events;
-        pending.processes.extend(report.processes);
+        pending.reports += 1;
+        if pending.reports > MAX_WAITING {
+            state.pause();
+            state.working = false;
+            return false;
+        }
+        pending.elapsed = pending.elapsed.saturating_add(report.elapsed);
+        pending.lost_events = pending.lost_events.saturating_add(report.lost_events);
+        for (pid, bytes) in report.processes {
+            pending.processes.entry(pid).or_default().add(bytes);
+        }
         true
+    }
+
+    /// Ends the helper because nothing is measured any more, although a view is still open. It
+    /// does not start again by itself, because Windows would then ask without a click.
+    pub(crate) fn pause(&self) {
+        self.lock().pause();
     }
 
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -222,6 +269,7 @@ impl Accounting {
 mod session {
     use std::hash::{BuildHasher, RandomState};
     use std::io;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::thread;
     use std::time::Duration;
 
@@ -242,7 +290,10 @@ mod session {
         let started = thread::Builder::new()
             .name("traffic per application".to_owned())
             .spawn(move || {
-                if let Err(error) = run(&shared) {
+                // After a panic the next view must still be able to start a helper.
+                let result = catch_unwind(AssertUnwindSafe(|| run(&shared)))
+                    .unwrap_or_else(|_| Err(io::ErrorKind::Other.into()));
+                if let Err(error) = result {
                     tracing::warn!(%error, "speeds per application stopped");
                     shared.stopped(explain(&error));
                 }
@@ -306,8 +357,6 @@ mod session {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use super::*;
 
     const fn key(pid: u32, start: u64) -> ProcessKey {
@@ -413,7 +462,7 @@ mod tests {
         let traffic = AppTraffic::default();
         traffic.lock().views = 1;
         let _view = AppTrafficView(traffic.clone());
-        for _ in 0..3600 {
+        for _ in 0..MAX_WAITING {
             assert!(traffic.add(report(1000, &[(1, 10, 1), (2, 20, 2)])));
         }
         let taken = traffic.take().expect("measures").expect("has a report");
@@ -424,8 +473,56 @@ mod tests {
                 .iter()
                 .map(|(_, bytes)| bytes.received)
                 .sum::<u64>(),
-            3600 * 30
+            u64::from(MAX_WAITING) * 30
         );
+        for _ in 0..MAX_WAITING {
+            assert!(traffic.add(report(1000, &[(1, 10, 1)])));
+        }
+        assert!(!traffic.add(report(1000, &[(1, 10, 1)])), "the helper ends");
+        assert!(matches!(traffic.status(), AppTrafficStatus::Stopped(_)));
+    }
+
+    #[test]
+    fn pausing_ends_the_helper_until_the_user_asks_again() {
+        let traffic = AppTraffic::default();
+        traffic.lock().views = 1;
+        traffic.lock().working = true;
+        let view = AppTrafficView(traffic.clone());
+        assert!(traffic.add(report(1000, &[(1, 10, 1)])));
+        traffic.pause();
+        assert!(!traffic.add(report(1000, &[(1, 10, 1)])), "the helper ends");
+        assert!(!traffic.lock().working, "a new one can start");
+        let reason = traffic.take().expect_err("nothing is measured");
+        assert_eq!(reason.kind, UnavailableKind::Disabled);
+        traffic.pause();
+        drop(view);
+        assert_eq!(traffic.status(), AppTrafficStatus::Off);
+        traffic.pause();
+        assert_eq!(traffic.status(), AppTrafficStatus::Off, "nothing to end");
+    }
+
+    #[test]
+    fn absurd_reports_do_not_stop_measuring() {
+        let traffic = AppTraffic::default();
+        traffic.lock().views = 1;
+        let _view = AppTrafficView(traffic.clone());
+        for _ in 0..2 {
+            assert!(traffic.add(Traffic {
+                elapsed: Duration::MAX,
+                lost_events: u64::MAX,
+                processes: vec![(
+                    1,
+                    Bytes {
+                        received: u64::MAX,
+                        sent: u64::MAX
+                    }
+                )],
+            }));
+        }
+        let sum = traffic.take().expect("measures").expect("has a report");
+        let mut accounting = Accounting::default();
+        accounting.update(Some(sum), &owners(&[key(1, 10)]));
+        assert!(accounting.of(key(1, 10)).is_some());
     }
 
     #[test]

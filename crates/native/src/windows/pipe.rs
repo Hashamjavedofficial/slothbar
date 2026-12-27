@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{
     ERROR_BROKEN_PIPE, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree,
-    WAIT_OBJECT_0,
+    WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -132,7 +132,12 @@ impl Receiver {
         // SAFETY: waits until Windows no longer uses the state and the buffer.
         let result = unsafe { GetOverlappedResult(self.pipe.0, state, &mut length, true) };
         if ended != WAIT_OBJECT_0 && result.is_err() {
-            return Err(io::ErrorKind::TimedOut.into());
+            return Err(if ended == WAIT_TIMEOUT {
+                io::ErrorKind::TimedOut.into()
+            } else {
+                // The writer ended without connecting.
+                io::ErrorKind::UnexpectedEof.into()
+            });
         }
         result.map_err(error)?;
         Ok(length as usize)
@@ -236,6 +241,18 @@ mod tests {
         receiver.read_to_end(&mut heard).expect("reads");
         assert_eq!(heard, b"onetwo");
         writer.join().expect("ends");
+    }
+
+    #[test]
+    fn a_writer_that_ends_without_connecting_is_not_waited_for() {
+        let mut receiver =
+            Receiver::create(&path("ended"), Duration::from_secs(20)).expect("creates");
+        let start = Instant::now();
+        let error = receiver
+            .accept(&ElevatedProcess::ended())
+            .expect_err("nobody connects");
+        assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof);
+        assert!(start.elapsed() < Duration::from_secs(10));
     }
 
     #[test]

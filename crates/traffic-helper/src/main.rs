@@ -26,7 +26,7 @@ mod windows {
     use std::sync::mpsc::{self, SyncSender, TrySendError};
     use std::sync::{Arc, Mutex, PoisonError};
     use std::thread;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use slothbar_native::{pipe, trace::NetworkTrace};
     use slothbar_traffic_helper::{Bytes, INTERVAL, Message, Traffic, pipe_path, transfer};
@@ -36,6 +36,8 @@ mod windows {
     /// Reports that may wait. If SlothBar hangs and reads nothing for this many seconds, the
     /// helper ends instead of keeping its rights.
     const BACKLOG: usize = 10;
+    /// How long the reason for a failure may take to be read.
+    const GOODBYE: Duration = Duration::from_secs(3);
 
     pub(super) fn run() -> io::Result<()> {
         let mut arguments = std::env::args().skip(1);
@@ -61,7 +63,11 @@ mod windows {
         let code = error.raw_os_error().unwrap_or_default().cast_unsigned();
         if reports.try_send(Message::Failed(code)).is_ok() {
             drop(reports);
-            let _ = writer.join();
+            // If SlothBar does not read the reason, the helper ends without it.
+            let deadline = Instant::now() + GOODBYE;
+            while !writer.is_finished() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
         }
         Err(error)
     }

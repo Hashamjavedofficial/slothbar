@@ -92,7 +92,7 @@ Windows tells only administrators how much each program transfers. If you ask Sl
 | What it sends to SlothBar | Once a second: process IDs with bytes received and sent, the length of the interval, and how many events Windows dropped |
 | What it accepts | One random identifier when it starts. No commands, settings, files or other paths. It opens no network connection |
 | Who can connect | The pipe between the two has a random name, takes one connection from this computer, and is open to your account, administrators and Windows itself. SlothBar checks that the program at the other end is the one it started. The helper does not let SlothBar act with its rights |
-| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. If SlothBar hangs, after about 12 seconds |
+| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
 
 If the helper is ended by force, its recording session stays in Windows until the next start of the helper or of the computer. It is named "SlothBar network use per application".
 

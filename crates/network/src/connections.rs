@@ -118,6 +118,7 @@ impl Collector for ProcessNetworkCollector {
 
     fn suspend(&mut self) {
         self.owners = Owners::default();
+        self.traffic.pause();
     }
 }
 

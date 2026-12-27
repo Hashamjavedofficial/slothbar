@@ -46,6 +46,25 @@ impl ElevatedProcess {
         }
     }
 
+    /// A process that has ended already.
+    #[cfg(test)]
+    pub(super) fn ended() -> Self {
+        use std::os::windows::io::IntoRawHandle;
+        use std::process::{Command, Stdio};
+        // This test program lists its tests and ends.
+        let mut child = Command::new(std::env::current_exe().expect("has a path"))
+            .arg("--list")
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("starts");
+        child.wait().expect("ends");
+        let id = child.id();
+        Self {
+            handle: OwnedHandle(HANDLE(child.into_raw_handle())),
+            id,
+        }
+    }
+
     pub(super) const fn handle(&self) -> HANDLE {
         self.handle.0
     }

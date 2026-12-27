@@ -15,7 +15,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 | The helper is missing, or cannot record events | A reason | Correct for both |
 | Pipe: wrong process at the other end, silence, a second pipe of the same name | Refused, timeout, refused | Passed |
 
-**Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views and a refusal.
+**Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views, a refusal, a pause, and reports that nobody collects.
 
 **Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
 
