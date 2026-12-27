@@ -446,4 +446,6 @@ Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the ma
 | One | 25.6% | 25.3% to 26.5%, once 32.2% |
 | Four | 100% | 100% |
 
+The single 32.2% was probably time spent waiting for the disk, which Wine counts as busy. An independent check saw the same effect, with and without that time in the kernel's figure.
+
 **Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which use a different system call.
