@@ -8,7 +8,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** memory. The first measurement is above the 35 MB background budget, on a software renderer that inflates it. See [PERFORMANCE.md](PERFORMANCE.md).
 
-**Since then:** the Windows strip is drawn without egui ([decision 16](#16-the-strip-is-drawn-in-software-without-egui-2026-12-27-decision-d3-provisional)), and overlays without OpenGL ([decision 29](#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional)). Only the main window uses OpenGL.
+**Since then:** the Windows strip is drawn without egui ([decision 16](#16-the-strip-is-drawn-in-software-without-egui-2026-12-27-decision-d3-provisional)), and all windows without OpenGL ([decision 29](#29-windows-are-drawn-by-the-processor-2026-12-27-provisional)). Only macOS still uses eframe and OpenGL.
 
 ## 2. `sysinfo` as the baseline collector (2026-12-27)
 
@@ -88,7 +88,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** an open egui window took 49 MB more private memory than the strip in the first comparison, which is more than the whole background budget of 35 MB. The strip uses `vello_cpu` and `skrifa`, which egui already brings in for text, and draws only when something visible changed. Settings shows the same picture, so the preview cannot differ from the taskbar.
 
-**Seen on real Windows:** the strip and tray use 27 to 29 MB of private memory, and took 121 to 122 MB while an egui overlay was open with OpenGL. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows) and [decision 29](#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional).
+**Seen on real Windows:** the strip and tray use 27 to 29 MB of private memory, and took 121 to 122 MB while an egui overlay was open with OpenGL. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows) and [decision 29](#29-windows-are-drawn-by-the-processor-2026-12-27-provisional).
 
 **Not proven:** the strip itself drawn by egui was compared only under Wine with software graphics.
 
@@ -175,15 +175,21 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** real events have never been received, because that needs Windows. A test for it is part of CI on Windows, which has not run yet.
 
-## 29. Overlays are drawn by the processor (2026-12-27, provisional)
+## 29. Windows are drawn by the processor (2026-12-27, provisional)
 
-**Choice:** while the main window is closed, `crates/window` shows the overlays and the floating widget. It keeps egui, turns its triangles into pixels itself and hands them to the system through `softbuffer` (MIT or Apache-2.0). `winit` and `egui-winit` were already there through eframe.
+**Choice:** on Windows and Linux, `crates/window` shows the main window, the overlays and the floating widget. It keeps egui, turns its triangles into pixels itself and hands them to the system through `softbuffer` (MIT or Apache-2.0). `winit` and `egui-winit` were already there through eframe.
 
 **Why:** an OpenGL window loads the whole graphics driver for one small, mostly still picture. On the Linux test machine that was 97 of 120 MB. The picture stays the same: with sample data, no color differed by more than 2 of 255 from the OpenGL one, which adds a little noise on purpose.
 
-**Price:** about 900 lines to maintain, and the processor does the drawing. An overlay of ordinary size is small enough for that. The main window is not, so it keeps OpenGL.
+**Price:** about 1,100 lines to maintain, and the processor does the drawing. A window is drawn again only when something in it changes. That makes even a large main window cheap, because it is still most of the time.
 
-**Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe does only for the main window. That has not been tried with a screen reader.
+**The main window** came last (2026-12-28), because it was expected to be too large for this. Measured, it takes a quarter of the memory and less processor time than with OpenGL. Its memory is also given back when it closes, which a graphics driver never did.
+
+**macOS keeps eframe and OpenGL.** One window stays there for as long as SlothBar runs, and none of this has been tried on a Mac.
+
+**Would change it:** content that moves all the time, or a large window that is slow on a real computer.
+
+**Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe did only for the main window. That has not been tried with a screen reader.
 
 **Seen on real Windows:** an open overlay takes 7 MB instead of about 94 MB, and opens in 41 to 72 ms after the first one. See [PERFORMANCE.md](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows). Its rounded corners are clean there.
 
