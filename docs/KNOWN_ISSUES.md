@@ -9,7 +9,7 @@
 | No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
-| Speed tests, the public address and the Wi-Fi name can be set only in `settings.toml` | No buttons yet | The dashboard |
+| The services that tell the public address can be changed only in `settings.toml` | The window shows which ones are used | A field in the settings |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
