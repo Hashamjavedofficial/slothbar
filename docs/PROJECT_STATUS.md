@@ -18,6 +18,9 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Adapter types, addresses, gateway and link speed from the system | Real | Windows written and partly run under Wine, not run on Windows. macOS: addresses only |
 | Connections with their process | Real | Windows as above, and Wine does not report owners. macOS: missing |
 | Internet quality: latency, jitter, loss, name servers, outages | Tested with fixtures. Real pings only to nearby computers, because the test machine blocks others | Logic tested under Wine. Not run on Windows or macOS |
+| Speed tests: Measurement Lab's protocol and LibreSpeed | Real, against both projects' own server programs on a line limited to known speeds. Not against the public servers, which the test machine cannot reach | Same tests passed under Wine without encryption. Not run on Windows or macOS |
+| Public address and its changes | Real, against a stand-in service | Logic tested under Wine |
+| Wi-Fi signal and name | Signal tested with fixtures. Name missing | Windows written, never run with Wi-Fi. macOS: missing |
 | Process list with CPU, memory, threads, disk use and role in a browser or editor | Real | Windows: partly run under Wine. macOS: CPU and memory only |
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
@@ -41,7 +44,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Settings screen, screens for usage, plans and reports, email reports, speeds per application, speed tests, public IP address and releases.
+Settings screen, screens for usage, plans and reports, email reports, speeds per application and releases. Speed tests and the public address have no screen yet.
 
 ## Next
 

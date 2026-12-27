@@ -11,6 +11,7 @@ use slothbar_core::sample::{
 use slothbar_core::{CollectorError, Reading, SourceId, Unavailable, UnavailableKind};
 use slothbar_native::network::{self as native, Adapter, DefaultRoute, Interface};
 use slothbar_native::processes::ProcessList;
+use slothbar_native::wifi;
 
 use crate::classify::{IF_TYPE_LOOPBACK, WindowsFacts, classify_windows};
 use crate::connections::Socket;
@@ -121,7 +122,50 @@ fn dns_servers(adapters: &[Adapter]) -> Vec<SocketAddr> {
     servers
 }
 
-pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
+/// Whether Windows treats the connection as metered, or `None` if unknown.
+pub(crate) fn metered() -> Option<bool> {
+    wifi::metered().ok().flatten()
+}
+
+fn wifi_signal(guid: &[u8; 16], up: bool) -> Reading<u8> {
+    if !up {
+        return Unavailable::new(UnavailableKind::Disconnected).into();
+    }
+    match wifi::signal_dbm(guid) {
+        Ok(level) => Reading::Available((2 * (level + 100)).clamp(0, 100) as u8),
+        Err(error) => Unavailable::from(failure(&error, "the Wi-Fi signal")).into(),
+    }
+}
+
+/// Windows documents this as the way to read the name without location access. It stays the user's
+/// choice, because the name itself can reveal a place.
+fn wifi_name(guid: &[u8; 16], up: bool, wanted: bool) -> Reading<String> {
+    if !wanted {
+        return Unavailable::new(UnavailableKind::Disabled)
+            .with_detail(
+                "The Wi-Fi name can reveal where you are, so it is off until you turn it on",
+            )
+            .into();
+    }
+    if !up {
+        return Unavailable::new(UnavailableKind::Disconnected).into();
+    }
+    match wifi::connected_name(guid) {
+        Ok(Some(name)) => Reading::Available(name),
+        Ok(None) => Unavailable::new(UnavailableKind::Unsupported)
+            .with_detail("Windows does not report the name of this network")
+            .into(),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            Unavailable::new(UnavailableKind::PermissionDenied)
+                .with_detail("Windows did not allow SlothBar to read the Wi-Fi name")
+                .with_recovery("Allow it in Windows Settings, Privacy & security, Location")
+                .into()
+        }
+        Err(error) => Unavailable::from(failure(&error, "the Wi-Fi name")).into(),
+    }
+}
+
+pub(crate) fn read_details(show_wifi_name: bool) -> Result<AdapterDetailsSample, CollectorError> {
     let addressed = adapters(&native::default_routes().unwrap_or_default())?;
     let adapters = interfaces()?
         .map(|interface| {
@@ -129,14 +173,13 @@ pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
                 .iter()
                 .find(|adapter| adapter.luid == interface.luid);
             let kind = kind(&interface);
-            // Since Windows 11 24H2 these need location consent, which must be the user's choice.
-            let wifi = |what: &str| {
-                if kind == InterfaceKind::WiFi {
-                    Unavailable::new(UnavailableKind::Disabled)
-                        .with_detail(format!("Windows asks for location access to show {what}"))
-                } else {
-                    Unavailable::new(UnavailableKind::Unsupported)
-                }
+            let (wifi_signal_percent, wifi_name) = if kind == InterfaceKind::WiFi {
+                (
+                    wifi_signal(&interface.guid, interface.up),
+                    wifi_name(&interface.guid, interface.up, show_wifi_name),
+                )
+            } else {
+                (Reading::unsupported(), Reading::unsupported())
             };
             let speed = match (interface.receive_speed, interface.transmit_speed) {
                 (Some(receive), Some(transmit)) if interface.up => {
@@ -162,8 +205,8 @@ pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
                     adapter.map_or_else(Vec::new, |adapter| adapter.gateways.clone()),
                 ),
                 link_speed: Reading::from_option(speed),
-                wifi_signal_percent: wifi("the signal").into(),
-                wifi_name: wifi("the network name").into(),
+                wifi_signal_percent,
+                wifi_name,
                 name: interface.alias,
                 description: Reading::Available(interface.description),
             }

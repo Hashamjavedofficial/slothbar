@@ -38,6 +38,8 @@ nvml-wrapper = "0.13"
 pdf-writer = "0.16"
 proptest = "1.12"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 skrifa = { version = "0.49", default-features = false, features = ["autohint_shaping", "std"] }
@@ -49,6 +51,8 @@ thiserror = "2"
 toml = "0.9"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+tungstenite = "0.30"
+ureq = { version = "3.6", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
 windows = { version = "0.62", default-features = false, features = ["std"] }
 

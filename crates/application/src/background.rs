@@ -13,7 +13,7 @@ use jiff::tz::TimeZone;
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
-use slothbar_network::{SharedQuality, SharedSelection};
+use slothbar_network::{Shared, SpeedTester};
 use slothbar_notifications::Notifier;
 use slothbar_platform::ShellError;
 use slothbar_platform::awake::awake_time;
@@ -141,11 +141,13 @@ pub struct Background {
     paused: bool,
     settings_file: Option<SettingsFile>,
     // Topics that do not depend on a window. The tray shows the transfer rate and history records
-    // it. Outages are found only while the quality checks run, and an earlier moment can only be
-    // explained if applications were measured then, if the user turned those on.
+    // it. Outages and address changes are found only while those checks run, and an earlier moment
+    // can only be explained if applications were measured then, if the user turned those on.
     _demand: Vec<DemandGuard>,
     // What the tray shows all the time.
     tray_demand: BTreeMap<Topic, DemandGuard>,
+    // Runs scheduled tests. The dashboard will start tests and show results through it.
+    _speed_tests: SpeedTester,
 }
 
 impl Background {
@@ -181,17 +183,15 @@ impl Background {
             }
         }
 
-        let selection = SharedSelection::default();
-        selection.set(settings.network.clone());
-        let quality = SharedQuality::default();
-        quality.set(settings.quality.clone());
+        let network = Shared::default();
+        network.set(&settings);
         let on_change = waker.clone();
         let mut builder = Engine::builder()
             .clock(Arc::clone(&clock))
             .sampling(settings.sampling.clone())
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
-            .collectors(slothbar_network::all(selection, quality))
+            .collectors(slothbar_network::all(&network))
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
         let mut recorder = None;
@@ -217,10 +217,18 @@ impl Background {
         }
         let activity = ActivityLog::default();
         let engine = builder.sink(activity.recorder()).start()?;
+        let on_change = waker.clone();
+        let speed_tests = SpeedTester::new(
+            Arc::clone(&clock),
+            network.test_running.clone(),
+            &[],
+            move || on_change.wake(),
+            // Results stay in memory until the history has a place for them.
+            |_| {},
+        );
+        speed_tests.set(settings.speed_test.clone());
         let mut topics = vec![Topic::Network];
-        if settings.quality.enabled {
-            topics.push(Topic::Quality);
-        }
+        topics.extend(Shared::background_topics(&settings));
         let demand = topics
             .into_iter()
             .map(|topic| engine.request(topic))
@@ -252,6 +260,7 @@ impl Background {
             strip: None,
             instance: only,
             paused: false,
+            _speed_tests: speed_tests,
             settings_file,
             _demand: demand,
             tray_demand: BTreeMap::new(),

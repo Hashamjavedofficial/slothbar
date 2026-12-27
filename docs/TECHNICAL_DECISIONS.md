@@ -133,3 +133,23 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 ## 25. One script and system tools for packages (2026-12-27)
 
 **Why:** a single Python script calls NSIS, `hdiutil`, `dpkg-deb`, `rpmbuild` and `mksquashfs`, so every file in a package can be found in one place. NSIS was chosen because it can be built and checked on any system, and installs for one user without administrator rights. The C runtime is linked into the Windows programs, because a clean computer lacks it.
+
+## 26. Speed test servers (2026-12-27)
+
+**Choice:** Measurement Lab's ndt7 test or a LibreSpeed server that the user names. There is no default. The user decides after reading what each server learns.
+
+**Why:** a public application needs a service that allows it.
+
+| Service | Finding |
+|---|---|
+| Measurement Lab | [Invites other applications](https://www.measurementlab.net/develop/) without a key. It asks for informed consent, at most four automatic tests a day and random times. It [publishes results with the IP address](https://www.measurementlab.net/aup/) |
+| LibreSpeed | Open source and easy to host. Nobody else is involved |
+| Cloudflare | Its [endpoints are documented](https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/), but no page says that other applications may use them |
+
+**Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so the first two seconds are left out, in which buffers fill and connections speed up. The plan is compared with the median of several complete tests.
+
+## 27. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
+
+**Why:** they work without an async runtime ([decision 3](#3-one-thread-per-collector-no-async-runtime-2026-12-27)), and certificates are checked by the operating system, so company certificates and revocations are respected.
+
+**Price:** about 2.5 MB in the program file. `rustls` marks its `ring` provider as deprecated, because it lacks key exchange that resists quantum computers. The other provider adds a large C library. These connections carry random data and one IP address, which is no secret worth storing for decades, so `ring` stays. Review this when `rustls` removes it, or before any password is ever sent.

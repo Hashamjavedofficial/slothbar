@@ -10,8 +10,8 @@ use crate::clock::Timestamp;
 use crate::reading::{Unavailable, UnavailableKind};
 use crate::sample::{
     AdapterDetailsSample, BatterySample, ConnectionTable, CpuSample, DiskActivitySample, GpuSample,
-    MemorySample, NetworkSample, ProcessGpuTable, ProcessNetworkTable, ProcessTable, QualitySample,
-    SensorSample, StorageCapacitySample,
+    MemorySample, NetworkSample, ProcessGpuTable, ProcessNetworkTable, ProcessTable,
+    PublicAddressSample, QualitySample, SensorSample, StorageCapacitySample,
 };
 
 /// Declares every topic once, so the topic list, payloads and snapshot slots cannot drift apart.
@@ -106,6 +106,8 @@ topics! {
     Connections(ConnectionTable) => connections,
     /// Internet quality. Collectors for this topic send traffic and must be opt-in.
     Quality(QualitySample) => quality,
+    /// The addresses other computers see. The collector asks a service and must be opt-in.
+    PublicAddress(PublicAddressSample) => public_address,
 }
 
 /// Why a collector produced nothing.

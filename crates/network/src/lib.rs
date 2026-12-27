@@ -3,10 +3,13 @@
 mod classify;
 mod connections;
 mod details;
+mod http;
 #[cfg(target_os = "linux")]
 mod linux;
+mod public_address;
 pub mod quality;
 mod selection;
+pub mod speed;
 #[cfg(not(windows))]
 mod system;
 #[cfg(windows)]
@@ -19,26 +22,70 @@ use std::time::Duration;
 
 pub use classify::classify;
 pub use connections::{ConnectionCollector, ProcessNetworkCollector};
-pub use details::AdapterDetailsCollector;
+pub use details::{AdapterDetailsCollector, SharedWifiName};
+pub use public_address::{PublicAddressCollector, SharedPublicAddress};
 pub use quality::{QualityCollector, SharedQuality};
 pub use selection::resolve;
 use slothbar_core::sample::{InterfaceKind, InterfaceSample, NetworkSample};
-use slothbar_core::settings::InterfaceSelection;
+use slothbar_core::settings::{InterfaceSelection, Settings};
 use slothbar_core::{
     Collector, CollectorError, CounterStep, CounterTracker, CounterWidth, Payload, Reading,
     SourceId, Timestamp, Topic, Unavailable, UnavailableKind,
 };
+pub use speed::{SpeedTester, TestRunning};
 pub use system::SystemInterfaces;
 
-/// Every collector of this crate. Quality checks send nothing until `quality` turns them on.
+/// Everything that the user can change about the collectors of this crate. Clones share the values,
+/// so keep one and call [`Self::set`] after a change in the settings.
+#[derive(Clone, Debug, Default)]
+pub struct Shared {
+    /// Which adapters make up the headline rate.
+    pub selection: SharedSelection,
+    /// Internet quality checks.
+    pub quality: SharedQuality,
+    /// Lookup of the public address.
+    pub public_address: SharedPublicAddress,
+    /// Whether to read the name of the Wi-Fi network.
+    pub wifi_name: SharedWifiName,
+    /// Set by the [`SpeedTester`] that gets a clone of it.
+    pub test_running: TestRunning,
+}
+
+impl Shared {
+    /// Applies the user's settings to the next samples.
+    pub fn set(&self, settings: &Settings) {
+        self.selection.set(settings.network.clone());
+        self.quality.set(settings.quality.clone());
+        self.public_address.set(settings.public_address.clone());
+        self.wifi_name.set(settings.wifi_name);
+    }
+
+    /// The topics that must be measured even while no view shows them, because they report events:
+    /// outages and changes of the public address. The caller holds a demand for each.
+    pub fn background_topics(settings: &Settings) -> impl Iterator<Item = Topic> {
+        [
+            (settings.quality.enabled, Topic::Quality),
+            (settings.public_address.enabled, Topic::PublicAddress),
+        ]
+        .into_iter()
+        .filter_map(|(enabled, topic)| enabled.then_some(topic))
+    }
+}
+
+/// Every collector of this crate. Those that contact other computers send nothing until the
+/// settings in `shared` turn them on.
 #[must_use]
-pub fn all(selection: SharedSelection, quality: SharedQuality) -> Vec<Box<dyn Collector>> {
+pub fn all(shared: &Shared) -> Vec<Box<dyn Collector>> {
     vec![
-        Box::new(NetworkCollector::new(selection)),
-        Box::new(AdapterDetailsCollector::default()),
+        Box::new(NetworkCollector::new(shared.selection.clone())),
+        Box::new(AdapterDetailsCollector::new(shared.wifi_name.clone())),
         Box::new(ConnectionCollector::default()),
         Box::new(ProcessNetworkCollector::default()),
-        Box::new(QualityCollector::new(quality)),
+        Box::new(QualityCollector::new(
+            shared.quality.clone(),
+            shared.test_running.clone(),
+        )),
+        Box::new(PublicAddressCollector::new(shared.public_address.clone())),
     ]
 }
 

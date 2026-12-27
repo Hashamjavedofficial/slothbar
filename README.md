@@ -24,7 +24,8 @@ cargo run --release -p slothbar            # the window
 cargo run --release -p slothbar-cli -- capabilities
 cargo run --release -p slothbar-cli -- sample cpu memory network
 cargo run --release -p slothbar-cli -- stream network --count 5
-cargo run --release -p slothbar-cli -- quality    # contacts other computers
+cargo run --release -p slothbar-cli -- quality           # contacts other computers
+cargo run --release -p slothbar-cli -- speed-test --help # needs a server that you choose
 ```
 
 The command line tool prints JSON. It uses the same engine as the window. [Packages](docs/PACKAGING.md) explains how to build an installer.
@@ -68,7 +69,7 @@ cycle = { every = "month", day = 31 }   # the last day in shorter months
 limits = { combined = 200000000000 }    # also: download, upload
 ```
 
-SlothBar makes no network connections unless you turn on its internet quality checks. [Security and privacy](SECURITY.md) has the details.
+SlothBar makes no network connections unless you turn on internet quality checks, speed tests or the public address. [Security and privacy](SECURITY.md) has the details.
 
 ## Contributing
 

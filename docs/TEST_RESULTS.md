@@ -24,7 +24,6 @@ Tests with random input cover adapter events, unit formatting and the traffic da
 
 | Fault | Expected | Shown |
 |---|---|---|
-| Loss of a target whose probes in a round are all lost while another target answers | 35.7%, and a dead target | 0% for both |
 | Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
 | Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
 | Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
@@ -35,6 +34,20 @@ Tests with random input cover adapter events, unit formatting and the traffic da
 **Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, Wi-Fi, IPv6, and real sleep and resume.
+
+## 27 December 2026, internet quality against known delay and loss
+
+**Linux x64**, addresses on a tunnel that answers after a fixed delay and drops a known share of the probes. The dropped probes were counted on the tunnel:
+
+| Case | Loss on the tunnel | Loss shown |
+|---|---|---|
+| Steady 40 ms, and 30 and 50 ms in turn | 0% | 0% |
+| Random loss, one address alone | 25.0% | 25.0% |
+| Loss in bursts next to a healthy address | 35.7% | 35.7% for that address, 0% for the connection |
+| An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
+| Answers after 700 and 950 ms | 0% | 0%, with the right latency |
+
+**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
 
 ## 27 December 2026, overlays and inspector
 
@@ -203,3 +216,28 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 **macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
 
 **Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.
+
+## 27 December 2026, speed tests and public address
+
+**Linux x64**, with the server programs of [Measurement Lab](https://github.com/m-lab/ndt-server) and [LibreSpeed](https://github.com/librespeed/speedtest-go) in a separate network namespace. The kernel limited the line to 100 Mbit/s down and 20 Mbit/s up. These limits include packet headers, so about 95 and 19 Mbit/s of data are the most that can arrive.
+
+| Check | Download | Upload |
+|---|---|---|
+| Measurement Lab's protocol, encrypted | 95.6 Mbit/s | 19.2 Mbit/s |
+| Measurement Lab's protocol, not encrypted | 95.7 Mbit/s | 19.2 Mbit/s |
+| LibreSpeed, encrypted | 95.5 Mbit/s | 19.7 Mbit/s |
+| Measurement Lab's protocol with a 20 MB limit | 96.3 Mbit/s, 10.5 MB used | 19.2 Mbit/s, 10.5 MB used |
+| LibreSpeed with a 20 MB limit | 89.0 Mbit/s, 10.1 MB used | 32.0 Mbit/s, 10.0 MB used |
+
+The last upload is wrong because the test ended while buffers were still filling. Results that hit the limit are marked and left out of the comparison with the plan.
+
+| Check | Expected | Result |
+|---|---|---|
+| A server with an unknown certificate, for speed tests and the public address | Refused | Refused |
+| A web server that is not LibreSpeed | A clear message | Correct |
+| The public address from a stand-in for the default service | The address, with a reason for missing IPv6 | Correct |
+| `cargo test --workspace` | All pass | All passed, one test skipped because it needs a server |
+
+**Windows code under Wine 9:** both speed tests ran without encryption, with 95.7 and 95.5 Mbit/s down and 19.2 Mbit/s up. Encrypted connections failed, because Wine could not complete the certificate check that Windows provides. In `slothbar-network` only the known socket owner test failed.
+
+**Not tested:** the public servers of Measurement Lab and ipify, which the test machine cannot reach, anything on Windows or macOS itself, encrypted connections on Windows, Wi-Fi, metered connections, IPv6, and speeds above 100 Mbit/s.

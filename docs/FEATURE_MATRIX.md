@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 23 | 15 | 15 | 53 | 0 | 5 | 1 |
-| macOS | 24 | 22 | 25 | 32 | 0 | 8 | 1 |
-| Linux | 19 | 24 | 18 | 2 | 43 | 6 | 0 |
+| Windows | 21 | 13 | 17 | 55 | 0 | 5 | 1 |
+| macOS | 22 | 21 | 27 | 33 | 0 | 8 | 1 |
+| Linux | 17 | 23 | 20 | 2 | 44 | 6 | 0 |
 
 ## Reading the tables
 
@@ -57,8 +57,8 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | NET-04 | No double counting across VPN, bridge and physical adapters | 3 | v0.1.0 | Implemented | Implemented | Tested | All | Overlap shown separately when uncertain | — | — |
 | NET-05 | Bit and byte units, decimal and binary, precision, upload or download first | 4 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 | NET-06 | Local IPv4 and IPv6, gateway, DNS, link speed, connection type | 4 | v0.2.0 | Implemented | In progress | Tested | All | None known | — | — |
-| NET-07 | Wi-Fi name and signal strength | 4 | v0.2.0 | Researching | Researching | In progress | All | Windows 11 24H2 and macOS require location consent for Wi-Fi details | [Wi-Fi](PLATFORM_SUPPORT.md#wi-fi-details) | — |
-| NET-08 | Optional public IP address and change alerts | 10 | v0.4.0 | Planned | Planned | Planned | All | Off by default. Contacts a chosen service | — | — |
+| NET-07 | Wi-Fi name and signal strength | 4 | v0.2.0 | Implemented | Researching | In progress | All | macOS requires location consent for Wi-Fi details. The Windows calls should not, which needs a check | [Wi-Fi](PLATFORM_SUPPORT.md#wi-fi-details) | — |
+| NET-08 | Optional public IP address and change alerts | 10 | v0.4.0 | In progress | In progress | In progress | All | Off by default. Contacts a chosen service | — | — |
 | NET-09 | Session, daily, weekly, monthly, yearly and custom totals with peaks and averages | 9 | v0.3.0 | In progress | In progress | In progress | All | The overlay shows today and the plan. A full screen is missing | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 
 ## Usage, quotas and reports
@@ -90,8 +90,8 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Active probes are optional | — | — |
 | IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Implemented | In progress | Tested | All | Uncertain when evidence is thin | — | — |
 | IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage. Outages and uptime are saved, and no screen shows them yet | — | — |
-| IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Researching | Researching | Researching | All | Needs an authorized or self-hosted endpoint | — | — |
-| IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | Planned | Planned | Planned | All | None known | — | — |
+| IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Implemented | Implemented | Tested | All | The user chooses Measurement Lab or an own server | — | — |
+| IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | In progress | In progress | In progress | All | None known | — | — |
 
 ## Hardware
 
