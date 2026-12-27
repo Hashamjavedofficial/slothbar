@@ -16,10 +16,13 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
 use crate::autostart::Autostart;
 use crate::launch_agent::LaunchAgent;
+use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError};
 
 pub(crate) use crate::unix::claim_instance;
+
+pub(crate) const fn prepare_process() {}
 
 fn main_thread() -> Result<MainThreadMarker, ShellError> {
     MainThreadMarker::new()
@@ -55,4 +58,20 @@ pub(crate) fn window_visible(visible: bool) {
     } else {
         application.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     }
+}
+
+pub(crate) fn create_strip(
+    _: Box<dyn StripContent>,
+    _: Wake,
+) -> Result<Box<dyn Strip>, ShellError> {
+    Err(ShellError::Unsupported("a strip outside the menu bar"))
+}
+
+/// Menu bar icons are templates, which the system colors itself.
+pub(crate) const fn taskbar_theme() -> Option<ShellTheme> {
+    None
+}
+
+pub(crate) fn notify(_: &str, _: &str) -> Result<(), ShellError> {
+    Err(ShellError::Unsupported("notifications"))
 }

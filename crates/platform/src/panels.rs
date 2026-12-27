@@ -42,6 +42,8 @@ pub fn reserved_space(monitor: &Monitor) -> Vec<Taskbar> {
         edge,
         bounds,
         occupied: vec![bounds],
+        apps: None,
+        notifications: None,
         auto_hide: false,
     })
     .collect()

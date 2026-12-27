@@ -8,6 +8,7 @@ use slothbar_core::layout::Placement;
 use super::main_thread;
 use crate::geometry::Rect;
 use crate::panels::reserved_space;
+use crate::strip::every_placement;
 use crate::{Monitor, Shell, ShellCapabilities, ShellError, ShellEvent, Taskbar};
 
 /// The macOS desktop.
@@ -18,16 +19,17 @@ pub struct MacShell {
 
 impl Shell for MacShell {
     fn capabilities(&self) -> ShellCapabilities {
+        let second = self.monitors().is_ok_and(|monitors| monitors.len() > 1);
         ShellCapabilities {
             tray: true,
-            // The menu bar is the closest place to the notification area. macOS decides the order
-            // of its items, and nothing can be placed in the Dock.
-            placements: vec![
-                Placement::NearNotifications,
-                Placement::Floating,
-                Placement::SecondaryMonitor,
-                Placement::Hidden,
-            ],
+            // The menu bar is the closest place to the notification area.
+            placements: every_placement(|placement| match placement {
+                Placement::NearNotifications | Placement::Floating | Placement::Hidden => None,
+                Placement::SecondaryMonitor => {
+                    (!second).then_some("No second display is connected.")
+                }
+                _ => Some("macOS shows menu bar items at the right and decides their order."),
+            }),
         }
     }
 

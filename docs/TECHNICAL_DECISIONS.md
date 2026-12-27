@@ -8,7 +8,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** memory. The first measurement is above the 35 MB background budget, on a software renderer that inflates it. See [PERFORMANCE.md](PERFORMANCE.md).
 
-**Revisit:** before phase 4, by measuring an egui strip against a small native one on real Windows hardware. If egui is over budget, the strip becomes native and egui draws only overlays and the dashboard, created on demand. The engine does not depend on either.
+**Since then:** the Windows strip is drawn without egui, and egui draws only overlays and the dashboard, created on demand. See decision 16.
 
 ## 2. `sysinfo` as the baseline collector (2026-12-27)
 
@@ -72,18 +72,38 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** maintained, licensed under ISC, and the only library found that reads charge, power, capacity and cycles on all three systems. `sysinfo` has no batteries.
 
-## 15. Our own tray and menu bar code (2026-12-27)
+## 15. The Windows strip is a set of independent windows over free taskbar space (2026-12-27, decision D1, provisional)
+
+**Why:** our own top-level windows change nothing in Explorer, so a fault or a hang stays in SlothBar. They receive `TaskbarCreated` directly, and Explorer's own window structure does not matter. Free space comes from UI Automation, which also knows the parts of the Windows 11 taskbar that have no window of their own.
+
+**Cost:** SlothBar must follow the taskbar itself. It listens to window events from outside Explorer, compares the taskbar's position every second and reads its content again at least every 5 seconds. A new application button can therefore stay covered for up to 5 seconds if Windows reports no event for it.
+
+**Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
+
+**Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
+
+## 16. The strip is drawn in software, without egui (2026-12-27, decision D3, provisional)
+
+**Why:** an open egui window took 49 MB more private memory than the strip in the first comparison, which is more than the whole background budget of 35 MB. The strip uses `vello_cpu` and `skrifa`, which egui already brings in for text, and draws only when something visible changed. Settings shows the same picture, so the preview cannot differ from the taskbar.
+
+**Not proven:** the comparison ran under Wine with software graphics. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-taskbar-strip-under-wine).
+
+## 17. On Windows, notifications go through the tray icon (2026-12-27)
+
+**Why:** Windows shows them as ordinary notifications without a package identity or a shortcut in the Start menu, which newer interfaces need. They have no buttons, which SlothBar does not need.
+
+## 18. Our own tray and menu bar code on Linux and macOS (2026-12-27)
 
 **Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6.9, and calls AppKit through `objc2`.
 
-**Price:** about 1,500 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
+**Price:** about 1,400 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
 
 **Revisit:** if a panel needs the older XEmbed icons.
 
-## 16. The window is created again instead of hidden (2026-12-27)
+## 19. The window is created again instead of hidden (2026-12-27)
 
 **Why:** a hidden window keeps its graphics context and memory. The engine, storage and tray live outside the window, so the window can close completely. Without a window, a release build used 10 MB. macOS is the exception: its menu bar needs the main event loop, so the window is hidden there.
 
-## 17. One script and system tools for packages (2026-12-27)
+## 20. One script and system tools for packages (2026-12-27)
 
 **Why:** a single Python script calls NSIS, `hdiutil`, `dpkg-deb`, `rpmbuild` and `mksquashfs`, so every file in a package can be found in one place. NSIS was chosen because it can be built and checked on any system, and installs for one user without administrator rights. The C runtime is linked into the Windows programs, because a clean computer lacks it.

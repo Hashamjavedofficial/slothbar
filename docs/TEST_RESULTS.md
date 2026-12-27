@@ -17,7 +17,11 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Found and fixed while running it:** an open overlay redrew without a pause and used a whole processor core, and it could close itself while it was opening because the focus moved.
 
-**Not tested:** Windows and macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
+**Windows build under Wine 9, sample data only:** the CPU overlay opened, and clicking a program opened the inspector beside it. Wine drew a title bar over the overlays' own title row, so that row still has to be looked at on real Windows. The full application stops under Wine, because Wine lacks a performance counter function that SlothBar uses.
+
+**Application names and icons:** tested with a stand-in catalog. The real lookup exists only on Windows and has not been seen in an overlay yet.
+
+**Not tested:** real Windows, macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
 
 ## 27 December 2026, first baseline
 
@@ -90,3 +94,59 @@ The failures come from what Wine lacks: performance counters with several instan
 Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` and `hardware` crates for macOS (`aarch64-apple-darwin`). `cargo deny check` passed with the new libraries.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
+
+## 27 December 2026, Windows taskbar strip and tray
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` on Linux | 239 passed, 0 failed |
+| Clippy for Linux and Windows (`x86_64-pc-windows-gnu`), `cargo deny check` | Passed |
+| Random taskbars and layouts: nothing overlaps occupied space and no metric is lost | Passed |
+
+**The Windows program under Wine 9** with a stand-in taskbar, a small program with the window classes, buttons and clock of a real one. This is not a test on Windows. Wine has no usable UI Automation, so a test build listed the stand-in's child windows instead.
+
+| Situation | Result |
+|---|---|
+| Taskbar at the bottom, top and left, icons centered or at the left | CPU, GPU and RAM at the left, rates beside the clock, nothing covered |
+| 14 and 22 application buttons | With 22, rates moved to the left end and the rest into the floating widget |
+| The taskbar disappears for 7 seconds and comes back | The strip hid, the floating widget took over after 5 seconds, and the strip was back within 2.5 seconds without duplicates. The tray icon was added again |
+| A window covers the whole display, then closes | The strip hid and came back |
+| The taskbar slides out of the display and back | The strip hid and came back within 1.3 seconds |
+| The floating widget is dragged | It stayed there, and the position was saved |
+| A metric is clicked | Its overlay opened beside it, and the metric was marked |
+
+**Found in review and fixed, not tested on a scaled display:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
+
+**Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
+
+**Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.
+
+## 27 December 2026, tray, menu bar and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
+| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
+| The Xfce panel is killed and started again | The icon came back and worked |
+| The Xfce panel is gone for good | The window opened again after 15 seconds |
+| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
+| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
+| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
+| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
+| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
+| AppImage | Its window opened. The bundled libraries were used |
+
+**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files | All 14 checks passed |
+| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
+
+**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
+
+**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.

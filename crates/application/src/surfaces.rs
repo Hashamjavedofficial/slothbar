@@ -1,19 +1,25 @@
 //! Connects the overlays and the inspector to the engine, the settings and the main window.
 
-use eframe::egui;
+use std::cell::OnceCell;
+
+use slothbar_collectors::SystemAppCatalog;
+use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
-use slothbar_platform::Monitor;
-use slothbar_platform::geometry::{Edge, Rect, place_overlay};
+use slothbar_platform::geometry::place_overlay;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overlay::{Action, DataUsage, Inputs, Overlays, Series};
 
 use crate::background::Background;
+use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
 pub struct Surfaces {
     overlays: Overlays,
     usage: DataUsage,
+    /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
+    /// that thread could not start.
+    catalog: OnceCell<Option<SystemAppCatalog>>,
 }
 
 impl Surfaces {
@@ -34,28 +40,40 @@ impl Surfaces {
                 period_name: String::new(),
                 quota_left: missing(),
             },
+            catalog: OnceCell::new(),
         }
     }
 
-    /// Opens or closes the overlay of `metric`, next to `anchor` if the desktop says where the user
-    /// clicked. Returns whether the metric has an overlay.
+    /// Opens or closes the overlay of `metric`, beside `anchor` if the metric was clicked on the
+    /// taskbar. Returns whether it has one.
     pub fn activate(
         &mut self,
         metric: Metric,
-        anchor: Option<Rect>,
+        anchor: Option<Anchor>,
         background: &Background,
     ) -> bool {
-        let place = anchor.and_then(|anchor| {
-            let monitors = slothbar_platform::current().monitors().ok()?;
-            place(anchor, self.overlays.size(metric), &monitors)
-        });
-        self.overlays
-            .activate(metric, place, background.clock.now())
+        let place = anchor.map(|anchor| beside(&anchor, self.overlays.size(metric)));
+        let has_one = self
+            .overlays
+            .activate(metric, place, background.clock.now());
+        self.mark_open(background);
+        has_one
+    }
+
+    /// Shows on the strip which metric has its overlay open.
+    fn mark_open(&self, background: &Background) {
+        if let Some(strip) = background.strip() {
+            strip.set_open(self.overlays.open_metric());
+        }
     }
 
     /// Closes what is not pinned and prepares the rest for another window.
     pub fn window_closed(&mut self, background: &mut Background) {
         self.overlays.move_to_new_context();
+        if !self.overlays.is_open() {
+            self.catalog.take();
+        }
+        self.mark_open(background);
         self.save(background);
     }
 
@@ -101,6 +119,15 @@ impl Surfaces {
                 .unwrap_or_default()
             })
         };
+        let catalog = self.overlays.is_open().then(|| {
+            self.catalog.get_or_init(|| {
+                let waker = background.waker.clone();
+                SystemAppCatalog::start(move || waker.wake())
+                    .map_err(|error| tracing::warn!(%error, "no application names"))
+                    .ok()
+            })
+        });
+        let catalog = catalog.and_then(Option::as_ref);
         let actions = self.overlays.show(
             context,
             &Inputs {
@@ -111,10 +138,14 @@ impl Surfaces {
                 density,
                 history: &history,
                 activity: Some(&background.activity),
-                catalog: None,
+                catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
                 usage: &self.usage,
             },
         );
+        if !self.overlays.is_open() {
+            self.catalog.take();
+        }
+        self.mark_open(background);
         let mut open_window = false;
         for action in actions {
             match action {
@@ -127,7 +158,11 @@ impl Surfaces {
                     background.save_settings();
                 }
                 // Focus returns by itself where no taskbar strip had it.
-                Action::ReturnFocus => {}
+                Action::ReturnFocus => {
+                    if let Some(strip) = background.strip() {
+                        strip.return_focus();
+                    }
+                }
                 Action::OpenDashboard(_)
                 | Action::OpenUsageHistory
                 | Action::ChooseAdapter
@@ -141,46 +176,42 @@ impl Surfaces {
     }
 }
 
-/// Where an overlay of `size` points opens next to `anchor`, in points.
-fn place(anchor: Rect, size: egui::Vec2, monitors: &[Monitor]) -> Option<egui::Rect> {
-    let monitor = monitors
-        .iter()
-        .find(|monitor| monitor.bounds.overlaps(anchor))?;
-    let pixels = |points: f32| (points * monitor.scale).round() as i32;
-    let middle = monitor.bounds.y + monitor.bounds.height / 2;
-    let edge = if anchor.y < middle {
-        Edge::Top
-    } else {
-        Edge::Bottom
-    };
-    let size = (pixels(size.x), pixels(size.y));
-    let placed = place_overlay(anchor, size, edge, monitor.work_area);
-    let points = |pixels: i32| pixels as f32 / monitor.scale;
-    Some(egui::Rect::from_min_size(
-        egui::pos2(points(placed.x), points(placed.y)),
-        egui::vec2(points(placed.width), points(placed.height)),
-    ))
+/// Space between the taskbar and an overlay, in points.
+const GAP: f32 = 8.0;
+
+/// The place for an overlay of `size` points beside a clicked metric, in points.
+fn beside(anchor: &Anchor, size: egui::Vec2) -> egui::Rect {
+    let scale = anchor.scale;
+    let pixels = |points: f32| (points * scale).round() as i32;
+    let place = place_overlay(
+        anchor.area,
+        (pixels(size.x), pixels(size.y)),
+        anchor.edge,
+        anchor.work_area,
+        pixels(GAP),
+    );
+    egui::Rect::from_min_size(
+        egui::pos2(place.x as f32, place.y as f32) / scale,
+        egui::vec2(place.width as f32, place.height as f32) / scale,
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    use slothbar_platform::geometry::{Edge, Rect};
+
     use super::*;
 
     #[test]
-    fn opens_below_a_menu_bar_and_above_a_bottom_panel() {
-        let monitor = Monitor {
-            id: "one".to_owned(),
-            bounds: Rect::new(0, 0, 3000, 2000),
-            work_area: Rect::new(0, 60, 3000, 1860),
-            scale: 2.0,
-            primary: true,
+    fn an_overlay_opens_above_its_metric_in_points() {
+        let anchor = Anchor {
+            area: Rect::new(150, 1560, 90, 72),
+            edge: Edge::Bottom,
+            work_area: Rect::new(0, 0, 2880, 1560),
+            scale: 1.5,
         };
-        let size = egui::vec2(400.0, 500.0);
-        let place = |anchor| place(anchor, size, std::slice::from_ref(&monitor));
-        let below = place(Rect::new(1000, 0, 100, 60)).expect("is on the display");
-        assert_eq!((below.min, below.size()), (egui::pos2(325.0, 30.0), size));
-        let above = place(Rect::new(1000, 1920, 100, 80)).expect("is on the display");
-        assert_eq!(above.max.y, 960.0);
-        assert_eq!(place(Rect::new(5000, 0, 100, 60)), None);
+        let place = beside(&anchor, egui::vec2(400.0, 600.0));
+        assert_eq!(place.min, egui::pos2(100.0, 432.0));
+        assert_eq!(place.size(), egui::vec2(400.0, 600.0));
     }
 }

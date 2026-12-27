@@ -1,10 +1,12 @@
 //! Draws whole surfaces without a window and uses them through what assistive technology sees.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use egui::accesskit::Node;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
 use slothbar_core::activity::ActivityLog;
+use slothbar_core::apps::{AppCatalog, AppDetails, AppIcon};
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
@@ -33,6 +35,7 @@ struct Screen {
     overlays: Overlays,
     settings: Settings,
     activity: Option<ActivityLog>,
+    catalog: Option<Box<dyn AppCatalog>>,
     snapshot: Snapshot,
     now: Timestamp,
     actions: Vec<Action>,
@@ -53,6 +56,7 @@ impl Screen {
             demand,
             settings: Settings::default(),
             activity: None,
+            catalog: None,
             snapshot: sample::snapshot(now),
             now,
             actions: Vec::new(),
@@ -111,7 +115,7 @@ impl Screen {
             density: Density::Compact,
             history: &history,
             activity: self.activity.as_ref(),
-            catalog: None,
+            catalog: self.catalog.as_deref(),
             usage: &usage,
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
@@ -221,8 +225,8 @@ fn remove(snapshot: &mut Snapshot, gone: impl Fn(&str) -> bool) {
     if let Some((at, table)) = slot.last_good.take() {
         let mut table = (*table).clone();
         table.processes.retain(|process| !gone(&process.name));
-        let table = std::sync::Arc::new(table);
-        slot.reading = Reading::Available(std::sync::Arc::clone(&table));
+        let table = Arc::new(table);
+        slot.reading = Reading::Available(Arc::clone(&table));
         slot.last_good = Some((at, table));
     }
 }
@@ -322,6 +326,34 @@ fn losing_the_focus_closes_only_what_is_not_pinned() {
 }
 
 #[test]
+fn an_overlay_without_the_focus_asks_again_and_then_stays() {
+    let mut screen = Screen::open(Metric::Gpu);
+    screen.overlays.windows[0].focus_requested = false;
+    screen.overlays.dismiss_unfocused(screen.now);
+    assert!(screen.overlays.windows[0].focus_requested);
+
+    // It never had the focus, so nothing shows that the user has turned to something else.
+    screen.now.monotonic += Duration::from_secs(1);
+    screen.overlays.windows[0].focus_requested = false;
+    screen.overlays.dismiss_unfocused(screen.now);
+    let window = &screen.overlays.windows[0];
+    assert!(!window.focus_requested && !window.closing);
+}
+
+#[test]
+fn the_inspector_opens_beside_its_overlay_and_on_the_screen() {
+    let screen = |left, right| Some(egui::Rangef::new(left, right));
+    let at = |left, monitor| super::beside(egui::Rangef::new(left, left + 420.0), 555.0, monitor);
+    assert_eq!(at(1400.0, screen(0.0, 1920.0)), 1400.0 - 8.0 - 555.0);
+    assert_eq!(at(100.0, screen(0.0, 1920.0)), 528.0);
+    // A second display to the right of the first.
+    assert_eq!(at(2000.0, screen(1920.0, 3840.0)), 2428.0);
+    // No room on either side.
+    assert_eq!(at(300.0, screen(0.0, 1000.0)), 0.0);
+    assert_eq!(at(200.0, screen(0.0, 1000.0)), 445.0);
+}
+
+#[test]
 fn download_and_upload_share_an_overlay_and_choose_its_order() {
     let mut screen = Screen::open(Metric::Download);
     assert_eq!(screen.overlays.windows[0].table.sort, AppColumn::Download);
@@ -386,6 +418,47 @@ fn searching_and_the_keyboard_reach_the_inspector() {
     screen.press(Key::Enter, Modifiers::NONE);
     screen.frame(Vec::new());
     assert!(screen.shows("chrome, 5 child processes, up 3 h 41 min"));
+}
+
+/// Knows the browser by its product name, and nothing else.
+struct Catalog;
+
+impl AppCatalog for Catalog {
+    fn details(&self, process: ProcessKey) -> Option<Arc<AppDetails>> {
+        (process == chrome()).then(|| {
+            Arc::new(AppDetails {
+                display_name: Reading::Available("Example Browser".into()),
+                icon: Reading::Available(Arc::new(AppIcon {
+                    width: 1,
+                    height: 1,
+                    rgba: vec![255; 4],
+                })),
+            })
+        })
+    }
+}
+
+#[test]
+fn product_names_are_shown_and_found() {
+    let mut screen = Screen::new();
+    screen.catalog = Some(Box::new(Catalog));
+    screen.click_metric(Metric::Cpu);
+    assert!(screen.shows("Example Browser, CPU percent"));
+    // A program without details keeps the name of its file.
+    assert!(screen.shows("Code, CPU percent"));
+
+    // Closing forgets names, so the search itself has to ask for them.
+    screen.overlays.close_all();
+    screen.frame(Vec::new());
+    assert!(screen.overlays.activate(Metric::Cpu, None, screen.now));
+    screen.overlays.windows[0].table.search = "example br".to_owned();
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Applications, 1 rows"),
+        "{:#?}",
+        screen.labels()
+    );
 }
 
 #[test]
@@ -491,8 +564,8 @@ fn a_restarted_application_is_offered_and_never_swapped_in() {
             let mut process = table.processes[0].clone();
             (process.key, process.name) = (restarted, "chrome.exe".into());
             table.processes.push(process);
-            let table = std::sync::Arc::new(table);
-            slot.reading = Reading::Available(std::sync::Arc::clone(&table));
+            let table = Arc::new(table);
+            slot.reading = Reading::Available(Arc::clone(&table));
             slot.last_good = Some((at, table));
         });
     }

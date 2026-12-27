@@ -57,6 +57,8 @@ All three systems are built and tested from the first implementation.
 
 **Recommendation.** Prototype A and B in phase 4 and compare them on every edge, with mixed scaling, full-screen entry and exit, an Explorer restart and a deliberately hung strip. Start from A, because its failures cannot reach the shell. Choose B only if A cannot stay reliably visible and B passes the hung-strip test. C is the required fallback for both.
 
+**Current state.** Option A with the fallback C is implemented and was tested only with a stand-in taskbar. See [decision 15](TECHNICAL_DECISIONS.md) and [the results](TEST_RESULTS.md). Option B was not built.
+
 Whichever is chosen, re-test on each Windows feature update. TrafficMonitor's most reacted-to issues are taskbar breakage after Windows 11 updates.
 
 ## Per-application network data
@@ -116,7 +118,7 @@ SlothBar ships no kernel driver. Where a reading needs one, SlothBar says so. It
 ## Linux panels
 
 - GNOME does not support tray icons (StatusNotifierItem) by default. Users need the AppIndicator extension, which some distributions package ([Fedora discussion](https://pagure.io/fedora-workstation/issue/246)).
-- SlothBar talks to the panel directly over D-Bus and needs no GTK ([decision 15](TECHNICAL_DECISIONS.md#15-our-own-tray-and-menu-bar-code-2026-12-27)).
+- SlothBar talks to the panel directly over D-Bus and needs no GTK ([decision 18](TECHNICAL_DECISIONS.md#18-our-own-tray-and-menu-bar-code-on-linux-and-macos-2026-12-27)).
 - Panels show an icon, a tooltip and a menu. Text beside the icon is an extension of the protocol that few panels support, so the rates are in the tooltip and menu as well.
 - Which edge a panel is on and how much space it takes is known on X11 only.
 - Wayland does not let ordinary windows choose their own screen position. Panels need the layer-shell protocol, which GNOME does not offer. To prove for each desktop.

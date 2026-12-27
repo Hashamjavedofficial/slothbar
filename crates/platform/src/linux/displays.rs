@@ -12,6 +12,7 @@ use x11rb::rust_connection::RustConnection;
 
 use crate::geometry::Rect;
 use crate::panels::reserved_space;
+use crate::strip::every_placement;
 use crate::{Monitor, Shell, ShellCapabilities, ShellError, ShellEvent, Taskbar};
 use slothbar_core::layout::Placement;
 
@@ -60,13 +61,19 @@ fn on_wayland() -> bool {
 
 impl Shell for LinuxShell {
     fn capabilities(&self) -> ShellCapabilities {
-        let mut placements = vec![Placement::Floating, Placement::Hidden];
-        if self.x11.is_some() {
-            placements.push(Placement::SecondaryMonitor);
-        }
+        let second = self.monitors().is_ok_and(|monitors| monitors.len() > 1);
         ShellCapabilities {
             tray: super::tray::present(),
-            placements,
+            placements: every_placement(|placement| match placement {
+                Placement::Floating | Placement::Hidden => None,
+                Placement::SecondaryMonitor if self.x11.is_none() => {
+                    Some("This desktop chooses the display for every window.")
+                }
+                Placement::SecondaryMonitor => {
+                    (!second).then_some("No second display is connected.")
+                }
+                _ => Some("Linux panels show an icon only."),
+            }),
         }
     }
 

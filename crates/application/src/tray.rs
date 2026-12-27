@@ -5,28 +5,44 @@ use std::collections::BTreeSet;
 use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
-use slothbar_platform::ShellError;
-use slothbar_platform::geometry::Rect;
+use slothbar_platform::geometry::{Edge, Rect};
+use slothbar_platform::surface::{self, ShellTheme};
 use slothbar_platform::tray::{
-    self, Tray, TrayCommand, TrayEvent, TrayFeatures, TrayMenuItem, TrayMetric, TrayState, Wake,
+    self, Tray, TrayCommand, TrayEvent, TrayFeatures, TrayImage, TrayMenuItem, TrayMetric,
+    TrayState, Wake,
 };
+use slothbar_platform::{Monitor, ShellError};
 use slothbar_widgets::{accessible_name, label, missing_text, topic, value_text};
 
-use crate::tray_image::{Activity, icons};
+use crate::tray_image::{self, Activity};
+use crate::tray_sloth;
 
 /// Rates below this many bytes per second count as idle, so that background chatter does not keep
 /// the indicator lit.
 const ACTIVE: f64 = 1024.0;
 
+/// Where a metric was clicked, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Anchor {
+    /// The metric's area on the taskbar.
+    pub area: Rect,
+    /// The edge of that taskbar. The overlay opens away from it.
+    pub edge: Edge,
+    /// The usable part of its display.
+    pub work_area: Rect,
+    /// Physical pixels per point on that display.
+    pub scale: f32,
+}
+
 /// Something the user asked for outside the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Request {
     /// Show the window.
     Open,
     /// Show the settings.
     Settings,
-    /// Show one metric's overlay, beside the place that was clicked if the desktop said where.
-    Overlay(Metric, Option<Rect>),
+    /// Show one metric's overlay, beside the metric if the desktop said where it was clicked.
+    Overlay(Metric, Option<Anchor>),
     /// Pause or resume measuring.
     TogglePause,
     /// Exit.
@@ -38,23 +54,48 @@ pub struct TrayIcon {
     tray: Box<dyn Tray>,
     features: TrayFeatures,
     shown: TrayState,
+    drawn: Icons,
+}
+
+/// The icons that were drawn last. They change much less often than the rates.
+#[derive(Default)]
+struct Icons(Option<(Activity, Option<ShellTheme>, Vec<TrayImage>)>);
+
+impl Icons {
+    fn get(&mut self, activity: Activity) -> Vec<TrayImage> {
+        let theme = surface::taskbar_theme();
+        if let Some((shown, on, icons)) = &self.0
+            && (*shown, *on) == (activity, theme)
+        {
+            return icons.clone();
+        }
+        let icons = theme.map_or_else(
+            || tray_image::icons(activity),
+            |theme| tray_sloth::icons(activity, theme),
+        );
+        self.0 = Some((activity, theme, icons.clone()));
+        icons
+    }
 }
 
 impl TrayIcon {
     /// Creates the icon. It shows "…" until the first measurement.
     pub fn new(now: Timestamp, wake: Wake) -> Result<Self, ShellError> {
+        let mut drawn = Icons::default();
         let shown = state(
             &Snapshot::default(),
             now,
             &Settings::default(),
             false,
             TrayFeatures::default(),
+            &mut drawn,
         );
         let tray = tray::create(&shown, wake)?;
         Ok(Self {
             features: tray.features(),
             tray,
             shown,
+            drawn,
         })
     }
 
@@ -81,6 +122,10 @@ impl TrayIcon {
             .filter_map(|event| match event {
                 TrayEvent::Activated { .. } => Some(Request::Open),
                 TrayEvent::MetricActivated { metric, anchor } => {
+                    let anchor = anchor.and_then(|area| {
+                        let monitors = slothbar_platform::current().monitors().ok()?;
+                        self::anchor(area, &monitors)
+                    });
                     Some(Request::Overlay(metric, anchor))
                 }
                 TrayEvent::Command(command) => Some(match command {
@@ -106,7 +151,14 @@ impl TrayIcon {
         settings: &Settings,
         paused: bool,
     ) {
-        let state = state(snapshot, now, settings, paused, self.features);
+        let state = state(
+            snapshot,
+            now,
+            settings,
+            paused,
+            self.features,
+            &mut self.drawn,
+        );
         if state != self.shown {
             match self.tray.set(&state) {
                 Ok(()) => self.shown = state,
@@ -123,12 +175,31 @@ fn visible(layout: &Layout) -> impl Iterator<Item = &MetricItem> {
         .filter(|item| item.placement != Placement::Hidden)
 }
 
+/// The surroundings of a metric at `area`, which is at the top or bottom of its display.
+fn anchor(area: Rect, monitors: &[Monitor]) -> Option<Anchor> {
+    let monitor = monitors
+        .iter()
+        .find(|monitor| monitor.bounds.overlaps(area))?;
+    let middle = monitor.bounds.y + monitor.bounds.height / 2;
+    Some(Anchor {
+        area,
+        edge: if area.y < middle {
+            Edge::Top
+        } else {
+            Edge::Bottom
+        },
+        work_area: monitor.work_area,
+        scale: monitor.scale,
+    })
+}
+
 fn state(
     snapshot: &Snapshot,
     now: Timestamp,
     settings: &Settings,
     paused: bool,
     features: TrayFeatures,
+    icons: &mut Icons,
 ) -> TrayState {
     let value = |metric| match value_text(metric, snapshot, now, settings) {
         Reading::Available(text) => text,
@@ -182,7 +253,7 @@ fn state(
         label: label.to_owned(),
     };
     TrayState {
-        icons: icons(activity(snapshot, now, settings, paused)),
+        icons: icons.get(activity(snapshot, now, settings, paused)),
         template: true,
         text,
         metrics,
@@ -231,7 +302,15 @@ mod tests {
 
     fn shown(settings: &Settings, paused: bool, features: TrayFeatures) -> TrayState {
         let now = ManualClock::new(0).now();
-        state(&Snapshot::default(), now, settings, paused, features)
+        let mut icons = Icons::default();
+        state(
+            &Snapshot::default(),
+            now,
+            settings,
+            paused,
+            features,
+            &mut icons,
+        )
     }
 
     #[test]
@@ -253,6 +332,23 @@ mod tests {
         assert_eq!(metrics(&settings), all[1..]);
         let plain = shown(&settings, false, TrayFeatures::default());
         assert_eq!((plain.text, plain.metrics), (None, Vec::new()));
+    }
+
+    #[test]
+    fn a_metric_knows_its_display_and_edge() {
+        let monitor = Monitor {
+            id: "one".to_owned(),
+            bounds: Rect::new(0, 0, 3000, 2000),
+            work_area: Rect::new(0, 60, 3000, 1860),
+            scale: 2.0,
+            primary: true,
+        };
+        let find = |area| anchor(area, std::slice::from_ref(&monitor));
+        let top = find(Rect::new(1000, 0, 100, 60)).expect("is on the display");
+        assert_eq!((top.edge, top.scale), (Edge::Top, 2.0));
+        let bottom = find(Rect::new(1000, 1920, 100, 80)).expect("is on the display");
+        assert_eq!(bottom.edge, Edge::Bottom);
+        assert_eq!(find(Rect::new(5000, 0, 100, 60)), None);
     }
 
     #[test]

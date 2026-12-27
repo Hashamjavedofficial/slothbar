@@ -4,7 +4,7 @@
 
 SlothBar is being built for one moment: your computer slows down, you click the busy metric on the taskbar, see which program is responsible, and get back to work.
 
-> **Early development.** There is no release to download yet. The measurement engine, a command line tool and a basic window work today. The overlays open from that window. Linux and macOS have a tray or menu bar icon. The taskbar strip, quotas and reports do not exist yet. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
+> **Early development.** There is no release to download yet. The measurement engine, a command line tool, a basic window and its overlays work today, and so does the Linux tray icon. The Windows taskbar strip and the macOS menu bar are written, and have not run on those systems yet. Quotas and reports do not exist yet. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
 
 ## What it will be
 

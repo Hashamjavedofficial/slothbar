@@ -7,6 +7,7 @@ use slothbar_theme::{Density, Mode};
 use slothbar_ui::overview;
 
 use crate::background::Background;
+use crate::strip::TaskbarStrip;
 use crate::surfaces::Surfaces;
 use crate::tray::Request;
 
@@ -113,10 +114,10 @@ impl eframe::App for App {
         for request in requests {
             match request {
                 Request::Quit => self.close(context, Ending::Quit),
-                Request::Overlay(metric, anchor) => {
+                Request::Overlay(metric, place) => {
                     let opened = self.surfaces.borrow_mut().activate(
                         metric,
-                        anchor,
+                        place,
                         &self.background.borrow(),
                     );
                     if !opened {
@@ -184,6 +185,9 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             if let Some(notice) = &background.notice {
                 ui.colored_label(ui.visuals().warn_fg_color, notice);
+            }
+            if let Some(notice) = background.strip().and_then(TaskbarStrip::notice) {
+                ui.label(notice);
             }
             activated = overview(ui, &snapshot, background.clock.now(), &background.settings);
         });

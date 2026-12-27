@@ -29,15 +29,16 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Command line tool | Real | CI sample only |
 | Basic window | Real, on a virtual display | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
-
-| Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | macOS: written with the chosen metrics as text, never run. Windows: missing |
-| One running copy. A second start opens the first one's window | Real | macOS: same code, not run. Windows: missing |
-| Start at sign-in | Tested, without a switch in the interface | macOS: as Linux, not run. Windows: missing |
+| Taskbar strip and floating widget | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
+| One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
+| Showing a notification, which nothing in the program uses yet | Real on Xfce | Windows: written, not run on Windows. macOS: missing |
+| Start at sign-in, without a switch in the interface yet | Tested | Written, not run |
 | [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
 ## What does not exist yet
 
-Taskbar strip, tray icon on Windows, settings screen, quotas, reports, speeds per application, speed tests, public IP address, notifications and releases.
+Settings screen, quotas, reports, speeds per application, speed tests, public IP address and releases.
 
 ## Next
 
@@ -45,7 +46,7 @@ Taskbar strip, tray icon on Windows, settings screen, quotas, reports, speeds pe
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Build the network strip and the Windows tray icon.
+5. Try the strip and tray icon on that computer, with several displays and scales.
 6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).
