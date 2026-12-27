@@ -1,0 +1,16 @@
+[package]
+name = "slothbar-widgets"
+description = "Compact metric widgets and layout presets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+egui.workspace = true
+slothbar-core.workspace = true

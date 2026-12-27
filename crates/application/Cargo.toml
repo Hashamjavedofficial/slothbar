@@ -1,0 +1,29 @@
+[package]
+name = "slothbar"
+description = "Everything at a glance. The SlothBar desktop application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+eframe.workspace = true
+egui.workspace = true
+slothbar-collectors.workspace = true
+slothbar-core.workspace = true
+slothbar-hardware.workspace = true
+slothbar-network.workspace = true
+slothbar-storage.workspace = true
+slothbar-theme.workspace = true
+slothbar-ui.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "slothbar"
+path = "src/main.rs"

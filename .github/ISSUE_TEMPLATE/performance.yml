@@ -1,0 +1,39 @@
+name: Performance problem
+description: SlothBar uses too much CPU, memory, disk or battery
+labels: [performance, needs-investigation]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please remove user names, computer names, addresses and file paths.
+  - type: textarea
+    id: measured
+    attributes:
+      label: What did you measure, and with which tool?
+    validations:
+      required: true
+  - type: textarea
+    id: open
+    attributes:
+      label: What was open?
+      description: For example, only the strip, an overlay or the dashboard.
+    validations:
+      required: true
+  - type: input
+    id: duration
+    attributes:
+      label: How long had it been running?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and version
+      description: For example, Windows 11 24H2 x64
+    validations:
+      required: true

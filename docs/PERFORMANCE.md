@@ -1,0 +1,33 @@
+# Performance
+
+## Budgets
+
+| Scenario | Target |
+|---|---|
+| Background: strip visible, everything else closed | Under 0.3% CPU and 35 MB resident memory |
+| Active: dashboard or overlay open | Under 1% CPU and 75 MB |
+| Cold start to usable controls | Under 1 second |
+| Overlay to first useful frame | Under 100 ms |
+
+CPU is a share of the whole machine. Memory is resident set size on Linux. The equivalent for Windows and macOS will be chosen with their first measurements.
+
+## Measurements
+
+### 27 December 2026, first baseline
+
+Release build, Ubuntu 24.04 virtual machine, 4 logical processors at 2.3 GHz, one-second sampling. One run of 30 seconds each after a 5-second warm-up, read from `/proc`.
+
+| Program | CPU | Resident memory | Of which private | Threads |
+|---|---|---|---|---|
+| `slothbar-cli stream cpu memory network` | 0.02% | 3.5 MB | 0.5 MB | 10 |
+| `slothbar` window with the process list | 0.25% | 117 MB | 39 MB | 20 |
+
+**How to read this:** the engine is far below the budget. The window is not, but the machine had no GPU, so drawing ran on a software renderer whose code and buffers count as memory here. This says nothing reliable about Windows with a real GPU. One short run also cannot show leaks or variation.
+
+**Not measured:** startup, overlay latency, disk writes, wakeups, battery use, and anything on Windows or macOS.
+
+## Rules
+
+- Measure release builds, and record the commit, system, hardware, sampling settings and duration.
+- Investigate a rise of more than 10% in CPU or memory, or 15% in startup time, before merging.
+- Report skipped measurements. Do not estimate them.

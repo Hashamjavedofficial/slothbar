@@ -1,0 +1,72 @@
+# Architecture
+
+SlothBar is one local application built from a reusable engine. The window and the command line tool use the same engine and read the same snapshot.
+
+```mermaid
+flowchart LR
+    C[Collectors<br/>one thread each] -->|bounded queue| A[Aggregator thread]
+    A -->|every update, first| S[Sinks<br/>traffic accounting]
+    A -->|then| P[Snapshot and<br/>metric history]
+    S --> D[(SQLite)]
+    P --> V[Strip, overlays,<br/>dashboard, CLI]
+    V -->|DemandGuard| C
+```
+
+## Crates
+
+| Crate | Responsibility | Must not |
+|---|---|---|
+| `core` | Contracts, counters, units, settings, engine | Depend on an interface, a database or a system API |
+| `collectors` | CPU, memory, disk and process collectors | Know about views |
+| `network` | Adapter collection, classification and selection | |
+| `hardware` | GPU, sensor and battery providers | Write to hardware |
+| `storage` | SQLite schema, traffic recorder, settings file | Decide what a total means |
+| `analytics` | Summaries, and later billing periods, quotas and forecasts | Read a clock, file or database |
+| `notifications` | Alert identity, deduplication and delivery contract | |
+| `platform` | Displays, taskbars, tray and strip hosting per system | Inject code into other processes |
+| `theme` | Design tokens, fonts and shared drawing | |
+| `widgets` | Compact metric text and the strip | Collect or block |
+| `ui` | Overlays, dashboard and settings views | Collect or block |
+| `cli` | `slothbar-cli` | |
+| `application` | `slothbar`: connects everything | Contain business rules |
+
+Dependencies point towards `core`. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`.
+
+System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
+
+## How a measurement travels
+
+1. A consumer calls `engine.request(topic)` and keeps the `DemandGuard`. A topic without a guard is not measured, and its worker sleeps without waking.
+2. The topic's worker calls `Collector::collect` at the interval set by `SamplingPolicy`. An error or a panic becomes a reading with a reason and does not affect other topics.
+3. The update enters a bounded queue. If the queue is full, the collector waits. Nothing is dropped.
+4. The aggregator gives the update to every `ObservationSink` before publishing it, so a slow or closed window cannot lose counted traffic.
+5. It then publishes a new immutable `Snapshot` and calls the change listener, which asks the window to repaint.
+
+`Engine::shutdown` stops the workers, waits for them up to a limit, reports any that are stuck, and flushes the sinks.
+
+## Contracts to rely on
+
+- **`Reading<T>`** is a value or a reason: pending, disabled, unsupported, permission denied, disconnected, stale or error. A valid zero is always a value.
+- **`Slot<T>`** holds a topic's latest result and its last good value. `fresh(now, max_age)` turns an old value into a stale one.
+- **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
+- **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
+- **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
+- **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
+- **Time ranges** are half-open, and stored time is UTC.
+
+## Add a measurement
+
+1. For an existing topic, implement `Collector`, or a narrower provider such as `GpuProvider` or `InterfaceSource`. Register it in the crate's `all()` function or in the application.
+2. For a new topic, add its sample type to `core::sample` and one line to the `topics!` list in `core::collector`. The compiler then points to every place that must handle it.
+3. Test it with a replayed source and a `ManualClock`. Cover a missing device, a refused permission and a reset.
+4. Compare it with the system's own tool, and record the result in [TEST_RESULTS.md](TEST_RESULTS.md).
+
+## Storage
+
+`history.db` uses SQLite in write-ahead mode. Each migration runs in its own transaction, and a database from a newer version is refused without changes. Traffic is kept per adapter, minute and session. A row replaces an earlier one with the same key, so writing it again does not count it twice. An interval belongs to the minute in which it ended.
+
+If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error. Aggregation, retention and backup are not built yet.
+
+## Threads
+
+One per collector, one aggregator and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.

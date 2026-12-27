@@ -1,0 +1,47 @@
+name: Hardware compatibility
+description: A reading is missing or looks wrong
+labels: [hardware, needs-investigation]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Please remove user names, computer names, addresses and file paths.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: Processor, graphics card, sensor or adapter, with its model
+    validations:
+      required: true
+  - type: textarea
+    id: reading
+    attributes:
+      label: What does SlothBar show?
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: What does another tool show?
+      description: Name the tool, and compare over the same time if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: capabilities
+    attributes:
+      label: Output of slothbar-cli capabilities
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and version
+      description: For example, Windows 11 24H2 x64
+    validations:
+      required: true

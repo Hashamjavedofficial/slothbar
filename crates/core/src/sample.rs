@@ -1,0 +1,518 @@
+//! The values that collectors measure.
+//!
+//! Units are part of each field's name or documentation. Percentages run from 0 to 100. A field
+//! that some systems cannot measure is a [`Reading`], so its absence always has a reason.
+
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::counter::CounterStep;
+use crate::reading::Reading;
+use crate::source::SourceId;
+use crate::units::bytes_per_second;
+
+/// Processor utilization and state.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CpuSample {
+    /// The processor's marketing name.
+    pub model: Reading<String>,
+    /// Physical core count.
+    pub physical_cores: Reading<usize>,
+    /// Utilization of the whole machine, where 100 means every logical processor is busy.
+    pub utilization: Reading<f32>,
+    /// One entry per logical processor.
+    pub logical: Vec<LogicalCpu>,
+    /// Package temperature in degrees Celsius.
+    pub temperature_celsius: Reading<f32>,
+    /// Package power in watts.
+    pub power_watts: Reading<f32>,
+    /// Load averages over 1, 5 and 15 minutes. Windows has no equivalent.
+    pub load_average: Reading<[f64; 3]>,
+    /// Seconds since the operating system started.
+    pub uptime_seconds: u64,
+}
+
+/// One logical processor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LogicalCpu {
+    /// Utilization of this processor.
+    pub utilization: Reading<f32>,
+    /// Current frequency in megahertz.
+    pub frequency_mhz: Reading<u64>,
+    /// Whether this is a performance or an efficiency core.
+    pub kind: Reading<CoreKind>,
+}
+
+/// The class of a core on hybrid processors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoreKind {
+    /// Optimized for speed.
+    Performance,
+    /// Optimized for power use.
+    Efficiency,
+}
+
+/// Physical memory and swap, in bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemorySample {
+    /// Memory visible to the operating system.
+    pub total: u64,
+    /// Total minus available.
+    pub used: u64,
+    /// Memory that programs can obtain without swapping.
+    pub available: u64,
+    /// File cache that can be reclaimed.
+    pub cached: Reading<u64>,
+    /// Memory held in compressed form.
+    pub compressed: Reading<u64>,
+    /// Swap or page file capacity.
+    pub swap_total: u64,
+    /// Swap or page file in use.
+    pub swap_used: u64,
+}
+
+impl MemorySample {
+    /// Used memory as a percentage of the total.
+    #[must_use]
+    pub fn used_percent(&self) -> Reading<f32> {
+        if self.total == 0 {
+            return Reading::unsupported();
+        }
+        Reading::Available((self.used as f64 / self.total as f64 * 100.0) as f32)
+    }
+}
+
+/// All graphics processors.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct GpuSample {
+    /// One entry per device.
+    pub devices: Vec<GpuDevice>,
+}
+
+/// One graphics processor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GpuDevice {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Display name.
+    pub name: String,
+    /// Whether the device is integrated or dedicated.
+    pub class: Reading<GpuClass>,
+    /// The busiest engine's utilization. Engines run in parallel, so this is never their sum.
+    pub utilization: Reading<f32>,
+    /// Utilization per engine.
+    pub engines: Vec<GpuEngine>,
+    /// Dedicated video memory in use, in bytes.
+    pub dedicated_used: Reading<u64>,
+    /// Dedicated video memory capacity, in bytes.
+    pub dedicated_total: Reading<u64>,
+    /// Shared or unified system memory in use, in bytes.
+    pub shared_used: Reading<u64>,
+    /// Temperature in degrees Celsius.
+    pub temperature_celsius: Reading<f32>,
+    /// Core clock in megahertz.
+    pub clock_mhz: Reading<u64>,
+    /// Power draw in watts.
+    pub power_watts: Reading<f32>,
+    /// Fan speed in revolutions per minute.
+    pub fan_rpm: Reading<u32>,
+}
+
+/// The class of a graphics processor.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuClass {
+    /// Shares system memory.
+    Integrated,
+    /// Has its own memory.
+    Dedicated,
+}
+
+/// Activity of one kind of GPU engine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct GpuEngine {
+    /// The engine.
+    pub kind: GpuEngineKind,
+    /// Its utilization.
+    pub utilization: Reading<f32>,
+}
+
+/// Kinds of GPU engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuEngineKind {
+    /// Graphics rendering.
+    ThreeD,
+    /// General computation.
+    Compute,
+    /// Video encoding.
+    VideoEncode,
+    /// Video decoding.
+    VideoDecode,
+    /// Memory transfers.
+    Copy,
+    /// Anything else the driver reports.
+    Other,
+}
+
+/// All network interfaces.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct NetworkSample {
+    /// One entry per interface, including those not selected.
+    pub interfaces: Vec<InterfaceSample>,
+    /// The interfaces that make up the headline rate, and why.
+    pub selection: ResolvedSelection,
+}
+
+impl NetworkSample {
+    /// The combined rate of the selected interfaces.
+    ///
+    /// Selected interfaces known to be disconnected are skipped. The result is pending until every
+    /// other selected interface has a rate, so a new adapter never makes the total look too low.
+    #[must_use]
+    pub fn selected_rate(&self) -> Reading<TransferRate> {
+        let mut total = TransferRate::default();
+        let mut any = false;
+        for interface in &self.interfaces {
+            if !self.selection.ids.contains(&interface.id)
+                || interface.connected.value() == Some(&false)
+            {
+                continue;
+            }
+            match interface.rate() {
+                Reading::Available(rate) => {
+                    total.received += rate.received;
+                    total.transmitted += rate.transmitted;
+                    any = true;
+                }
+                missing @ Reading::Unavailable(_) => return missing,
+            }
+        }
+        if any {
+            Reading::Available(total)
+        } else {
+            crate::reading::Unavailable::new(crate::reading::UnavailableKind::Disconnected)
+                .with_detail("No monitored network adapter is connected")
+                .with_recovery("Connect a network or choose another adapter")
+                .into()
+        }
+    }
+}
+
+/// Which interfaces were chosen for the headline rate.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedSelection {
+    /// Identities of the chosen interfaces.
+    pub ids: Vec<SourceId>,
+    /// A short explanation for the user.
+    pub explanation: String,
+}
+
+/// One network interface.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct InterfaceSample {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Display name.
+    pub name: String,
+    /// What kind of interface it is.
+    pub kind: InterfaceKind,
+    /// Whether it is connected, where known.
+    pub connected: Reading<bool>,
+    /// Cumulative bytes received, as the operating system reports them.
+    pub received_total: u64,
+    /// Cumulative bytes transmitted, as the operating system reports them.
+    pub transmitted_total: u64,
+    /// The latest received interval. Accounting must use this and not the totals.
+    pub received: CounterStep,
+    /// The latest transmitted interval. Accounting must use this and not the totals.
+    pub transmitted: CounterStep,
+}
+
+impl InterfaceSample {
+    /// The transfer rate over the latest interval.
+    #[must_use]
+    pub fn rate(&self) -> Reading<TransferRate> {
+        let rate = |step: CounterStep| match step {
+            CounterStep::Delta { amount, elapsed } => bytes_per_second(amount, elapsed),
+            _ => None,
+        };
+        match (rate(self.received), rate(self.transmitted)) {
+            (Some(received), Some(transmitted)) => Reading::Available(TransferRate {
+                received,
+                transmitted,
+            }),
+            _ => Reading::pending(),
+        }
+    }
+}
+
+/// Transfer rates in bytes per second.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TransferRate {
+    /// Download, in bytes per second.
+    pub received: f64,
+    /// Upload, in bytes per second.
+    pub transmitted: f64,
+}
+
+/// Kinds of network interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InterfaceKind {
+    /// Wired Ethernet.
+    Ethernet,
+    /// Wi-Fi.
+    WiFi,
+    /// Cellular modem.
+    Mobile,
+    /// VPN tunnel. Its traffic is also carried by a physical interface.
+    Vpn,
+    /// Virtual machine, container or bridge interface.
+    Virtual,
+    /// Loopback.
+    Loopback,
+    /// Could not be classified.
+    Unknown,
+}
+
+impl InterfaceKind {
+    /// Whether the interface is hardware, so its traffic is not a copy of another interface's.
+    #[must_use]
+    pub const fn is_physical(self) -> bool {
+        matches!(self, Self::Ethernet | Self::WiFi | Self::Mobile)
+    }
+}
+
+/// Disk activity per device.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiskActivitySample {
+    /// One entry per device.
+    pub devices: Vec<DiskActivity>,
+}
+
+/// Activity of one disk.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DiskActivity {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Display name.
+    pub name: String,
+    /// Bytes per second read.
+    pub read_rate: Reading<f64>,
+    /// Bytes per second written.
+    pub write_rate: Reading<f64>,
+}
+
+/// Storage capacity per volume.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StorageCapacitySample {
+    /// One entry per mounted volume.
+    pub volumes: Vec<Volume>,
+}
+
+/// One mounted volume.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Volume {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Mount point or drive letter.
+    pub mount: String,
+    /// Capacity in bytes.
+    pub total: u64,
+    /// Free bytes available to the user.
+    pub available: u64,
+}
+
+/// Temperature and other sensors.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SensorSample {
+    /// One entry per sensor.
+    pub sensors: Vec<Sensor>,
+}
+
+/// One sensor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sensor {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Label reported by the hardware.
+    pub label: String,
+    /// What it measures, which also fixes the unit.
+    pub kind: SensorKind,
+    /// The value.
+    pub value: Reading<f32>,
+}
+
+/// Kinds of sensor and their units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SensorKind {
+    /// Degrees Celsius.
+    Temperature,
+    /// Revolutions per minute.
+    FanSpeed,
+    /// Volts.
+    Voltage,
+    /// Amperes.
+    Current,
+    /// Watts.
+    Power,
+}
+
+/// All batteries.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BatterySample {
+    /// One entry per battery.
+    pub batteries: Vec<Battery>,
+}
+
+/// One battery.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Battery {
+    /// Stable identity.
+    pub id: SourceId,
+    /// Display name.
+    pub name: String,
+    /// Charge level.
+    pub charge_percent: Reading<f32>,
+    /// Whether it is charging.
+    pub charging: Reading<bool>,
+    /// Power flow in watts, positive while charging.
+    pub power_watts: Reading<f32>,
+    /// Estimated seconds until empty, or until full while charging.
+    pub remaining_seconds: Reading<u64>,
+}
+
+/// Running processes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProcessTable {
+    /// One entry per process, in no particular order.
+    pub processes: Vec<ProcessSample>,
+}
+
+/// Identifies one process for its whole life.
+///
+/// The start time makes the identity safe when the operating system reuses a process id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct ProcessKey {
+    /// Operating system process id.
+    pub pid: u32,
+    /// Start time in seconds since the Unix epoch.
+    pub started_at: u64,
+}
+
+/// One process.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProcessSample {
+    /// Identity.
+    pub key: ProcessKey,
+    /// Parent process id. Check start times before treating it as a relationship.
+    pub parent_pid: Option<u32>,
+    /// Executable name.
+    pub name: Arc<str>,
+    /// Share of the whole machine's processor time, on the same scale as
+    /// [`CpuSample::utilization`].
+    pub cpu: Reading<f32>,
+    /// Resident memory in bytes. Shared pages are counted in every process that maps them.
+    pub memory: u64,
+    /// Thread count.
+    pub threads: Reading<u32>,
+    /// Bytes per second read from disk.
+    pub disk_read_rate: Reading<f64>,
+    /// Bytes per second written to disk.
+    pub disk_write_rate: Reading<f64>,
+}
+
+/// GPU use per process.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProcessGpuTable {
+    /// One entry per process, device and engine.
+    pub entries: Vec<ProcessGpu>,
+}
+
+/// One process's use of one GPU engine.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProcessGpu {
+    /// The process.
+    pub process: ProcessKey,
+    /// The device.
+    pub device: SourceId,
+    /// The engine.
+    pub engine: GpuEngineKind,
+    /// The process's share of the engine.
+    pub utilization: Reading<f32>,
+    /// Dedicated video memory in bytes.
+    pub dedicated_memory: Reading<u64>,
+    /// Shared memory in bytes.
+    pub shared_memory: Reading<u64>,
+}
+
+/// Network use per process.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ProcessNetworkTable {
+    /// One entry per process.
+    pub entries: Vec<ProcessNetwork>,
+    /// Traffic that could not be tied to a process.
+    pub unattributed: Reading<TransferRate>,
+    /// Events the operating system dropped since the previous sample.
+    pub dropped_events: u64,
+}
+
+impl Default for Reading<TransferRate> {
+    fn default() -> Self {
+        Self::pending()
+    }
+}
+
+/// One process's network use.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProcessNetwork {
+    /// The process.
+    pub process: ProcessKey,
+    /// Current transfer rate.
+    pub rate: Reading<TransferRate>,
+    /// Bytes received since monitoring of the process began.
+    pub received: u64,
+    /// Bytes transmitted since monitoring of the process began.
+    pub transmitted: u64,
+    /// Open connections.
+    pub connections: Reading<u32>,
+}
+
+/// Internet quality from active probes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct QualitySample {
+    /// Round-trip latency in milliseconds.
+    pub latency_millis: Reading<f64>,
+    /// Variation between consecutive round trips, in milliseconds.
+    pub jitter_millis: Reading<f64>,
+    /// Lost probes as a percentage of those sent.
+    pub loss_percent: Reading<f32>,
+    /// DNS resolution time in milliseconds.
+    pub dns_millis: Reading<f64>,
+    /// What the evidence says about the connection.
+    pub state: ConnectionState,
+}
+
+/// The state of the internet connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionState {
+    /// Probes succeed.
+    Online,
+    /// No local network link.
+    LocalDown,
+    /// The gateway does not answer.
+    GatewayUnreachable,
+    /// Addresses answer but names do not resolve.
+    DnsFailure,
+    /// One endpoint fails while others answer.
+    EndpointFailure,
+    /// Every independent endpoint fails.
+    Offline,
+    /// Not enough evidence.
+    Uncertain,
+}

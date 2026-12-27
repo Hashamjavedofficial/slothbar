@@ -1,0 +1,18 @@
+[package]
+name = "slothbar-ui"
+description = "Theme, dashboard and overlay views"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+egui.workspace = true
+slothbar-core.workspace = true
+slothbar-theme.workspace = true
+slothbar-widgets.workspace = true

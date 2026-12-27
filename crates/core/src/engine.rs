@@ -1,0 +1,654 @@
+//! Runs collectors and publishes snapshots.
+
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use thiserror::Error;
+
+use crate::clock::{Clock, SystemClock};
+use crate::collector::{Collector, Payload, Topic, Update};
+use crate::demand::{Demand, DemandGuard, Next};
+use crate::history::History;
+use crate::layout::Metric;
+use crate::reading::{Unavailable, UnavailableKind};
+use crate::sampling::SamplingPolicy;
+use crate::snapshot::Snapshot;
+use crate::source::SessionId;
+
+/// Updates that may wait for the aggregator. Collectors block when it is full, so nothing is lost.
+const QUEUE_CAPACITY: usize = 32;
+
+/// A consumer that must see every update, such as traffic accounting.
+///
+/// Sinks run before the snapshot is published, so a slow or closed window cannot lose counted
+/// traffic. They run on the aggregator thread: batch the work and never write per sample.
+pub trait ObservationSink: Send {
+    /// Handles one update.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when recording fails. The error is shown to the user until a later call
+    /// succeeds.
+    fn observe(&mut self, update: &Update) -> Result<(), SinkError>;
+
+    /// Writes anything still buffered. Called once at shutdown.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the final write fails.
+    fn flush(&mut self) -> Result<(), SinkError> {
+        Ok(())
+    }
+}
+
+/// A recording failure, in words a user can read.
+#[derive(Clone, Debug, Error)]
+#[error("{0}")]
+pub struct SinkError(pub String);
+
+type Listener = Box<dyn Fn() + Send>;
+
+/// Configures an [`Engine`].
+pub struct EngineBuilder {
+    clock: Arc<dyn Clock>,
+    collectors: Vec<Box<dyn Collector>>,
+    sinks: Vec<Box<dyn ObservationSink>>,
+    policy: SamplingPolicy,
+    on_change: Option<Listener>,
+    history_capacity: usize,
+}
+
+impl Default for EngineBuilder {
+    fn default() -> Self {
+        Self {
+            clock: Arc::new(SystemClock::new()),
+            collectors: Vec::new(),
+            sinks: Vec::new(),
+            policy: SamplingPolicy::default(),
+            on_change: None,
+            history_capacity: 3600,
+        }
+    }
+}
+
+impl EngineBuilder {
+    /// Replaces the clock that stamps measurements.
+    #[must_use]
+    pub fn clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// Adds a collector. If two share a topic, the latest result from either is shown.
+    #[must_use]
+    pub fn collector(mut self, collector: impl Collector + 'static) -> Self {
+        self.collectors.push(Box::new(collector));
+        self
+    }
+
+    /// Adds several collectors.
+    #[must_use]
+    pub fn collectors(mut self, collectors: Vec<Box<dyn Collector>>) -> Self {
+        self.collectors.extend(collectors);
+        self
+    }
+
+    /// Adds a consumer that sees every update.
+    #[must_use]
+    pub fn sink(mut self, sink: impl ObservationSink + 'static) -> Self {
+        self.sinks.push(Box::new(sink));
+        self
+    }
+
+    /// Sets the sampling intervals.
+    #[must_use]
+    pub fn sampling(mut self, policy: SamplingPolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
+    /// Sets how many points each metric keeps in memory.
+    #[must_use]
+    pub fn history_capacity(mut self, capacity: usize) -> Self {
+        self.history_capacity = capacity;
+        self
+    }
+
+    /// Sets a function to call after each new snapshot, typically a repaint request. It must
+    /// return quickly.
+    #[must_use]
+    pub fn on_change(mut self, listener: impl Fn() + Send + 'static) -> Self {
+        self.on_change = Some(Box::new(listener));
+        self
+    }
+
+    /// Starts the worker threads. Nothing is measured until a topic is requested.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the operating system cannot create a thread.
+    pub fn start(self) -> std::io::Result<Engine> {
+        let session = SessionId(self.clock.now().unix_millis);
+        let shared = Arc::new(Published {
+            snapshot: Mutex::new(Arc::new(Snapshot {
+                session,
+                ..Snapshot::default()
+            })),
+            history: Mutex::new(MetricHistory::new(self.history_capacity)),
+        });
+        let demand = Demand::default();
+        demand.set_policy(self.policy);
+        let (sender, receiver) = sync_channel(QUEUE_CAPACITY);
+
+        let mut engine = Engine {
+            demand,
+            published: Arc::clone(&shared),
+            workers: Vec::new(),
+            aggregator: None,
+        };
+        for collector in self.collectors {
+            let topic = collector.topic();
+            let (demand, clock, sender) = (
+                engine.demand.clone(),
+                Arc::clone(&self.clock),
+                sender.clone(),
+            );
+            // On failure, dropping `engine` stops the workers already started.
+            let worker = thread::Builder::new()
+                .name(format!("collect-{topic:?}").to_lowercase())
+                .spawn(move || run_worker(collector, &demand, &*clock, &sender))?;
+            engine.workers.push((topic, worker));
+        }
+        let (sinks, on_change) = (self.sinks, self.on_change);
+        let aggregator = thread::Builder::new()
+            .name("aggregate".to_owned())
+            .spawn(move || run_aggregator(&receiver, &shared, sinks, on_change.as_ref()))?;
+        engine.aggregator = Some((sender, aggregator));
+        Ok(engine)
+    }
+}
+
+/// Recent values of each metric, for charts.
+#[derive(Debug)]
+pub struct MetricHistory {
+    capacity: usize,
+    series: Vec<(Metric, History<f64>)>,
+}
+
+impl MetricHistory {
+    fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            series: Vec::new(),
+        }
+    }
+
+    /// The series for `metric`, or `None` if it has never been measured. Percentages run from 0
+    /// to 100 and transfer rates are in bytes per second. A failed measurement leaves no point.
+    #[must_use]
+    pub fn series(&self, metric: Metric) -> Option<&History<f64>> {
+        self.series
+            .iter()
+            .find(|(key, _)| *key == metric)
+            .map(|(_, series)| series)
+    }
+
+    fn record(&mut self, update: &Update) {
+        let Ok(payload) = &update.result else { return };
+        let mut push = |metric, value: f64| {
+            let index = self.series.iter().position(|(key, _)| *key == metric);
+            let index = index.unwrap_or_else(|| {
+                self.series.push((metric, History::new(self.capacity)));
+                self.series.len() - 1
+            });
+            self.series[index].1.push(update.at, value);
+        };
+        match payload {
+            Payload::Cpu(cpu) => {
+                if let Some(value) = cpu.utilization.value() {
+                    push(Metric::Cpu, f64::from(*value));
+                }
+            }
+            Payload::Memory(memory) => {
+                if let Some(value) = memory.used_percent().value() {
+                    push(Metric::Memory, f64::from(*value));
+                }
+            }
+            Payload::Network(network) => {
+                if let Some(rate) = network.selected_rate().value() {
+                    push(Metric::Download, rate.received);
+                    push(Metric::Upload, rate.transmitted);
+                }
+            }
+            Payload::Gpu(gpu) => {
+                let busiest = gpu
+                    .devices
+                    .iter()
+                    .filter_map(|device| device.utilization.value().copied())
+                    .reduce(f32::max);
+                if let Some(value) = busiest {
+                    push(Metric::Gpu, f64::from(value));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+struct Published {
+    snapshot: Mutex<Arc<Snapshot>>,
+    history: Mutex<MetricHistory>,
+}
+
+enum Message {
+    Update(Update),
+    Finish,
+}
+
+/// Runs collectors on their own threads and publishes one shared [`Snapshot`].
+pub struct Engine {
+    demand: Demand,
+    published: Arc<Published>,
+    workers: Vec<(Topic, JoinHandle<()>)>,
+    aggregator: Option<(SyncSender<Message>, JoinHandle<()>)>,
+}
+
+impl Engine {
+    /// Starts configuring an engine.
+    #[must_use]
+    pub fn builder() -> EngineBuilder {
+        EngineBuilder::default()
+    }
+
+    /// The latest snapshot. Never blocks on collection.
+    #[must_use]
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        Arc::clone(
+            &self
+                .published
+                .snapshot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    /// Reads recent metric values. Copy what you need: recording waits while `read` runs.
+    pub fn with_history<R>(&self, read: impl FnOnce(&MetricHistory) -> R) -> R {
+        read(
+            &self
+                .published
+                .history
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    /// Keeps `topic` measured until the guard is dropped.
+    pub fn request(&self, topic: Topic) -> DemandGuard {
+        self.demand.request(topic)
+    }
+
+    /// A handle for requesting topics from other threads.
+    #[must_use]
+    pub fn demand(&self) -> Demand {
+        self.demand.clone()
+    }
+
+    /// Changes the sampling intervals at once.
+    pub fn set_sampling(&self, policy: SamplingPolicy) {
+        self.demand.set_policy(policy);
+    }
+
+    /// Pauses or resumes all collection.
+    pub fn set_paused(&self, paused: bool) {
+        self.demand.set_paused(paused);
+    }
+
+    /// Stops every worker, flushes the sinks and returns topics whose collector did not stop
+    /// within `timeout`. Dropping the engine does the same with a two-second timeout.
+    pub fn shutdown(mut self, timeout: Duration) -> Vec<Topic> {
+        self.stop(timeout)
+    }
+
+    fn stop(&mut self, timeout: Duration) -> Vec<Topic> {
+        self.demand.stop();
+        let deadline = Instant::now() + timeout;
+        let mut stuck = Vec::new();
+        for (topic, worker) in self.workers.drain(..) {
+            while !worker.is_finished() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(2));
+            }
+            if worker.is_finished() {
+                // Collector panics are caught inside the worker.
+                let _ = worker.join();
+            } else {
+                tracing::warn!(?topic, "collector did not stop in time");
+                stuck.push(topic);
+            }
+        }
+        if let Some((sender, aggregator)) = self.aggregator.take() {
+            let _ = sender.send(Message::Finish);
+            let _ = aggregator.join();
+        }
+        stuck
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.stop(Duration::from_secs(2));
+    }
+}
+
+/// Runs one collector once, turning errors and panics into an explained gap.
+pub fn collect_once(collector: &mut dyn Collector, clock: &dyn Clock) -> Update {
+    let (topic, at, started) = (collector.topic(), clock.now(), Instant::now());
+    let result = match catch_unwind(AssertUnwindSafe(|| collector.collect(at))) {
+        Ok(result) => result.map_err(Unavailable::from),
+        Err(panic) => {
+            tracing::error!(
+                ?topic,
+                message = panic_message(&*panic),
+                "collector panicked"
+            );
+            Err(Unavailable::new(UnavailableKind::Error).with_detail("The collector failed"))
+        }
+    };
+    Update {
+        topic,
+        at,
+        took: started.elapsed(),
+        result,
+    }
+}
+
+fn panic_message(panic: &(dyn Any + Send)) -> &str {
+    panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("unknown")
+}
+
+fn run_worker(
+    mut collector: Box<dyn Collector>,
+    demand: &Demand,
+    clock: &dyn Clock,
+    sender: &SyncSender<Message>,
+) {
+    let topic = collector.topic();
+    let mut last_start = None;
+    let mut active = false;
+    loop {
+        match demand.wait(topic, last_start, active) {
+            Next::Stop => break,
+            Next::Suspend => {
+                active = false;
+                if catch_unwind(AssertUnwindSafe(|| collector.suspend())).is_err() {
+                    tracing::error!(?topic, "collector panicked while suspending");
+                }
+            }
+            Next::Collect => {
+                active = true;
+                last_start = Some(Instant::now());
+                let update = collect_once(&mut *collector, clock);
+                if sender.send(Message::Update(update)).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn run_aggregator(
+    receiver: &Receiver<Message>,
+    published: &Published,
+    mut sinks: Vec<Box<dyn ObservationSink>>,
+    on_change: Option<&Listener>,
+) {
+    while let Ok(Message::Update(update)) = receiver.recv() {
+        // Account first: publishing may be skipped or coalesced by a slow reader.
+        let mut error = None;
+        for sink in &mut sinks {
+            let outcome = catch_unwind(AssertUnwindSafe(|| sink.observe(&update)))
+                .unwrap_or_else(|_| Err(SinkError("Recording failed unexpectedly".to_owned())));
+            if let Err(failure) = outcome {
+                tracing::error!(%failure, "could not record an update");
+                error = Some(failure.0);
+            }
+        }
+        published
+            .history
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(&update);
+        {
+            let mut current = published
+                .snapshot
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let mut next = Snapshot::clone(&current);
+            next.apply(&update);
+            next.recording_error = error;
+            *current = Arc::new(next);
+        }
+        if let Some(notify) = on_change {
+            notify();
+        }
+    }
+    for sink in &mut sinks {
+        if let Err(failure) = sink.flush() {
+            tracing::error!(%failure, "could not write the final updates");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+    use crate::clock::{ManualClock, Timestamp};
+    use crate::collector::CollectorError;
+    use crate::reading::Reading;
+    use crate::sample::{MemorySample, StorageCapacitySample};
+    use crate::sampling::SamplingMode;
+
+    fn memory(used: u64) -> MemorySample {
+        MemorySample {
+            total: 100,
+            used,
+            available: 100 - used,
+            cached: Reading::unsupported(),
+            compressed: Reading::unsupported(),
+            swap_total: 0,
+            swap_used: 0,
+        }
+    }
+
+    struct Memory(Arc<AtomicUsize>);
+    impl Collector for Memory {
+        fn topic(&self) -> Topic {
+            Topic::Memory
+        }
+        fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(memory(50).into())
+        }
+    }
+
+    struct Broken;
+    impl Collector for Broken {
+        fn topic(&self) -> Topic {
+            Topic::Cpu
+        }
+        fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+            panic!("driver bug");
+        }
+    }
+
+    struct Denied;
+    impl Collector for Denied {
+        fn topic(&self) -> Topic {
+            Topic::StorageCapacity
+        }
+        fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+            Err(CollectorError::PermissionDenied("volumes".to_owned()))
+        }
+    }
+
+    struct Counting(Arc<AtomicUsize>, Arc<AtomicUsize>);
+    impl ObservationSink for Counting {
+        fn observe(&mut self, _: &Update) -> Result<(), SinkError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+        fn flush(&mut self) -> Result<(), SinkError> {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    fn eventually(what: &str, mut check: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !check() {
+            assert!(Instant::now() < deadline, "timed out waiting for {what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn fast() -> SamplingPolicy {
+        SamplingPolicy {
+            mode: SamplingMode::Custom,
+            custom_millis: Topic::ALL.iter().map(|topic| (*topic, 1)).collect(),
+        }
+    }
+
+    #[test]
+    fn failing_collectors_do_not_stop_the_others() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(Memory(Arc::clone(&runs)))
+            .collector(Broken)
+            .collector(Denied)
+            .sampling(fast())
+            .start()
+            .expect("starts");
+        let _guards =
+            [Topic::Memory, Topic::Cpu, Topic::StorageCapacity].map(|topic| engine.request(topic));
+        eventually("two memory samples and both failures", || {
+            let snapshot = engine.snapshot();
+            runs.load(Ordering::SeqCst) >= 2
+                && snapshot
+                    .cpu
+                    .reading
+                    .reason()
+                    .is_some_and(|r| r.kind == UnavailableKind::Error)
+                && snapshot
+                    .storage_capacity
+                    .reading
+                    .reason()
+                    .is_some_and(|r| r.kind == UnavailableKind::PermissionDenied)
+        });
+        eventually("a memory reading", || {
+            engine.snapshot().memory.reading.value().is_some()
+        });
+        assert_eq!(engine.shutdown(Duration::from_secs(5)), []);
+    }
+
+    #[test]
+    fn collection_follows_demand_and_pause() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(Memory(Arc::clone(&runs)))
+            .sampling(fast())
+            .start()
+            .expect("starts");
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(runs.load(Ordering::SeqCst), 0, "nothing requested it yet");
+
+        let guard = engine.request(Topic::Memory);
+        eventually("the first run", || runs.load(Ordering::SeqCst) >= 1);
+        engine.set_paused(true);
+        thread::sleep(Duration::from_millis(50));
+        let paused_at = runs.load(Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(600));
+        assert_eq!(runs.load(Ordering::SeqCst), paused_at);
+        engine.set_paused(false);
+        eventually("a run after resuming", || {
+            runs.load(Ordering::SeqCst) > paused_at
+        });
+
+        drop(guard);
+        thread::sleep(Duration::from_millis(50));
+        let released_at = runs.load(Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(600));
+        assert_eq!(runs.load(Ordering::SeqCst), released_at);
+        assert!(
+            engine.snapshot().memory.last_good.is_some(),
+            "the cached value stays"
+        );
+    }
+
+    #[test]
+    fn sinks_see_every_update_and_are_flushed_at_shutdown() {
+        let (runs, seen, flushed) = <(Arc<_>, Arc<_>, Arc<_>)>::default();
+        let engine = Engine::builder()
+            .collector(Memory(Arc::clone(&runs)))
+            .sink(Counting(Arc::clone(&seen), Arc::clone(&flushed)))
+            .sampling(fast())
+            .start()
+            .expect("starts");
+        let _guard = engine.request(Topic::Memory);
+        eventually("two runs", || runs.load(Ordering::SeqCst) >= 2);
+        engine.shutdown(Duration::from_secs(5));
+        assert_eq!(seen.load(Ordering::SeqCst), runs.load(Ordering::SeqCst));
+        assert_eq!(flushed.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn old_values_become_stale_and_failures_keep_the_last_good_value() {
+        let clock = ManualClock::new(0);
+        let mut snapshot = Snapshot::default();
+        snapshot.apply(&collect_once(&mut Memory(Arc::default()), &clock));
+        let max_age = Duration::from_secs(3);
+        assert!(
+            snapshot
+                .memory
+                .fresh(clock.now(), max_age)
+                .value()
+                .is_some()
+        );
+
+        clock.advance(Duration::from_secs(4));
+        let stale = snapshot.memory.fresh(clock.now(), max_age);
+        assert_eq!(stale.reason().map(|r| r.kind), Some(UnavailableKind::Stale));
+
+        snapshot.apply(&Update {
+            topic: Topic::Memory,
+            at: clock.now(),
+            took: Duration::ZERO,
+            result: Err(Unavailable::new(UnavailableKind::Error)),
+        });
+        assert!(snapshot.memory.reading.value().is_none());
+        assert!(snapshot.memory.last_good.is_some());
+        assert_eq!(snapshot.health[&Topic::Memory].consecutive_failures, 1);
+    }
+
+    #[test]
+    fn a_payload_for_the_wrong_topic_is_rejected() {
+        let mut snapshot = Snapshot::default();
+        snapshot.apply(&Update {
+            topic: Topic::Memory,
+            at: ManualClock::new(0).now(),
+            took: Duration::ZERO,
+            result: Ok(StorageCapacitySample::default().into()),
+        });
+        assert!(snapshot.memory.reading.value().is_none());
+        assert!(snapshot.storage_capacity.reading.value().is_none());
+    }
+}

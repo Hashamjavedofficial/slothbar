@@ -1,0 +1,131 @@
+//! Desktop shell contracts.
+//!
+//! The rest of the application depends only on [`Shell`] and [`geometry`]. Implementations for
+//! each operating system live in their own modules, and are the only places where unsafe code may
+//! be allowed. Nothing here may inject code into another process.
+
+pub mod geometry;
+
+use geometry::{Edge, Rect};
+use serde::{Deserialize, Serialize};
+use slothbar_core::layout::Placement;
+use thiserror::Error;
+
+/// One display.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Monitor {
+    /// Identity that stays the same across reconnects where the system allows it.
+    pub id: String,
+    /// The whole display, in physical pixels of the virtual desktop.
+    pub bounds: Rect,
+    /// The part not covered by taskbars and docks.
+    pub work_area: Rect,
+    /// Physical pixels per logical point, such as 1.5 for 150%.
+    pub scale: f32,
+    /// Whether this is the primary display.
+    pub primary: bool,
+}
+
+/// One taskbar, menu bar or panel.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Taskbar {
+    /// The display it is on.
+    pub monitor: String,
+    /// The screen edge it is attached to.
+    pub edge: Edge,
+    /// Its bounds, in physical pixels.
+    pub bounds: Rect,
+    /// Regions that must stay usable: Start, app buttons, notification icons and the clock.
+    pub occupied: Vec<Rect>,
+    /// Whether it hides itself.
+    pub auto_hide: bool,
+}
+
+/// A change that requires the strip to be laid out again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// The shell restarted, so tray icons and strips must be created again.
+    ShellRestarted,
+    /// Displays, scaling or taskbars changed.
+    LayoutChanged,
+    /// The system theme changed.
+    ThemeChanged,
+    /// A full-screen application opened or closed on some display.
+    FullScreenChanged,
+    /// The computer resumed from sleep.
+    Resumed,
+}
+
+/// Why a shell operation failed.
+#[derive(Debug, Error)]
+pub enum ShellError {
+    /// This desktop cannot do it. Show a floating widget or a normal window instead.
+    #[error("not supported on this desktop: {0}")]
+    Unsupported(&'static str),
+    /// The operating system reported an error.
+    #[error("{0}")]
+    System(String),
+}
+
+/// What the current desktop offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShellCapabilities {
+    /// Whether a tray or menu bar icon can be shown.
+    pub tray: bool,
+    /// Placements that work here. The settings screen explains the others.
+    pub placements: Vec<Placement>,
+}
+
+/// The desktop environment.
+pub trait Shell: Send {
+    /// What this desktop offers.
+    fn capabilities(&self) -> ShellCapabilities;
+
+    /// Connected displays.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when displays cannot be listed.
+    fn monitors(&self) -> Result<Vec<Monitor>, ShellError>;
+
+    /// Taskbars, menu bars or panels.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when they cannot be located.
+    fn taskbars(&self) -> Result<Vec<Taskbar>, ShellError>;
+
+    /// Changes since the last call.
+    fn poll_events(&mut self) -> Vec<ShellEvent>;
+}
+
+/// Used where no integration exists. The application stays available in a normal window.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WindowOnlyShell;
+
+impl Shell for WindowOnlyShell {
+    fn capabilities(&self) -> ShellCapabilities {
+        ShellCapabilities {
+            tray: false,
+            placements: vec![Placement::Hidden],
+        }
+    }
+
+    fn monitors(&self) -> Result<Vec<Monitor>, ShellError> {
+        Err(ShellError::Unsupported("listing displays"))
+    }
+
+    fn taskbars(&self) -> Result<Vec<Taskbar>, ShellError> {
+        Err(ShellError::Unsupported("locating the taskbar"))
+    }
+
+    fn poll_events(&mut self) -> Vec<ShellEvent> {
+        Vec::new()
+    }
+}
+
+/// The integration for the current desktop.
+#[must_use]
+pub fn current() -> Box<dyn Shell> {
+    Box::new(WindowOnlyShell)
+}
