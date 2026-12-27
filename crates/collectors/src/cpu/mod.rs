@@ -9,6 +9,8 @@ use crate::{WARM_UP, classify};
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod detail;
+#[cfg(target_os = "linux")]
+pub(crate) use detail::online;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod detail;
@@ -135,12 +137,10 @@ impl Collector for CpuCollector {
         waiting.then_some(WARM_UP)
     }
 
-    /// Forgets the baseline, so that reopening a view does not show an average over the time it
+    /// Forgets every baseline, so that reopening a view does not show an average over the time it
     /// was closed.
     fn suspend(&mut self) {
-        if let Some(state) = &mut self.state {
-            state.measured_at = None;
-        }
+        self.state = None;
     }
 }
 

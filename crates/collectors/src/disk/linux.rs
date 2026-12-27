@@ -135,6 +135,12 @@ impl Collector for DiskActivityCollector {
     fn warm_up(&self) -> Option<Duration> {
         self.waiting.then_some(WARM_UP)
     }
+
+    /// Forgets the baseline, so that reopening a view does not show an average over the time it
+    /// was closed.
+    fn suspend(&mut self) {
+        self.disks.clear();
+    }
 }
 
 /// Identity and name of a disk, or `None` for anything that is not one.
