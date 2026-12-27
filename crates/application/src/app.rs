@@ -82,6 +82,8 @@ pub struct App {
     ending: Rc<RefCell<Ending>>,
     hidden: bool,
     closing: bool,
+    /// How to end if the user agrees to lose what was not saved.
+    asked_to_end: Ending,
     window: MainWindow,
     widget: Widget,
     dialogs: Dialogs,
@@ -121,6 +123,7 @@ impl App {
             ending,
             hidden: true,
             closing: false,
+            asked_to_end: Ending::default(),
             window,
             widget: Widget::default(),
             dialogs: Dialogs::default(),
@@ -161,6 +164,12 @@ impl App {
             }
             self.window.open(page);
         }
+    }
+
+    /// Whether nothing would be lost by closing the window. Otherwise the window asks the user.
+    fn may_close(&mut self, ending: Ending) -> bool {
+        self.asked_to_end = ending;
+        self.hidden || self.window.may_close(&self.background.borrow().settings)
     }
 
     fn close(&mut self, context: &egui::Context, ending: Ending) {
@@ -244,7 +253,14 @@ impl App {
                 context.request_repaint_of(ViewportId::ROOT);
             }
             Action::SetCompact { compact, on_top } => self.set_compact(context, compact, on_top),
-            Action::Quit => self.close(context, Ending::Quit),
+            Action::Quit => {
+                if self.may_close(Ending::Quit) {
+                    self.close(context, Ending::Quit);
+                } else {
+                    self.set_hidden(context, false);
+                }
+            }
+            Action::CloseAnyway => self.close(context, self.asked_to_end),
             Action::ExportSettings => {
                 let settings = self.background.borrow().settings.clone();
                 self.dialogs.export(&settings, context.clone());
@@ -364,12 +380,14 @@ impl eframe::App for App {
         if self.closing {
             return;
         }
-        if STAYS_HIDDEN
-            && context.input(|input| input.viewport().close_requested())
-            && self.background.borrow().tray_available()
-        {
-            context.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.set_hidden(context, true);
+        if context.input(|input| input.viewport().close_requested()) {
+            if STAYS_HIDDEN && self.background.borrow().tray_available() {
+                context.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.set_hidden(context, true);
+            } else if !self.may_close(Ending::Closed) {
+                context.send_viewport_cmd(ViewportCommand::CancelClose);
+                context.request_repaint();
+            }
         }
         self.update(context);
         if self.hidden {

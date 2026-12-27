@@ -9,7 +9,6 @@
 | No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
-| The services that tell the public address can be changed only in `settings.toml` | The window shows which ones are used | A field in the settings |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
@@ -52,7 +51,7 @@
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
 | Pinned overlays, and the floating widget on macOS and Linux, blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
-| Closing the main window discards layout changes that were not applied | They have to be made again | Ask before closing |
+| Quitting from the menu of the tray icon, or signing out, discards layout and data plan changes that were not saved | They have to be made again. Closing the window asks first | Signing out must not wait for an answer. The tray could ask |
 | Overlay sizes and pins from an imported settings file apply after a restart | Until then the overlays keep their own | Pass them to the open overlays |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 

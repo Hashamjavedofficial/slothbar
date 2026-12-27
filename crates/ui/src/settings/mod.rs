@@ -9,6 +9,8 @@ mod network;
 mod plans;
 mod profiles;
 
+pub(crate) use profiles::confirm;
+
 use egui::{Frame, Margin, Panel, RichText, ScrollArea, Sense, Ui, Vec2};
 use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::units::{RateUnit, TemperatureUnit, UnitBase};
@@ -46,6 +48,20 @@ impl SettingsPages {
     #[must_use]
     pub fn has_draft(&self, settings: &Settings) -> bool {
         self.editor.is_changed(settings)
+    }
+
+    /// What would be lost if the window closed now, as the end of "You have not saved ...".
+    #[must_use]
+    pub fn unsaved(&self, settings: &Settings) -> Option<&'static str> {
+        match (
+            self.has_draft(settings),
+            self.plans.has_draft(&settings.usage),
+        ) {
+            (true, true) => Some("the changes to your layout and your data plan"),
+            (true, false) => Some("the changes to your layout"),
+            (false, true) => Some("the changes to your data plan"),
+            (false, false) => None,
+        }
     }
 
     /// What a section wants to know from saved history.

@@ -114,7 +114,7 @@ fn save(ui: &mut Ui, view: &View<'_>, typed: &mut String, settings: &mut Setting
 }
 
 /// Asks before doing something that cannot be undone. Leaving the dialog counts as "no".
-pub(super) fn confirm(
+pub(crate) fn confirm(
     ui: &Ui,
     view: &View<'_>,
     question: &str,

@@ -68,7 +68,7 @@ Results are saved in the history for ten years by default, and deleted with it. 
 
 ### Public address
 
-Turned on under **Settings > Network**, or for one lookup with `slothbar-cli public-address`. SlothBar then asks `api.ipify.org` and `api6.ipify.org` ([ipify](https://www.ipify.org), which says that it keeps no logs) for the address they see. It asks once when the network changes and every 30 minutes, or five minutes after a failure. The request contains SlothBar's name and version. You can enter another service in `settings.toml`. Only encrypted services are accepted.
+Turned on under **Settings > Network**, or for one lookup with `slothbar-cli public-address`. SlothBar then asks `api.ipify.org` and `api6.ipify.org` ([ipify](https://www.ipify.org), which says that it keeps no logs) for the address they see. It asks once when the network changes and every 30 minutes, or five minutes after a failure. The request contains SlothBar's name and version. You can choose another service there. Only encrypted services are accepted.
 
 ### For all three
 
