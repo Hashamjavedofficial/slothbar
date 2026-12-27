@@ -475,13 +475,22 @@ fn probe_target(prober: &Arc<dyn Prober>, target: &ProbeTarget, deadline: Instan
         return finding;
     };
     let address = SocketAddr::new(address, target.port.unwrap_or(0));
+    // A shorter wait than `TIMEOUT` would count a slow answer as lost.
+    let time_for_probe =
+        |pause: Duration| deadline.saturating_duration_since(Instant::now()) >= pause + TIMEOUT;
+    if !time_for_probe(Duration::ZERO) {
+        finding.unusable = Some(
+            Unavailable::new(UnavailableKind::Error)
+                .with_detail("Looking up the name took too long for a check"),
+        );
+        return finding;
+    }
     for index in 0..PROBES {
         if index > 0 {
-            thread::sleep(SPACING);
-            // A shorter wait would count a slow answer as lost.
-            if deadline.saturating_duration_since(Instant::now()) < TIMEOUT {
+            if !time_for_probe(SPACING) {
                 break;
             }
+            thread::sleep(SPACING);
         }
         let outcome = match target.port {
             Some(_) => prober.connect(address, remaining(deadline)),

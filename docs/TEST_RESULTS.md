@@ -14,7 +14,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 | An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
 | Answers after 700 and 950 ms | 0% | 0%, with the right latency |
 
-**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 68 of 68, with 1 ignored.
+**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
 
 ## 27 December 2026, overlays and inspector
 
