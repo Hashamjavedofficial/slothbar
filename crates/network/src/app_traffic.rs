@@ -537,4 +537,24 @@ mod tests {
         drop(view);
         assert_eq!(traffic.status(), AppTrafficStatus::Off);
     }
+
+    #[test]
+    fn a_long_interval_does_not_end_the_helper() {
+        // "Network by application" can be measured every five minutes in Settings.
+        let sampling = slothbar_core::sampling::SamplingPolicy {
+            mode: slothbar_core::sampling::SamplingMode::Custom,
+            custom_millis: BTreeMap::from([(slothbar_core::Topic::ProcessNetwork, 300_000)]),
+            ..Default::default()
+        };
+        let interval = sampling.interval(slothbar_core::Topic::ProcessNetwork, false);
+        let traffic = AppTraffic::default();
+        traffic.lock().views = 1;
+        let _view = AppTrafficView(traffic.clone());
+        for second in 0..interval.as_secs() {
+            assert!(
+                traffic.add(report(1000, &[(1, 10, 1)])),
+                "ended after {second} of {interval:?}"
+            );
+        }
+    }
 }
