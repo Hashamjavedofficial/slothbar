@@ -21,6 +21,21 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
 
+## 27 December 2026, speed tests and public address in the window
+
+**Linux x64** (virtual machine, virtual display with one screen, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 446 passed, 0 failed, together with the independent history tests |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
+| A test started with the button in the release window, against LibreSpeed's own server program on a line limited to 100 Mbit/s | 99.3 Mbit/s down and 98.2 Mbit/s up. The speed and the data so far were shown during the test, and the result was in the database afterwards |
+| Choosing Measurement Lab | Used only after the question about published results was answered with yes |
+| An address of a LibreSpeed server | Used only after the button, not while it is typed |
+| Stopping a test, the comparison with the plan, the list of contacted servers and privacy mode | Automated tests of the window |
+
+**Not tested:** the public servers of Measurement Lab and ipify, Windows and macOS, and a screen reader.
+
 ## 27 December 2026, reports and data plans
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):

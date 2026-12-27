@@ -31,7 +31,7 @@ pub(crate) const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 pub struct SettingsPages {
     editor: layout::Editor,
     profiles: profiles::State,
-    new_target: String,
+    network: network::State,
     plans: plans::State,
     history: history::State,
 }
@@ -139,7 +139,7 @@ fn page(
     match section {
         Section::General => general(ui, view, &mut settings, actions),
         Section::Measuring => measuring::show(ui, view, &mut settings.sampling),
-        Section::Network => network::show(ui, view, &mut pages.new_target, &mut settings),
+        Section::Network => network::show(ui, view, &mut pages.network, &mut settings),
         Section::Plans => {
             plans::show(ui, view, &mut pages.plans, &mut settings.usage, actions);
         }

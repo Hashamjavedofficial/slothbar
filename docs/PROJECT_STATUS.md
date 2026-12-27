@@ -47,7 +47,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Email reports, a button for speeds per application, and releases. Speed tests and the public address appear in the network overlay, but can only be set up in the settings file so far.
+Email reports, a button for speeds per application, and releases.
 
 ## Next
 

@@ -2,13 +2,17 @@
 
 use egui::Ui;
 use slothbar_core::Topic;
-use slothbar_core::settings::{InterfaceSelection, ProbeTarget, QualitySettings, Settings};
+use slothbar_core::settings::{
+    InterfaceSelection, ProbeTarget, PublicAddressSettings, QualitySettings, Settings,
+    SpeedTestServer, SpeedTestSettings,
+};
 use slothbar_core::source::SourceId;
 use slothbar_theme::tokens::space;
 
-use super::section;
+use super::plans::optional_amount;
+use super::{profiles, section};
 use crate::View;
-use crate::controls::{button, caption, option_row, show_focus};
+use crate::controls::{button, caption, choice, field, note_below, option_row, show_focus};
 pub(super) use crate::dashboard::network::server_names;
 use crate::dashboard::network::{adapter_name, server_name};
 
@@ -21,7 +25,26 @@ enum Mode {
     Except,
 }
 
-pub(super) fn show(ui: &mut Ui, view: &View<'_>, new_target: &mut String, settings: &mut Settings) {
+/// What is typed or waiting for an answer on this page.
+#[derive(Debug, Default)]
+pub(super) struct State {
+    new_target: String,
+    /// The address of the user's own speed test server. It is contacted only once it is used, and
+    /// not while it is half typed.
+    speed_server: Option<String>,
+    /// Whether to ask before results are published by Measurement Lab.
+    publish: bool,
+}
+
+/// Who takes part in a speed test, without the address.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Server {
+    Nobody,
+    MLab,
+    Own,
+}
+
+pub(super) fn show(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut Settings) {
     let palette = view.palette;
     ui.label("Adapters in the total speed");
     ui.add_space(space::SM);
@@ -63,8 +86,41 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, new_target: &mut String, settin
     }
     if view.host.topics.contains(&Topic::Quality) {
         section(ui, view, "Internet quality");
-        quality(ui, view, new_target, &mut settings.quality);
+        quality(ui, view, &mut state.new_target, &mut settings.quality);
     }
+    section(ui, view, "Speed tests");
+    speed_test(ui, view, state, &mut settings.speed_test);
+    section(ui, view, "Internet plan");
+    let note = "The speeds that your provider promises. Speed tests are compared with them.";
+    ui.label(caption(note, palette));
+    ui.add_space(space::SM);
+    let plan = &mut settings.internet_plan;
+    for (name, speed) in [
+        ("Download", &mut plan.download),
+        ("Upload", &mut plan.upload),
+    ] {
+        field(ui, palette, name, |ui| {
+            let name = format!("{name} speed of the plan");
+            optional_amount(ui, view, &name, speed, (1e6, " Mbps"), "Not entered");
+        });
+    }
+    section(ui, view, "Addresses and names");
+    if view.host.topics.contains(&Topic::PublicAddress) {
+        let services = &settings.public_address;
+        let note = format!(
+            "Shows the address that other computers see. SlothBar asks {} when the network changes and every 30 minutes. That service sees your address, as any server does.",
+            address_services(services)
+        );
+        let on = &mut settings.public_address.enabled;
+        option_row(ui, palette, "Look up my public address", &note, on);
+    }
+    option_row(
+        ui,
+        palette,
+        "Show the name of the Wi-Fi network",
+        "The name can reveal where you are, and is never saved. Only Windows tells it so far.",
+        &mut settings.wifi_name,
+    );
 }
 
 pub(super) fn adapters(ui: &mut Ui, view: &View<'_>, ids: &mut Vec<SourceId>) {
@@ -99,6 +155,165 @@ pub(super) fn adapters(ui: &mut Ui, view: &View<'_>, ids: &mut Vec<SourceId>) {
             }
         });
     }
+}
+
+/// The services that tell the public address, by their host names.
+pub(super) fn address_services(settings: &PublicAddressSettings) -> String {
+    let host = |url: &str| {
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        rest.split(['/', '?', '#'])
+            .next()
+            .unwrap_or(rest)
+            .to_owned()
+    };
+    let hosts: Vec<String> = [&settings.v4_url, &settings.v6_url]
+        .into_iter()
+        .filter(|url| !url.is_empty())
+        .map(|url| host(url))
+        .collect();
+    hosts.join(" and ")
+}
+
+fn speed_test(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut SpeedTestSettings) {
+    let palette = view.palette;
+    let used = match &settings.server {
+        None => Server::Nobody,
+        Some(SpeedTestServer::MLab) => Server::MLab,
+        Some(SpeedTestServer::LibreSpeed(_)) => Server::Own,
+    };
+    let mut chosen = if state.speed_server.is_some() {
+        Server::Own
+    } else {
+        used
+    };
+    let before = chosen;
+    for (option, name, note) in [
+        (Server::Nobody, "No speed tests", ""),
+        (
+            Server::MLab,
+            "Measurement Lab",
+            "A public research project with servers around the world. It publishes every result together with your public IP address.",
+        ),
+        (
+            Server::Own,
+            "A LibreSpeed server",
+            "A server that you or someone you trust runs. SlothBar does not send it the results.",
+        ),
+    ] {
+        let radio = ui.radio_value(&mut chosen, option, name);
+        show_focus(ui, &radio, palette);
+        if !note.is_empty() {
+            note_below(ui, palette, note);
+        }
+        if option == Server::MLab {
+            ui.horizontal(|ui| {
+                ui.add_space(ui.spacing().icon_width);
+                let policy = "https://www.measurementlab.net/privacy/";
+                ui.hyperlink_to("Privacy policy of Measurement Lab", policy);
+            });
+        }
+    }
+    if chosen != before {
+        state.speed_server = None;
+        match chosen {
+            Server::Nobody => settings.server = None,
+            Server::MLab => state.publish = true,
+            Server::Own => state.speed_server = Some(String::new()),
+        }
+    }
+    if state.publish {
+        let question = "Let Measurement Lab publish your results?";
+        let detail = "Each test sends it your public IP address, SlothBar's name and version, and the results. It publishes all of that for anyone to see, and SlothBar cannot take it back.";
+        if let Some(agreed) = profiles::confirm(ui, view, question, detail, "Agree and use it") {
+            if agreed {
+                settings.server = Some(SpeedTestServer::MLab);
+            }
+            state.publish = false;
+        }
+    }
+    own_server(ui, view, state, settings);
+    if settings.server.is_none() {
+        return;
+    }
+    ui.add_space(space::SM);
+    field(ui, palette, "Automatic tests", |ui| {
+        let options = [
+            (0, "None".to_owned()),
+            (1, "Once a day".to_owned()),
+            (2, "Twice a day".to_owned()),
+            (3, "3 times a day".to_owned()),
+            (4, "4 times a day".to_owned()),
+        ];
+        choice(
+            ui,
+            palette,
+            "Automatic tests",
+            &options,
+            &mut settings.per_day,
+        );
+    });
+    field(ui, palette, "Data per test", |ui| {
+        let limit = egui::DragValue::new(&mut settings.limit_megabytes)
+            .range(SpeedTestSettings::LIMIT_RANGE)
+            .speed(10)
+            .prefix("at most ")
+            .suffix(" MB");
+        let limit = ui.add(limit);
+        show_focus(ui, &limit, palette);
+        let _ = limit.accessible_name("Most data per test, in megabytes");
+    });
+    if settings.per_day > 0 {
+        let most = settings.most_monthly_megabytes().saturating_mul(1_000_000);
+        let note = format!(
+            "Automatic tests run at random times and use up to {} in 30 days. On Windows they are left out on metered connections. On Linux and macOS SlothBar cannot tell, so choose none there if you pay by volume.",
+            view.settings.units.bytes(most)
+        );
+        ui.add(egui::Label::new(caption(note, palette)).wrap());
+    }
+}
+
+/// The address of the user's own server, which is used only after a click.
+fn own_server(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut SpeedTestSettings) {
+    let palette = view.palette;
+    let used = match &settings.server {
+        Some(SpeedTestServer::LibreSpeed(address)) => Some(address.clone()),
+        _ => None,
+    };
+    if used.is_none() && state.speed_server.is_none() {
+        return;
+    }
+    let mut typed = state
+        .speed_server
+        .clone()
+        .or_else(|| used.clone())
+        .unwrap_or_default();
+    ui.add_space(space::SM);
+    ui.horizontal_wrapped(|ui| {
+        let edit = egui::TextEdit::singleline(&mut typed)
+            .hint_text("https://speed.example.com/")
+            .desired_width(240.0);
+        let edit = ui.add(edit);
+        show_focus(ui, &edit, palette);
+        let _ = edit.accessible_name("Address of the LibreSpeed server");
+        let address = typed.trim().to_owned();
+        let changed = used.as_ref() != Some(&address);
+        state.speed_server = changed.then(|| typed.clone());
+        let host = address
+            .strip_prefix("https://")
+            .or_else(|| address.strip_prefix("http://"));
+        let valid = host.is_some_and(|host| !host.is_empty() && !host.starts_with('/'));
+        let use_it = ui.add_enabled_ui(changed && valid, |ui| {
+            button(ui, palette, "Use this server").clicked()
+        });
+        if use_it.inner {
+            settings.server = Some(SpeedTestServer::LibreSpeed(address));
+            state.speed_server = None;
+        } else if changed && !valid {
+            ui.label(caption("Write the whole address, with https://", palette));
+        } else if changed {
+            ui.label(caption("Not used yet", palette));
+        }
+    });
 }
 
 fn quality(ui: &mut Ui, view: &View<'_>, new_target: &mut String, quality: &mut QualitySettings) {

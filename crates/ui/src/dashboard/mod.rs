@@ -7,6 +7,7 @@ pub mod lanes;
 pub mod network;
 pub mod reports;
 pub mod side;
+pub mod speed;
 
 use egui::{Frame, Panel, ScrollArea, Ui};
 use slothbar_core::Topic;
@@ -127,6 +128,7 @@ impl Dashboard {
                 let cursor = self.timeline.cursor;
                 cursor.map(side::question).into_iter().collect()
             }
+            Tab::Network => vec![Question::SpeedTests],
             Tab::Reports => self.reports.questions(plans),
             _ => Vec::new(),
         }
@@ -161,12 +163,14 @@ impl Dashboard {
                 (requests.actions, requests.open)
             }
             Tab::Network => {
+                let mut actions = Vec::new();
                 let page = egui::CentralPanel::no_frame()
                     .frame(content)
                     .show(ui, |ui| {
-                        network::show(ui, view, &mut self.timeline, &mut self.network)
+                        let state = &mut self.network;
+                        network::show(ui, view, &mut self.timeline, state, &mut actions)
                     });
-                (Vec::new(), page.inner)
+                (actions, page.inner)
             }
             Tab::Hardware => {
                 egui::CentralPanel::no_frame()
