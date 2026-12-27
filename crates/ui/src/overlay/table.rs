@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
+use egui::text_edit::TextEditState;
 use egui::{
     Align2, Key, Rect, Role, ScrollArea, Sense, Stroke, TextEdit, TextureHandle, UiBuilder,
     WidgetInfo, pos2, vec2,
@@ -348,6 +349,9 @@ pub(crate) struct TableState {
     pointer_inside: bool,
     scroll_to_selected: bool,
     focus_search: bool,
+    /// egui still remembers the previous table with this identity until these are done.
+    reset_search: bool,
+    reset_scroll: bool,
 }
 
 impl TableState {
@@ -362,6 +366,8 @@ impl TableState {
             pointer_inside: false,
             scroll_to_selected: false,
             focus_search: false,
+            reset_search: true,
+            reset_scroll: true,
         }
     }
 
@@ -688,56 +694,57 @@ pub(crate) fn table(
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
-            ScrollArea::vertical()
-                .id_salt("rows")
-                .auto_shrink(false)
-                .show_viewport(ui, |ui, viewport| {
-                    let height = row_height * total_rows as f32;
-                    ui.set_height(height);
-                    let top = ui.max_rect().top();
-                    if let Some(index) = scroll_to {
-                        let y = top + index as f32 * row_height;
-                        ui.scroll_to_rect(
-                            Rect::from_min_size(pos2(rect.left(), y), vec2(1.0, row_height)),
-                            None,
-                        );
-                    }
-                    let first = (viewport.top() / row_height).max(0.0) as usize;
-                    let end = ((viewport.bottom() / row_height).ceil() as usize).min(total_rows);
-                    let visible = first..end.max(first);
-                    for index in visible {
-                        let line = Rect::from_min_size(
-                            pos2(rect.left(), top + index as f32 * row_height),
-                            vec2(rect.width(), row_height),
-                        );
-                        let row_canvas = Canvas {
-                            ui: &mut *ui,
-                            p,
-                            rect,
-                            y: line.top(),
-                        };
-                        let Some(row) = rows.get(index) else {
-                            if let Some((name, cells)) = &view.last_row {
-                                draw_last_row(&row_canvas, line, name, cells, &edges, name_right);
-                            }
-                            continue;
-                        };
-                        let selected = selected_index == Some(index);
-                        let toggled = draw_row(
-                            &row_canvas,
-                            line,
-                            *row,
-                            &mut view,
-                            state,
-                            &edges,
-                            name_right,
-                            (selected, selected && table_focused),
-                        );
-                        if let Some(toggled) = toggled {
-                            clicked = Some((TableState::id(view.apps, *row), toggled));
+            let mut area = ScrollArea::vertical().id_salt("rows").auto_shrink(false);
+            if std::mem::take(&mut state.reset_scroll) {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            area.show_viewport(ui, |ui, viewport| {
+                let height = row_height * total_rows as f32;
+                ui.set_height(height);
+                let top = ui.max_rect().top();
+                if let Some(index) = scroll_to {
+                    let y = top + index as f32 * row_height;
+                    ui.scroll_to_rect(
+                        Rect::from_min_size(pos2(rect.left(), y), vec2(1.0, row_height)),
+                        None,
+                    );
+                }
+                let first = (viewport.top() / row_height).max(0.0) as usize;
+                let end = ((viewport.bottom() / row_height).ceil() as usize).min(total_rows);
+                let visible = first..end.max(first);
+                for index in visible {
+                    let line = Rect::from_min_size(
+                        pos2(rect.left(), top + index as f32 * row_height),
+                        vec2(rect.width(), row_height),
+                    );
+                    let row_canvas = Canvas {
+                        ui: &mut *ui,
+                        p,
+                        rect,
+                        y: line.top(),
+                    };
+                    let Some(row) = rows.get(index) else {
+                        if let Some((name, cells)) = &view.last_row {
+                            draw_last_row(&row_canvas, line, name, cells, &edges, name_right);
                         }
+                        continue;
+                    };
+                    let selected = selected_index == Some(index);
+                    let toggled = draw_row(
+                        &row_canvas,
+                        line,
+                        *row,
+                        &mut view,
+                        state,
+                        &edges,
+                        name_right,
+                        (selected, selected && table_focused),
+                    );
+                    if let Some(toggled) = toggled {
+                        clicked = Some((TableState::id(view.apps, *row), toggled));
                     }
-                });
+                }
+            });
         });
     if let Some((id, toggled)) = clicked {
         state.selected = Some(id);
@@ -774,10 +781,15 @@ fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
         p.text_tertiary,
     );
     let field = Rect::from_min_max(rect.min + vec2(28.0, 0.0), rect.max - vec2(26.0, 0.0));
+    let id = canvas.ui.scope_id().with("search");
+    if std::mem::take(&mut state.reset_search) {
+        // Otherwise undo would bring back what was searched for before.
+        TextEditState::default().store(canvas.ui.ctx(), id);
+    }
     let response = canvas.ui.put(
         field,
         TextEdit::singleline(&mut state.search)
-            .id(canvas.ui.scope_id().with("search"))
+            .id(id)
             .hint_text(
                 egui::RichText::new("Search applications")
                     .font(data_font(text::TABLE))
@@ -795,7 +807,7 @@ fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
     if std::mem::take(&mut state.focus_search) {
         response.request_focus();
         // Continue after the letter that started the search.
-        if let Some(mut edit) = egui::text_edit::TextEditState::load(canvas.ui.ctx(), response.id) {
+        if let Some(mut edit) = TextEditState::load(canvas.ui.ctx(), response.id) {
             let end = egui::text::CCursor::new(state.search.chars().count());
             edit.cursor
                 .set_char_range(Some(egui::text::CCursorRange::one(end)));

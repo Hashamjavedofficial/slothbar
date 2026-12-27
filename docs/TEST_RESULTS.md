@@ -40,7 +40,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:** programs that end between two samples used 28% of the processor, and the process list showed 0.9% without a note. Six other faults are corrected: [packet loss of single targets](#27-december-2026-internet-quality-against-known-delay-and-loss), and [memory, processor share, disk rates and process identity](#27-december-2026-corrections-after-the-accuracy-check).
+**Found and corrected:** programs that end between two samples used 28% of the processor, and the process list showed 0.9% without a note. The list cannot contain them, so the CPU overlay now says how much is not listed. Six other faults are corrected: [packet loss of single targets](#27-december-2026-internet-quality-against-known-delay-and-loss), and [memory, processor share, disk rates and process identity](#27-december-2026-corrections-after-the-accuracy-check).
 
 **Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
 

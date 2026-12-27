@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use egui::{Align2, Color32, Rect, Sense, pos2, vec2};
+use slothbar_core::applications::Application;
 use slothbar_core::layout::Metric as LayoutMetric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind};
 use slothbar_core::sample::{CoreKind, ProcessKey};
@@ -925,7 +926,7 @@ fn applications(
     let recorded;
     let mut footer = content.footer.clone();
     let mut last_row = None;
-    let apps: &[slothbar_core::applications::Application] = if let Some(at) = window.cursor {
+    let apps: &[Application] = if let Some(at) = window.cursor {
         match past::at(
             inputs.activity,
             at,
@@ -1018,6 +1019,12 @@ fn applications(
             how.to_owned()
         };
     }
+    if window.kind == OverlayKind::Cpu
+        && window.cursor.is_none()
+        && let Some(unlisted) = unlisted_cpu(apps, inputs)
+    {
+        footer = format!("{unlisted:.0}% is not listed, such as short programs and system work");
+    }
 
     let memory = inputs
         .snapshot
@@ -1105,6 +1112,25 @@ fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>) -> Option<Notice> {
         _ => "Use per application is not reported".to_owned(),
     };
     Some(notice)
+}
+
+/// The part of the processor use that no listed application explains, in percent. Programs that
+/// start and end between two samples are in the total but never in the list.
+///
+/// The total and the applications are not measured at the same instant, so a small difference
+/// means nothing and is left out.
+fn unlisted_cpu(apps: &[Application], inputs: &Inputs<'_>) -> Option<f32> {
+    const NOTABLE: f32 = 5.0;
+    let max_age = inputs.settings.sampling.max_age(Topic::Cpu);
+    let cpu = inputs.snapshot.cpu.fresh(inputs.now, max_age);
+    let total = *cpu.value()?.utilization.value()?;
+    let mut measured = apps
+        .iter()
+        .filter_map(|app| app.usage.cpu.value().copied())
+        .peekable();
+    measured.peek()?;
+    let unlisted = total - measured.sum::<f32>();
+    (unlisted >= NOTABLE).then_some(unlisted)
 }
 
 fn unattributed(
