@@ -312,7 +312,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     if !has("driver") {
         let mut event_loop = EventLoop::with_user_event().build()?;
-        return Ok(slothbar_window::run(&mut event_loop, start)?);
+        return Ok(slothbar_window::run(&mut event_loop, None, start)?);
     }
     let options = eframe::NativeOptions {
         viewport: buttons_window(),

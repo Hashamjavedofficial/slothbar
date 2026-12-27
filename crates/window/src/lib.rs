@@ -1,11 +1,10 @@
-//! Small egui windows drawn by the processor.
+//! Egui windows drawn by the processor.
 //!
-//! A graphics driver takes tens of megabytes and a noticeable time to start, which is out of
-//! proportion for one overlay. This crate shows egui viewports without loading one. The main window
-//! still uses eframe, and both take turns on the same event loop.
+//! A graphics driver takes tens of megabytes and a noticeable time to start, and SlothBar's windows
+//! are mostly still. This crate shows egui viewports without loading one.
 
 mod host;
 mod raster;
 
 pub use eframe::UserEvent;
-pub use host::{Program, prepare, run};
+pub use host::{Program, RunError, prepare, run};

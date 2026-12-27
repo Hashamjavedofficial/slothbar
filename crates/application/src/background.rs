@@ -1,7 +1,7 @@
 //! Everything that keeps running while no window is open.
 //!
-//! [`Background`] lives in `main` and outlasts the window. Closing the window frees its graphics
-//! memory, while the engine, the recorder and the tray icon continue. See [`Background::wait`].
+//! [`Background`] lives in `main` and outlasts the window. Closing the window frees its memory,
+//! while the engine, the recorder and the tray icon continue. See [`Background::wait`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;

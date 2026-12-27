@@ -3698,6 +3698,7 @@ dependencies = [
  "egui",
  "egui-winit",
  "softbuffer",
+ "thiserror 2.0.24",
  "tracing",
  "winit",
 ]

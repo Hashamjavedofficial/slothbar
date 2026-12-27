@@ -494,7 +494,7 @@ impl App {
     }
 }
 
-/// With the main window, which the graphics driver draws.
+/// On macOS, where one window stays for as long as SlothBar runs.
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
         self.handle(context);
@@ -514,7 +514,8 @@ impl eframe::App for App {
     }
 }
 
-/// Without the main window, only overlays and the floating widget.
+/// Everywhere else. Without the main window there are only overlays and the floating widget, and
+/// nobody sees `ui`.
 impl slothbar_window::Program for App {
     fn frame(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();

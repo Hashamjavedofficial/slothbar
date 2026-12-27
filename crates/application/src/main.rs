@@ -174,30 +174,35 @@ fn run_window(
             main_window,
         )
     };
-    let result = if main_window.is_some() || STAYS_HIDDEN {
+    let builder = egui::ViewportBuilder::default()
+        .with_title(NAME)
+        .with_app_id("slothbar")
+        .with_inner_size(SIZE)
+        .with_min_inner_size(MIN_SIZE)
+        .with_visible(main_window.is_some());
+    let result: Result<(), Box<dyn Error + Send + Sync>> = if STAYS_HIDDEN {
         let options = eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default()
-                .with_app_id("slothbar")
-                .with_inner_size(SIZE)
-                .with_min_inner_size(MIN_SIZE)
-                .with_visible(main_window.is_some()),
+            viewport: builder,
             ..Default::default()
         };
         let creator = Box::new(|creation: &eframe::CreationContext<'_>| {
             Ok(Box::new(start(&creation.egui_ctx)) as Box<dyn eframe::App>)
         });
         let mut window = eframe::create_native(NAME, options, creator, event_loop);
-        event_loop.run_app_on_demand(&mut window)
+        match event_loop.run_app_on_demand(&mut window) {
+            // eframe only logs the reason.
+            Ok(()) if !started.get() => {
+                Err("the window could not be opened. OpenGL 2.1 or later is needed".into())
+            }
+            result => result.map_err(Into::into),
+        }
     } else {
         // A graphics driver would take more memory than everything else together.
-        slothbar_window::run(event_loop, start)
+        let main_window = main_window.map(|_| builder);
+        slothbar_window::run(event_loop, main_window, start).map_err(Into::into)
     };
     background.borrow().waker.set_window(None);
     result?;
-    if !started.get() {
-        // eframe only logs the reason.
-        return Err("the window could not be opened. OpenGL 2.1 or later is needed".into());
-    }
     let ending = *ending.borrow();
     Ok(ending)
 }
