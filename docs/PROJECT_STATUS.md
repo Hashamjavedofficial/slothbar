@@ -32,7 +32,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
-| Taskbar strip and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Taskbar strip and tray icon | Missing | Windows: run on one Windows 11 computer with one display, other situations only under Wine. macOS: missing |
 | Starting at sign-in | Missing | Windows: written, with a switch in Settings, not run on Windows. macOS: missing |
 | Showing a notification | Missing | Windows: written, not run on Windows, and nothing in the program uses it yet. macOS: missing |
 
@@ -46,6 +46,6 @@ History page, quotas, reports, speeds per application, speed tests, public IP ad
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Try the strip and tray icon on that computer, with several displays and scales.
+5. Try the strip on that computer with an Explorer restart, a taskbar that hides itself, several displays and scales.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

@@ -15,7 +15,8 @@
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
 | Closing the window quits on desktops without a tray, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
-| The Windows strip was tested only with a stand-in taskbar | It may look or behave differently on a real one | Tests on real Windows 11 |
+| The Windows strip was tested on one real Windows 11 computer, with one display and the taskbar at the bottom | Other edges, several displays and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
+| An open overlay takes about 120 MB of private memory on Windows and needs 0.25 to 0.5 seconds to open | Over the budget of 75 MB and 100 ms | Find out what the graphics driver takes, and compare other ways to draw |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |

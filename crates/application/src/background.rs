@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
@@ -19,6 +19,7 @@ use slothbar_core::{
 };
 use slothbar_network::{SharedQuality, SharedSelection};
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
+use slothbar_platform::bell::Bell;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
@@ -34,15 +35,14 @@ use crate::tray::{Request, TrayIcon};
 const TRAY_GRACE: Duration = Duration::from_secs(15);
 
 /// Wakes whichever part of the application is waiting: the open window, or `main`.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Waker {
     shared: Arc<WakerState>,
 }
 
-#[derive(Default)]
 struct WakerState {
     pending: Mutex<Pending>,
-    changed: Condvar,
+    bell: Bell,
 }
 
 #[derive(Default)]
@@ -53,6 +53,15 @@ struct Pending {
 }
 
 impl Waker {
+    fn new() -> Result<Self, ShellError> {
+        Ok(Self {
+            shared: Arc::new(WakerState {
+                pending: Mutex::default(),
+                bell: Bell::new()?,
+            }),
+        })
+    }
+
     /// Reports a change. Several changes close together cause one repaint.
     pub fn wake(&self) {
         let mut pending = self.lock();
@@ -61,7 +70,7 @@ impl Waker {
             window.request_repaint_after(Duration::from_millis(50));
         }
         drop(pending);
-        self.shared.changed.notify_all();
+        self.shared.bell.ring();
     }
 
     /// Reports new measurements, which the strip on the taskbar shows too.
@@ -84,28 +93,13 @@ impl Waker {
 
     /// Waits for a change since the last wait, or until `deadline`.
     fn wait(&self, deadline: Option<Instant>) {
-        let mut pending = self.lock();
-        while !pending.woken {
-            pending = match deadline {
-                None => self
-                    .shared
-                    .changed
-                    .wait(pending)
-                    .unwrap_or_else(PoisonError::into_inner),
-                Some(deadline) => {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    if left.is_zero() {
-                        break;
-                    }
-                    self.shared
-                        .changed
-                        .wait_timeout(pending, left)
-                        .unwrap_or_else(PoisonError::into_inner)
-                        .0
-                }
-            };
+        while !std::mem::take(&mut self.lock().woken) {
+            let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+            if left.is_some_and(|left| left.is_zero()) {
+                break;
+            }
+            self.shared.bell.wait(left);
         }
-        pending.woken = false;
     }
 
     fn as_wake(&self) -> Wake {
@@ -154,7 +148,7 @@ impl Background {
     /// Starts monitoring. Returns `None` if another copy is running, after asking it to open.
     pub fn start() -> Result<Option<Self>, Box<dyn Error + Send + Sync>> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-        let waker = Waker::default();
+        let waker = Waker::new()?;
         let mut notices = Vec::new();
         let directory = data_directory().map_err(|error| notices.push(error)).ok();
 
@@ -625,7 +619,7 @@ mod tests {
 
     #[test]
     fn a_wake_before_the_wait_is_not_lost() {
-        let waker = Waker::default();
+        let waker = Waker::new().expect("a waker");
         waker.wake();
         waker.wait(None);
 

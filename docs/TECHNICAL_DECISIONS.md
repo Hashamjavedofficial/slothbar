@@ -80,13 +80,17 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
 
+**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. An Explorer restart and other edges have not been tried there.
+
 **Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
 
 ## 16. The strip is drawn in software, without egui (2026-12-27, decision D3, provisional)
 
 **Why:** an open egui window took 49 MB more private memory than the strip in the first comparison, which is more than the whole background budget of 35 MB. The strip uses `vello_cpu` and `skrifa`, which egui already brings in for text, and draws only when something visible changed. Settings shows the same picture, so the preview cannot differ from the taskbar.
 
-**Not proven:** the comparison ran under Wine with software graphics. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-taskbar-strip-under-wine).
+**Seen on real Windows:** the strip and tray use 27 to 29 MB of private memory, and 121 to 122 MB while an egui overlay is open. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+
+**Not proven:** the strip itself drawn by egui was compared only under Wine with software graphics.
 
 ## 17. Notifications go through the tray icon (2026-12-27)
 

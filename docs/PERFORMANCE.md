@@ -78,6 +78,24 @@ Release build for Windows under Wine 9 on the first virtual machine, one-second 
 
 This build came before the Windows graphics collector. With it, the same background state takes 78 MB of private and 148 MB of proportional memory under Wine, because asking for graphics devices loads Wine's software renderer. Whether real Windows loads anything comparable has to be measured there.
 
+### 27 December 2026, first runs on real Windows
+
+Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200, 12 logical processors, one 1920 × 1080 display, 53-pixel taskbar) with one-second sampling. The laptop was in normal use, with other programs busy. Three runs, with samples of 10 to 40 seconds. Processor time comes from Windows' own count for the process.
+
+| State | CPU | Private memory | Private working set | Working set |
+|---|---|---|---|---|
+| Strip and tray icon, no window | 0.11%, 0.11%, 0.10% | 28, 27, 29 MB | 24 MB (one run) | 58 MB (one run) |
+| CPU overlay open | 0.30%, 0.40%, 0.27% | 122, 121, 122 MB | 100 MB (one run) | 176 MB (one run) |
+| 1 to 17 seconds after closing it | 1.73%, 0.12%, 0.14% | 46, 47, 45 MB | Not reliable | 89 MB (one run) |
+
+The overlay window appeared 501, 251 and 304 ms after the click. That is the window, not the first useful frame.
+
+**How to read this:** the background state is within the processor budget. For memory it depends on the count: private memory and the private working set are within 35 MB, and the whole working set, which includes system libraries shared with other programs, is not. An open overlay is over its memory budget of 75 MB, and it opens more slowly than the budget of 100 ms.
+
+**Not explained:** in the second run, processor use rose to 3.05% for about 20 seconds, starting 11 to 21 seconds after the overlay was closed. In that time the drawing thread was busy and memory was as high as with an open overlay, so an overlay was probably open and in use. The script did not record the windows. The 1.73% in the first run may have the same cause.
+
+**Found:** the invisible parent window of the overlays was not destroyed after they closed. It is now. How much of the 17 MB that stay after closing belonged to it has to be measured again.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.

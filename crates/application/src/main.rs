@@ -20,7 +20,7 @@ use std::rc::Rc;
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
 use tracing_subscriber::EnvFilter;
 
-use crate::app::{App, Destination, Ending, MIN_SIZE, SIZE, STAYS_HIDDEN};
+use crate::app::{App, Destination, Ending, MIN_SIZE, NAME, SIZE, STAYS_HIDDEN};
 use crate::background::Background;
 use crate::surfaces::Surfaces;
 use crate::tray::Request;
@@ -151,7 +151,7 @@ fn run_window(
     };
     let ending = Rc::new(RefCell::new(Ending::default()));
     let result = eframe::run_native(
-        "SlothBar",
+        NAME,
         options,
         Box::new(|context| {
             Ok(Box::new(App::new(
