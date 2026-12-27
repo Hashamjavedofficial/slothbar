@@ -11,6 +11,8 @@ Only checks that were run are listed. A passing build proves that the code compi
 | `slothbar-cli app-traffic` with two IDs, one of a running program | Its speed and total, the rest unattributed | 94 to 97 KB/s each way for both, close to the 100 KB/s that the loop aims at |
 | SlothBar ends, or is ended by force | The helper ends | Gone within two seconds |
 | SlothBar is frozen | The helper gives up | Gone after 8 to 12 seconds. The first version stayed, because the pipe's buffer hid the hang |
+| Measuring is paused while the speeds are open | The helper ends and stays away | Gone about two seconds later, with the reason shown |
+| The helper fails while SlothBar is frozen | The helper gives up | Gone after 4 to 5 seconds in three runs |
 | A second copy measures at the same time | A reason | "Another copy of SlothBar is measuring already" |
 | The helper is missing, or cannot record events | A reason | Correct for both |
 | Pipe: wrong process at the other end, silence, a second pipe of the same name | Refused, timeout, refused | Passed |
