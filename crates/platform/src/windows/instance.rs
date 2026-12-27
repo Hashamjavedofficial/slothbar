@@ -4,10 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForMultipleObjects,
+    CreateEventW, CreateMutexW, INFINITE, ResetEvent, SetEvent, WaitForMultipleObjects,
+    WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 use windows::core::{PCWSTR, w};
@@ -21,6 +23,8 @@ struct Running {
     requested: Arc<AtomicBool>,
     stop: Arc<Owned>,
     waiter: Option<JoinHandle<()>>,
+    /// Tells the other copy that this one opens its window.
+    answer: Owned,
     // Closing the mutex lets another copy start.
     _mutex: Owned,
     // Tells the installer that a copy is running, whatever its data folder is.
@@ -30,29 +34,53 @@ struct Running {
 /// The installer looks for this name. Keep the two the same.
 const MARK: PCWSTR = w!(r"Local\SlothBar.Instance");
 
+/// How long another copy may take to answer. Closing can take two seconds, and the window cannot
+/// answer while it draws.
+const PATIENCE: Duration = Duration::from_secs(5);
+/// How long to wait for an answer before looking again whether the other copy is still there.
+const ATTEMPT_MILLIS: u32 = 100;
+
 pub(super) fn claim(data_directory: &Path, wake: Wake) -> Result<Claim, ShellError> {
     let name = name(data_directory);
     let mutex_name = wide(format!("{name}-running"));
-    let event_name = wide(format!("{name}-open"));
-    // SAFETY: the names are terminated strings that outlive the calls. `GetLastError` directly
-    // follows the call it belongs to.
-    let (mutex, existed) = unsafe {
-        let mutex = CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())).map_err(system)?;
-        (Owned(mutex), GetLastError() == ERROR_ALREADY_EXISTS)
-    };
-    // Whichever copy comes first creates the event, so a request is never lost.
-    // SAFETY: as above. The event resets itself after waking one waiter.
-    let open = Arc::new(Owned(
-        unsafe { CreateEventW(None, false, false, PCWSTR(event_name.as_ptr())) }.map_err(system)?,
-    ));
-    if existed {
-        // SAFETY: the event is open. The user has just started this copy, so it may pass on the
+    // Both reset themselves after waking one waiter.
+    let open = Arc::new(event(&format!("{name}-open"))?);
+    let answer = event(&format!("{name}-answer"))?;
+    let deadline = Instant::now() + PATIENCE;
+    let mutex = loop {
+        // SAFETY: the name is a terminated string that outlives the call. `GetLastError` directly
+        // follows the call it belongs to.
+        let (mutex, existed) = unsafe {
+            let mutex = CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())).map_err(system)?;
+            (Owned(mutex), GetLastError() == ERROR_ALREADY_EXISTS)
+        };
+        if !existed {
+            break mutex;
+        }
+        // Held any longer, it would look like a running copy to others.
+        drop(mutex);
+        // SAFETY: both events are open. The user has just started this copy, so it may pass on the
         // right to come to the front.
-        unsafe {
+        let answered = unsafe {
             let _ = AllowSetForegroundWindow(ASFW_ANY);
             SetEvent(open.0).map_err(system)?;
+            WaitForSingleObject(answer.0, ATTEMPT_MILLIS) == WAIT_OBJECT_0
+        };
+        if answered {
+            return Ok(Claim::AlreadyRunning);
         }
-        return Ok(Claim::AlreadyRunning);
+        // A copy that is closing never answers, and its mutex is gone soon.
+        if Instant::now() >= deadline {
+            // Two copies would record the same traffic twice.
+            tracing::warn!("SlothBar is running and did not answer");
+            return Ok(Claim::AlreadyRunning);
+        }
+    };
+    // Requests that the last copy did not take. Whoever sent them asks again, or is this copy.
+    // SAFETY: both events are open.
+    unsafe {
+        ResetEvent(open.0).map_err(system)?;
+        ResetEvent(answer.0).map_err(system)?;
     }
 
     // SAFETY: the name is a constant. Only the installer needs the mark, so it may fail.
@@ -82,14 +110,30 @@ pub(super) fn claim(data_directory: &Path, wake: Wake) -> Result<Claim, ShellErr
         requested,
         stop,
         waiter: Some(waiter),
+        answer,
         _mutex: mutex,
         _mark: mark,
     })))
 }
 
+fn event(name: &str) -> Result<Owned, ShellError> {
+    let name = wide(name);
+    // SAFETY: the name is a terminated string that outlives the call.
+    let event = unsafe { CreateEventW(None, false, false, PCWSTR(name.as_ptr())) };
+    event.map(Owned).map_err(system)
+}
+
 impl Instance for Running {
     fn open_requested(&mut self) -> bool {
-        self.requested.swap(false, Ordering::AcqRel)
+        let requested = self.requested.swap(false, Ordering::AcqRel);
+        if requested {
+            // Only here is it certain that the application still acts on requests.
+            // SAFETY: the event is open.
+            if let Err(error) = unsafe { SetEvent(self.answer.0) } {
+                tracing::warn!(%error, "the other copy got no answer");
+            }
+        }
+        requested
     }
 }
 
@@ -124,30 +168,66 @@ fn name(directory: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, Instant};
+    use std::path::PathBuf;
+    use std::thread;
 
     use super::*;
 
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("slothbar-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("creates a folder");
+        folder
+    }
+
+    fn only(claim: Claim) -> Box<dyn Instance> {
+        match claim {
+            Claim::Only(instance) => instance,
+            Claim::AlreadyRunning => panic!("no other copy is running"),
+        }
+    }
+
+    fn quiet_claim(folder: &Path) -> Claim {
+        claim(folder, Arc::new(|| {})).expect("claims")
+    }
+
     #[test]
     fn a_second_copy_asks_the_first_to_open_and_a_later_one_can_start() {
-        let directory = std::env::temp_dir().join(format!("slothbar-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("creates a folder");
-        let wake: Wake = Arc::new(|| {});
-        let Ok(Claim::Only(mut first)) = claim(&directory, Arc::clone(&wake)) else {
-            panic!("the first copy must start");
-        };
+        let folder = folder("second");
+        let mut first = only(quiet_claim(&folder));
         assert!(!first.open_requested());
-        assert!(matches!(
-            claim(&directory, Arc::clone(&wake)),
-            Ok(Claim::AlreadyRunning)
-        ));
-        let deadline = Instant::now() + Duration::from_secs(5);
+
+        let started = Instant::now();
+        let second = thread::spawn({
+            let folder = folder.clone();
+            move || matches!(quiet_claim(&folder), Claim::AlreadyRunning)
+        });
         while !first.open_requested() {
-            assert!(Instant::now() < deadline, "the request did not arrive");
-            std::thread::sleep(Duration::from_millis(5));
+            assert!(started.elapsed() < PATIENCE, "the request did not arrive");
+            thread::sleep(Duration::from_millis(5));
         }
+        assert!(second.join().expect("claims"));
+        assert!(started.elapsed() < PATIENCE, "the answer did not arrive");
+
         drop(first);
-        assert!(matches!(claim(&directory, wake), Ok(Claim::Only(_))));
-        let _ = std::fs::remove_dir(&directory);
+        drop(only(quiet_claim(&folder)));
+        let _ = std::fs::remove_dir(&folder);
+    }
+
+    #[test]
+    fn a_start_while_the_last_copy_is_closing_is_not_lost() {
+        let folder = folder("closing");
+        let closing = only(quiet_claim(&folder));
+        let next = thread::spawn({
+            let folder = folder.clone();
+            move || only(quiet_claim(&folder))
+        });
+        // It still listens, and nobody acts on the request any more.
+        thread::sleep(Duration::from_millis(300));
+        assert!(!next.is_finished());
+        drop(closing);
+        let mut next = next.join().expect("becomes the only copy");
+        assert!(!next.open_requested(), "it asked itself to open");
+        drop(next);
+        let _ = std::fs::remove_dir(&folder);
     }
 }
