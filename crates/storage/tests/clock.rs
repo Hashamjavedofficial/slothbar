@@ -1,5 +1,7 @@
 //! Breaks, wrong dates and the rules that decide when old history may expire.
 
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use slothbar_core::sample::{
@@ -140,19 +142,18 @@ fn a_clock_that_is_often_wrong_does_not_become_trusted() {
     }
 }
 
-/// Which programs ran is private, so it goes on time even after a break.
-#[test]
-fn application_history_expires_while_the_date_is_in_doubt() {
+/// Records `history` for two minutes from [`NOW`] on, while a program with a telling name runs.
+fn record_applications(history: History) -> Recorder {
     let options = RecorderOptions {
         applications: true,
         ..RecorderOptions::default()
     };
-    let mut recorder = Recorder::with_options(with_old_row(), SessionId(2), options, || None);
+    let mut recorder = Recorder::with_options(history, SessionId(2), options, || None);
     for second in 0..120_i64 {
         let payload = ProcessTable {
             processes: vec![ProcessSample {
                 key: ProcessKey { pid: 1, start: 1 },
-                name: "editor".into(),
+                name: "telling-name".into(),
                 ..ProcessSample::default()
             }],
         };
@@ -168,15 +169,72 @@ fn application_history_expires_while_the_date_is_in_doubt() {
         recorder.observe(&update).expect("records");
     }
     recorder.flush().expect("writes");
-    let saved = |recorder: &Recorder| {
-        recorder
-            .with_history(|history| history.preview_deletion(DeleteScope::Applications))
-            .expect("reads")
-            .application_rows
-    };
-    assert!(saved(&recorder) > 0);
+    recorder
+}
+
+fn application_rows(history: &History) -> u64 {
+    history
+        .preview_deletion(DeleteScope::Applications)
+        .expect("reads")
+        .application_rows
+}
+
+/// Which programs ran is private, so it goes on time even after a break.
+#[test]
+fn application_history_expires_while_the_date_is_in_doubt() {
+    let mut recorder = record_applications(with_old_row());
+    assert!(recorder.with_history(application_rows) > 0);
     let mut monotonic = 120_000;
     run(&mut recorder, &mut monotonic, NOW + 30 * DAY, 30);
-    assert_eq!(saved(&recorder), 0);
+    assert_eq!(recorder.with_history(application_rows), 0);
     assert_eq!(received(&recorder, "wifi"), 500, "the date was trusted");
+}
+
+/// Copies stay until the user deletes history, so the private part must go from them too.
+#[test]
+fn application_history_expires_in_copies() {
+    let folder = tempfile::tempdir().expect("creates a directory");
+    let path = folder.path().join("history.db");
+    let mut recorder = record_applications(History::open(&path).expect("opens"));
+    let mut monotonic = 120_000;
+    run(&mut recorder, &mut monotonic, NOW + 2 * MINUTE, 3);
+    recorder.flush().expect("writes");
+    recorder
+        .with_history(History::back_up)
+        .expect("makes a backup");
+    recorder.restore_backup().expect("restores");
+    let copy = path.with_file_name("history.before-restore.db");
+    let update_copy = path.with_file_name("history.v2.db");
+    let damaged = path.with_file_name("history.damaged.db");
+    for other in [&update_copy, &damaged] {
+        fs::copy(&copy, other).expect("copies");
+    }
+    // Not a database at all, which must not stop the cleanup.
+    fs::write(path.with_file_name("history.v1.db"), "nonsense").expect("writes");
+    let mentions = |file: &Path| {
+        let bytes = fs::read(file).expect("reads");
+        bytes
+            .windows("telling-name".len())
+            .any(|part| part == b"telling-name")
+    };
+    let traffic = |file: &Path| {
+        History::open_read_only(file)
+            .and_then(|history| history.traffic_total(&SourceId::new("lan"), i64::MIN, i64::MAX))
+            .expect("reads")
+            .0
+    };
+    let evidence = fs::read(&damaged).expect("reads");
+    assert!(mentions(&copy) && mentions(&update_copy));
+    let before = traffic(&copy);
+    assert!(before > 0);
+
+    run(&mut recorder, &mut monotonic, NOW + 6 * DAY, 70);
+    assert!(mentions(&copy), "too early");
+    run(&mut recorder, &mut monotonic, NOW + 8 * DAY, 70);
+    assert_eq!(recorder.with_history(application_rows), 0);
+    for file in [&copy, &update_copy] {
+        assert!(!mentions(file), "{} still has it", file.display());
+        assert_eq!(traffic(file), before);
+    }
+    assert!(fs::read(&damaged).expect("reads") == evidence);
 }

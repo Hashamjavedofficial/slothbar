@@ -1,6 +1,7 @@
 use std::fs;
+use std::path::Path;
 
-use rusqlite::{Transaction, params};
+use rusqlite::{Connection, OpenFlags, Transaction, params};
 use slothbar_core::SourceId;
 use slothbar_core::usage::Retention;
 
@@ -96,7 +97,8 @@ impl History {
         self.expire_applications(now, retention)
     }
 
-    /// Deletes application history that is past its retention.
+    /// Deletes application history that is past its retention, also from the copies made before a
+    /// restore or an update. The daily backup is replaced soon, and a damaged file stays as it is.
     ///
     /// # Errors
     ///
@@ -111,6 +113,14 @@ impl History {
         let before = (now.div_euclid(DAY_MILLIS) - days) * MINUTES_PER_DAY;
         delete_applications(&transaction, before)?;
         transaction.commit()?;
+        if let Some(path) = &self.path {
+            for copy in recovery::intact_copies(path)? {
+                // An unreadable copy must not stop the cleanup of the history itself.
+                if let Err(error) = expire_applications_in_copy(&copy, before) {
+                    tracing::warn!(%error, "a copy keeps old application history");
+                }
+            }
+        }
         Ok(())
     }
 
@@ -322,6 +332,27 @@ fn roll_up(
             &format!("DELETE FROM {table}_{from} WHERE {from} < ?1"),
             [cutoff],
         )?;
+    }
+    Ok(())
+}
+
+fn expire_applications_in_copy(copy: &Path, before: i64) -> Result<(), StorageError> {
+    // Copies hardly ever have something to delete, so look without changing the file.
+    let has_old = {
+        let connection = recovery::open_copy(copy)?;
+        // The first version of the database had no application history.
+        connection.table_exists(None, "process_minute")?
+            && connection
+                .prepare("SELECT 1 FROM process_minute WHERE minute < ?1 LIMIT 1")?
+                .exists([before])?
+    };
+    if has_old {
+        let mut connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        // Overwrite deleted content, so that it cannot be read back from the file.
+        connection.pragma_update(None, "secure_delete", true)?;
+        let transaction = connection.transaction()?;
+        delete_applications(&transaction, before)?;
+        transaction.commit()?;
     }
     Ok(())
 }
