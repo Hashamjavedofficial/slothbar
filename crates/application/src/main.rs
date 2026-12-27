@@ -71,10 +71,12 @@ fn run_windows(
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut main_window = !in_background;
     loop {
+        let mut shown = false;
         // Pinned overlays stay when the main window closes, and move to an event loop of their
         // own.
         while main_window || surfaces.borrow().is_open() {
             let ending = run_window(background, surfaces, main_window)?;
+            shown = true;
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
@@ -84,7 +86,8 @@ fn run_windows(
                 Ending::OpenMain => main_window = true,
             }
         }
-        if !background.borrow().tray_available() {
+        // After a start in the background, the desktop may still be loading its tray.
+        if shown && !background.borrow().tray_available() {
             return Ok(());
         }
         let requests = background.borrow_mut().wait();
