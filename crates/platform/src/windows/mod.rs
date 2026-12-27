@@ -95,6 +95,10 @@ pub(crate) fn autostart(executable: &Path) -> Result<Box<dyn Autostart>, ShellEr
     Ok(Box::new(autostart::RunKey::new(executable)))
 }
 
+pub(crate) fn notify(title: &str, body: &str) -> Result<(), ShellError> {
+    tray::notify(title, body)
+}
+
 pub(crate) fn claim_instance(directory: &Path, wake: Wake) -> Result<Claim, ShellError> {
     instance::claim(directory, wake)
 }

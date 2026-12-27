@@ -7,11 +7,13 @@
 pub mod autostart;
 pub mod geometry;
 pub mod instance;
+pub mod notification;
 pub mod strip;
 pub mod surface;
 pub mod tray;
 
-// Each module provides `shell`, `create_tray`, `create_strip`, `autostart` and `claim_instance`.
+// Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance` and
+// `notify`.
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod os;

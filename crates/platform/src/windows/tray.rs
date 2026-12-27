@@ -1,6 +1,7 @@
 //! The notification area icon and its menu.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::sync_channel;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -11,8 +12,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::{GetDpiForSystem, GetSystemMetricsForDpi};
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETFOCUS,
-    NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
+    NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_RESPECT_QUIET_TIME, NIIF_USER,
+    NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETFOCUS, NIM_SETVERSION, NIN_BALLOONUSERCLICK,
+    NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
     Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -34,6 +36,7 @@ const NIN_KEYSELECT: u32 = WM_USER + 1;
 const ICON_ID: u32 = 1;
 /// How long to wait before asking a missing taskbar again.
 const RETRY: Duration = Duration::from_secs(2);
+const NOTIFY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the application side and the shell thread share.
 pub(super) struct TrayShared {
@@ -101,6 +104,23 @@ impl Tray for WindowsTray {
     }
 }
 
+/// Shows a notification through the icon, which Windows requires for programs without a package.
+pub(super) fn notify(title: &str, body: &str) -> Result<(), ShellError> {
+    let failed = |reason: &str| ShellError::System(reason.to_owned());
+    let thread = super::thread::running().ok_or_else(|| failed("there is no tray icon"))?;
+    let (accepted, answer) = sync_channel(1);
+    thread.send(Command::Notify {
+        title: title.to_owned(),
+        body: body.to_owned(),
+        accepted,
+    });
+    match answer.recv_timeout(NOTIFY_TIMEOUT) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(failed("the taskbar did not accept the notification")),
+        Err(_) => Err(failed("the taskbar did not answer")),
+    }
+}
+
 impl Drop for WindowsTray {
     fn drop(&mut self) {
         self.thread.send(Command::RemoveTray);
@@ -157,6 +177,17 @@ impl TrayHost {
 
     pub(super) fn quit(&self) {
         self.shared.push(TrayEvent::Command(TrayCommand::Quit));
+    }
+
+    pub(super) fn notify(&self, title: &str, body: &str) -> bool {
+        let mut data = self.data();
+        data.uFlags |= NIF_INFO;
+        // Windows holds it back while the user plays, presents or does not want to be disturbed.
+        data.dwInfoFlags = NIIF_USER | NIIF_RESPECT_QUIET_TIME;
+        copy(title, &mut data.szInfoTitle);
+        copy(body, &mut data.szInfo);
+        // SAFETY: `data` has its size set and refers to an icon that is still alive.
+        unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool()
     }
 
     fn add(&mut self) {
@@ -236,6 +267,13 @@ pub(super) fn on_callback(lparam: LPARAM, wparam: WPARAM) {
                 if let Some(tray) = &state.tray {
                     let anchor = anchor(tray.window);
                     tray.shared.push(TrayEvent::Activated { anchor });
+                }
+            });
+        }
+        NIN_BALLOONUSERCLICK => {
+            with_state(|state| {
+                if let Some(tray) = &state.tray {
+                    tray.shared.push(TrayEvent::Command(TrayCommand::Open));
                 }
             });
         }

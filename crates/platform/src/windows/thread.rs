@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::mpsc::sync_channel;
+use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -57,6 +57,11 @@ pub(super) enum Command {
     AddTray(TrayState, Arc<TrayShared>),
     SetTray(TrayState),
     RemoveTray,
+    Notify {
+        title: String,
+        body: String,
+        accepted: SyncSender<bool>,
+    },
     AddStrip(Box<dyn StripContent>, Arc<StripShared>),
     RefreshStrip,
     RemoveStrip,
@@ -143,6 +148,11 @@ impl ShellThread {
         lock(&self.commands).push_back(command);
         post(HWND(self.controller as *mut _), COMMANDS, 0);
     }
+}
+
+/// The running thread, if a tray or strip uses it.
+pub(super) fn running() -> Option<Arc<ShellThread>> {
+    lock(&SHARED).upgrade()
 }
 
 impl Drop for ShellThread {
@@ -350,6 +360,18 @@ fn run_commands() {
                 }
             }
             Command::RemoveTray => state.tray = None,
+            Command::Notify {
+                title,
+                body,
+                accepted,
+            } => {
+                let shown = state
+                    .tray
+                    .as_ref()
+                    .is_some_and(|tray| tray.notify(&title, &body));
+                // The sender may have stopped waiting.
+                let _ = accepted.try_send(shown);
+            }
             Command::AddStrip(content, shared) => {
                 state.strip = StripHost::new(state.controller, content, shared)
                     .map_err(|error| tracing::warn!(%error, "no strip"))

@@ -27,6 +27,10 @@ pub(crate) fn autostart(_: &Path) -> Result<Box<dyn Autostart>, ShellError> {
     Err(ShellError::Unsupported("starting at sign-in"))
 }
 
+pub(crate) fn notify(_: &str, _: &str) -> Result<(), ShellError> {
+    Err(ShellError::Unsupported("notifications"))
+}
+
 pub(crate) fn claim_instance(_: &Path, _: Wake) -> Result<Claim, ShellError> {
     Err(ShellError::Unsupported("finding a running copy"))
 }
