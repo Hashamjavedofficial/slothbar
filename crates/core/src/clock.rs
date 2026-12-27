@@ -17,6 +17,15 @@ pub struct Timestamp {
     pub monotonic: Duration,
 }
 
+/// How long the computer has been running since it started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Uptime {
+    /// Without the time it was asleep.
+    pub awake: Duration,
+    /// With the time it was asleep. Unlike the wall clock, nobody can set it.
+    pub total: Duration,
+}
+
 impl Timestamp {
     /// Monotonic time since `earlier`, or zero if `earlier` is later.
     #[must_use]

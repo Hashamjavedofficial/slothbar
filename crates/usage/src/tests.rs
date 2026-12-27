@@ -17,7 +17,7 @@ use slothbar_core::settings::Settings;
 use slothbar_core::usage::{Cycle, DataPlan, PlanScope, ReportFormat, Retention, Weekday};
 use slothbar_core::{
     Clock, CounterStep, Demand, ManualClock, ObservationSink, Payload, Reading, SessionId,
-    SourceId, Update,
+    SourceId, Update, Uptime,
 };
 use slothbar_notifications::{Alert, Notifier};
 use slothbar_storage::{DeleteScope, History, Recorder, RecorderOptions, TrafficMinute};
@@ -107,7 +107,10 @@ impl Computer {
             path: self.path(),
             recorder: recorder.clone(),
             clock: Arc::clone(&self.clock) as Arc<dyn Clock>,
-            system_zone: zone(zone_name),
+            system_zone: {
+                let zone = zone(zone_name);
+                Box::new(move || Some(zone.clone()))
+            },
             notifier: Box::new(self.shown.clone()),
             demand: demand.clone(),
             on_change: Box::new(|| {}),
@@ -376,11 +379,12 @@ fn only_what_history_needs_is_measured() {
 #[test]
 fn an_unexplained_moment_says_why() {
     let start = at("2027-01-10T12:00:00Z");
-    let clock = ManualClock::new(start);
+    let clock = Arc::new(ManualClock::new(start));
     let folder = tempfile::tempdir().expect("creates a directory");
     let path = folder.path().join("history.db");
     let awake = Arc::new(Mutex::new(Duration::from_secs(1000)));
     let shared = Arc::clone(&awake);
+    let running = Arc::clone(&clock);
     let options = |applications| RecorderOptions {
         applications,
         ..RecorderOptions::default()
@@ -389,7 +393,12 @@ fn an_unexplained_moment_says_why() {
         History::open(&path).expect("opens"),
         SessionId(1),
         options(false),
-        move || Some(*shared.lock().expect("locks")),
+        move || {
+            Some(Uptime {
+                awake: *shared.lock().expect("locks"),
+                total: running.now().monotonic,
+            })
+        },
     );
     let step = CounterStep::Delta {
         amount: 1,
