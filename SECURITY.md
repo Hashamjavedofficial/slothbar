@@ -74,6 +74,8 @@ Turned on with `public_address.enabled`, or for one lookup with `slothbar-cli pu
 
 Encrypted connections are checked against the certificates that your system trusts. If the system has a proxy in the `HTTPS_PROXY` variable, requests use it, but the measuring connections to Measurement Lab do not.
 
+`slothbar-cli quality` and `slothbar-cli public-address` use the targets and services from your settings, if you changed them.
+
 Any other connection that is added will be off until you turn it on, and will be listed here.
 
 ## Permissions

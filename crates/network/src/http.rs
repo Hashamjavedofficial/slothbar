@@ -24,9 +24,21 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::clone(PROVIDER.get_or_init(|| Arc::new(rustls::crypto::ring::default_provider())))
 }
 
-/// Creates a client whose requests end after `limit` at the latest.
+/// Creates a client whose requests end after `limit` at the latest. It refuses connections without
+/// encryption, also when a server redirects to one.
 pub(crate) fn agent(limit: Duration, family: IpFamily) -> ureq::Agent {
+    build(limit, family, true)
+}
+
+/// Creates a client for a server that the user entered. A server in the home may lack encryption,
+/// but an address that starts with `https://` never leads to a connection without it.
+pub(crate) fn agent_for(address: &str, limit: Duration) -> ureq::Agent {
+    build(limit, IpFamily::Any, !address.starts_with("http://"))
+}
+
+fn build(limit: Duration, family: IpFamily, https_only: bool) -> ureq::Agent {
     ureq::Agent::config_builder()
+        .https_only(https_only)
         .user_agent(USER_AGENT)
         .ip_family(family)
         .timeout_global(Some(limit))
@@ -51,4 +63,38 @@ pub(crate) fn tls() -> Result<Arc<ClientConfig>, rustls::Error> {
             .with_platform_verifier()?
             .with_no_client_auth(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use super::*;
+
+    #[test]
+    fn only_servers_entered_without_encryption_are_used_without_it() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("listens");
+        let url = format!("http://{}/", listener.local_addr().expect("has an address"));
+        let limit = Duration::from_secs(5);
+        for strict in [
+            agent(limit, IpFamily::Any),
+            agent_for("https://speed.example.com/", limit),
+        ] {
+            assert!(matches!(
+                strict.get(&url).call(),
+                Err(ureq::Error::RequireHttpsOnly(_))
+            ));
+        }
+        let server = thread::spawn(move || {
+            // The refused requests must not have connected, so this is the first one.
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let _ = stream.read(&mut [0; 1024]);
+            let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
+        });
+        let answer = agent_for(&url, limit).get(&url).call().expect("answers");
+        assert_eq!(answer.status(), 204);
+        server.join().expect("ends");
+    }
 }
