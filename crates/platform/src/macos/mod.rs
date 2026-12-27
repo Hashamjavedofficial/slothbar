@@ -70,7 +70,9 @@ pub(crate) fn create_strip(
 
 /// Not built yet.
 pub(crate) fn listen_for_shortcuts(_: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
-    Err(ShellError::Unsupported("shortcuts that work everywhere"))
+    Err(ShellError::Unsupported(
+        "SlothBar cannot register them on macOS yet",
+    ))
 }
 
 /// Menu bar icons are templates, which the system colors itself.

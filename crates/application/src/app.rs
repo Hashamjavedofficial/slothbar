@@ -465,6 +465,8 @@ impl App {
             self.widget.close();
         }
         drop(background);
+        let recording = !self.hidden && self.window.records_shortcut();
+        self.background.borrow_mut().hold_shortcuts(recording);
         // Overlays and the widget are not windows to switch to.
         slothbar_platform::show_only_in_switcher((!self.hidden).then_some(NAME));
 
@@ -526,6 +528,7 @@ impl Drop for App {
         // What only the windows needed. Background records keep their topics.
         if let Ok(mut background) = self.background.try_borrow_mut() {
             background.measure(std::iter::empty::<Topic>());
+            background.hold_shortcuts(false);
         }
     }
 }

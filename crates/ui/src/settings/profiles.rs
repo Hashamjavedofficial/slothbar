@@ -152,7 +152,7 @@ pub(super) fn import_dialog(
         count => format!("{count} profiles"),
     };
     let detail = format!(
-        "The file has {profiles}. It replaces your theme, units, measuring, layout and profiles. Your adapters and the servers that SlothBar contacts stay as they are. Application history and internet checks are not turned on by a file."
+        "The file has {profiles}. It replaces your theme, units, measuring, layout and profiles. Its keyboard shortcuts are used only if you have none. Your adapters and the servers that SlothBar contacts stay as they are. Application history and internet checks are not turned on by a file."
     );
     let question = "Replace your settings with this file?";
     let answer = confirm(ui, view, question, &detail, "Replace settings")?;
