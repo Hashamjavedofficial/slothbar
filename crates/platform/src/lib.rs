@@ -7,11 +7,13 @@
 pub mod autostart;
 pub mod geometry;
 pub mod instance;
+pub mod strip;
+pub mod surface;
 pub mod tray;
 
-// Each module provides `shell`, `create_tray`, `autostart` and `claim_instance`.
+// Each module provides `shell`, `create_tray`, `create_strip`, `autostart` and `claim_instance`.
 #[cfg(windows)]
-#[path = "unsupported.rs"]
+#[path = "windows/mod.rs"]
 mod os;
 #[cfg(not(windows))]
 #[path = "unsupported.rs"]
@@ -48,6 +50,10 @@ pub struct Taskbar {
     pub bounds: Rect,
     /// Regions that must stay usable: Start, app buttons, notification icons and the clock.
     pub occupied: Vec<Rect>,
+    /// The part from Start to the last application button, where it is known.
+    pub apps: Option<Rect>,
+    /// The notification icons and the clock, where they are known.
+    pub notifications: Option<Rect>,
     /// Whether it hides itself.
     pub auto_hide: bool,
 }
@@ -83,8 +89,17 @@ pub enum ShellError {
 pub struct ShellCapabilities {
     /// Whether a tray or menu bar icon can be shown.
     pub tray: bool,
-    /// Placements that work here. The settings screen explains the others.
-    pub placements: Vec<Placement>,
+    /// Every placement, with the reason for each one that does not work here right now.
+    pub placements: Vec<PlacementSupport>,
+}
+
+/// Whether one placement can be used at the moment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacementSupport {
+    /// The placement.
+    pub placement: Placement,
+    /// Why it cannot be used, in words a user can read, or `None` if it can.
+    pub unavailable: Option<String>,
 }
 
 /// The desktop environment.
@@ -118,7 +133,7 @@ impl Shell for WindowOnlyShell {
     fn capabilities(&self) -> ShellCapabilities {
         ShellCapabilities {
             tray: false,
-            placements: vec![Placement::Hidden],
+            placements: strip::support(None, false),
         }
     }
 

@@ -47,6 +47,48 @@ impl Rect {
             && self.y < other.bottom()
             && other.y < self.bottom()
     }
+
+    /// The smallest rectangle around both.
+    #[must_use]
+    pub fn union(self, other: Self) -> Self {
+        let (x, y) = (self.x.min(other.x), self.y.min(other.y));
+        Self::new(
+            x,
+            y,
+            self.right().max(other.right()) - x,
+            self.bottom().max(other.bottom()) - y,
+        )
+    }
+
+    /// The same rectangle, smaller by `amount` on every side and never less than empty.
+    #[must_use]
+    pub fn inset(self, amount: i32) -> Self {
+        let shrink = |length: i32| {
+            if length > 2 * amount {
+                length - 2 * amount
+            } else {
+                0
+            }
+        };
+        Self::new(
+            self.x + amount,
+            self.y + amount,
+            shrink(self.width),
+            shrink(self.height),
+        )
+    }
+
+    /// The same size, moved as little as possible to lie inside `area`. If it is larger than
+    /// `area`, the left and top edges line up.
+    #[must_use]
+    pub fn moved_into(self, area: Self) -> Self {
+        let into = |start: i32, low: i32, high: i32| start.min(high).max(low);
+        Self {
+            x: into(self.x, area.x, area.right() - self.width),
+            y: into(self.y, area.y, area.bottom() - self.height),
+            ..self
+        }
+    }
 }
 
 /// A screen edge.
@@ -65,26 +107,26 @@ pub enum Edge {
 
 /// Places an overlay of `size` next to `anchor`, opening away from the taskbar's `edge`.
 ///
-/// The overlay is centered on the anchor and kept inside `work_area`. It shrinks if the work
-/// area is smaller than the requested size.
+/// The overlay's left edge lines up with the anchor, or its top edge on a taskbar at the side. It
+/// stays `gap` pixels inside `work_area` and shrinks if that leaves less than the requested size.
 #[must_use]
-pub fn place_overlay(anchor: Rect, size: (i32, i32), edge: Edge, work_area: Rect) -> Rect {
-    let width = size.0.clamp(0, work_area.width.max(0));
-    let height = size.1.clamp(0, work_area.height.max(0));
-    let centered_x = anchor.x + (anchor.width - width) / 2;
-    let centered_y = anchor.y + (anchor.height - height) / 2;
+pub fn place_overlay(
+    anchor: Rect,
+    size: (i32, i32),
+    edge: Edge,
+    work_area: Rect,
+    gap: i32,
+) -> Rect {
+    let usable = work_area.inset(gap);
+    let width = size.0.clamp(0, usable.width);
+    let height = size.1.clamp(0, usable.height);
     let (x, y) = match edge {
-        Edge::Bottom => (centered_x, anchor.y - height),
-        Edge::Top => (centered_x, anchor.bottom()),
-        Edge::Left => (anchor.right(), centered_y),
-        Edge::Right => (anchor.x - width, centered_y),
+        Edge::Bottom => (anchor.x, anchor.y - gap - height),
+        Edge::Top => (anchor.x, anchor.bottom() + gap),
+        Edge::Left => (anchor.right() + gap, anchor.y),
+        Edge::Right => (anchor.x - gap - width, anchor.y),
     };
-    Rect {
-        x: x.clamp(work_area.x, work_area.right() - width),
-        y: y.clamp(work_area.y, work_area.bottom() - height),
-        width,
-        height,
-    }
+    Rect::new(x, y, width, height).moved_into(usable)
 }
 
 #[cfg(test)]
@@ -94,37 +136,53 @@ mod tests {
     const WORK_AREA: Rect = Rect::new(0, 0, 1920, 1032);
 
     #[test]
-    fn opens_above_a_bottom_taskbar() {
+    fn opens_above_a_bottom_taskbar_and_lines_up_with_the_metric() {
         let placed = place_overlay(
-            Rect::new(900, 1036, 80, 40),
+            Rect::new(900, 1032, 80, 48),
             (400, 500),
             Edge::Bottom,
             WORK_AREA,
+            8,
         );
-        assert_eq!(placed, Rect::new(740, 532, 400, 500));
+        assert_eq!(placed, Rect::new(900, 524, 400, 500));
     }
 
     #[test]
     fn stays_on_screen_near_a_corner() {
         let placed = place_overlay(
-            Rect::new(1880, 1036, 40, 40),
+            Rect::new(1880, 1032, 40, 48),
             (400, 500),
             Edge::Bottom,
             WORK_AREA,
+            8,
         );
-        assert_eq!(placed.right(), WORK_AREA.right());
+        assert_eq!(placed.right(), WORK_AREA.right() - 8);
     }
 
     #[test]
     fn works_on_a_monitor_left_of_the_primary() {
         let work_area = Rect::new(-2560, -200, 2560, 1392);
         let placed = place_overlay(
-            Rect::new(-2560, 1196, 60, 40),
+            Rect::new(-2560, 1192, 60, 48),
             (400, 500),
             Edge::Bottom,
             work_area,
+            8,
         );
-        assert_eq!((placed.x, placed.bottom()), (-2560, 1192));
+        assert_eq!((placed.x, placed.bottom()), (-2552, 1184));
+    }
+
+    #[test]
+    fn opens_inward_from_side_taskbars() {
+        let left = Rect::new(60, 0, 1860, 1080);
+        let anchor = Rect::new(0, 300, 60, 50);
+        let placed = place_overlay(anchor, (400, 500), Edge::Left, left, 8);
+        assert_eq!((placed.x, placed.y), (68, 300));
+
+        let right = Rect::new(0, 0, 1860, 1080);
+        let anchor = Rect::new(1860, 900, 60, 50);
+        let placed = place_overlay(anchor, (400, 500), Edge::Right, right, 8);
+        assert_eq!((placed.right(), placed.bottom()), (1852, 1072));
     }
 
     #[test]
@@ -132,7 +190,7 @@ mod tests {
         let work_area = Rect::new(0, 0, 300, 200);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
             assert_eq!(
-                place_overlay(Rect::new(10, 10, 5, 5), (400, 500), edge, work_area),
+                place_overlay(Rect::new(10, 10, 5, 5), (400, 500), edge, work_area, 0),
                 work_area
             );
         }
