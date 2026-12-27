@@ -2,6 +2,41 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, independent check of security, recovery and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual display, software drawing, no GPU, sensors or battery).
+
+| Check | Result |
+|---|---|
+| Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
+| Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
+| `cargo deny check` | Passed. Three of the four exceptions no longer match anything |
+| System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
+| The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
+| No network at all, quality checks on | Keeps running and says that no network is connected |
+| An ordinary user who sees no other processes and no `/sys` | Every topic gives a value or a reason |
+| 21 settings files with extreme, wrong or missing values | No crash, and the file was never overwritten |
+| Killed 12 times at random moments | Database intact, no saved byte lost |
+| Damaged or cut database, damaged backup too, newer database, read-only folder, broken settings | Recovered or reported |
+| Clock ahead by 3 years, or wrong from the start (1971, 2100) | Old history kept |
+| Desktop without a tray, window closed | SlothBar ended and had saved its data |
+| DEB on Ubuntu 24.04: install, replace while running, remove | Passed. Only the user's data stayed |
+| RPM on Fedora 43: install, verify, replace, remove | Passed, without checking dependencies |
+| AppImage | Started |
+| `cargo check` for `aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` | Passed. Nothing was run there |
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| An empty or missing `history.db` counts as a new installation although a good backup exists | History starts again without a word, and the next daily backup replaces the good one. A full disk while a damaged database is being replaced causes this by itself |
+| The clock is set back within the first minute after the start | Nothing is saved until the clock has caught up. Quitting saves it, a crash loses it |
+| Ending by a signal on Linux, as at sign-out | Up to one minute of traffic is lost |
+| The data folder and its files can be read by other users of the computer (Linux) | Usage history is visible where home folders are open to others |
+| A data folder with a path of more than about 100 characters (Linux) | A second copy can start, and traffic is recorded twice |
+
+**Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
+
 ## 27 December 2026, independent accuracy check
 
 **Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.
