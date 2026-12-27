@@ -1,11 +1,11 @@
 //! The floating widget on the desktop.
 
-use egui::{Frame, Margin, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
+use egui::{Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 use slothbar_core::layout::{Layout, MetricItem, Placement};
-use slothbar_theme::tokens::{space, stroke};
+use slothbar_theme::tokens::space;
+use slothbar_widgets::compact::{Detail, StripStyle, StripView, Throttle};
 
-use crate::cells::{self, Style};
-use crate::{Action, Host, View, controls};
+use crate::{Action, Host, View, cells, controls};
 
 /// Room for the menu.
 const MENU: Vec2 = vec2(240.0, 176.0);
@@ -41,35 +41,35 @@ pub fn items<'a>(layout: &'a Layout, host: &Host) -> Vec<&'a MetricItem> {
         .collect()
 }
 
+/// The drawing of the widget, kept between frames.
+#[derive(Debug, Default)]
+pub struct State {
+    strip: StripView,
+    throttle: Throttle,
+}
+
 /// Draws the widget into its own window.
-pub fn show(ui: &mut Ui, view: &View<'_>) -> Outcome {
+pub fn show(ui: &mut Ui, view: &View<'_>, state: &mut State) -> Outcome {
     let mut outcome = Outcome::default();
-    let palette = view.palette;
-    let floating = &view.settings.layout.floating;
+    let layout = &view.settings.layout;
     // Behind the cells, so that a drag that starts on one still clicks it when it does not move.
     let background = ui.interact(
         ui.max_rect(),
         ui.scope_id().with("move"),
         Sense::click_and_drag(),
     );
-    let opacity = f32::from(floating.opacity) / 100.0;
-    let frame = Frame::new()
-        .fill(palette.panel.gamma_multiply(opacity))
-        .stroke(Stroke::new(stroke::HAIRLINE, palette.border_strong))
-        .inner_margin(Margin::same(space::XS as i8));
-    let content = frame.show(ui, |ui| {
-        let style = Style {
-            arrangement: floating.arrangement,
-            spacing: f32::from(view.settings.layout.spacing),
-            highlighted: None,
-        };
-        let items = items(&view.settings.layout, view.host);
-        let activated = cells::show(ui, view, &items, style);
-        if let Some(metric) = activated {
-            outcome.actions.push(Action::OpenOverlay(metric));
-        }
-    });
-    outcome.size = content.response.rect.size();
+    let (mut cells, groups) = cells::content(view, layout);
+    state.throttle.apply(&mut cells, view.now);
+    let style = StripStyle::floating(layout, *view.palette, ui.pixels_per_point());
+    let group = groups
+        .into_iter()
+        .find(|group| group.placement == Placement::Floating);
+    if let Some(group) = group {
+        let cells = &cells[group.cells];
+        let shown = ui.scope(|ui| state.strip.show(ui, cells, Detail::Graphs, &style, None));
+        outcome.actions.extend(shown.inner.map(Action::OpenOverlay));
+        outcome.size = shown.response.rect.size();
+    }
     outcome.drag = background.drag_started();
     let menu = background.context_menu(|ui| menu(ui, view, &mut outcome));
     if menu.is_some() {

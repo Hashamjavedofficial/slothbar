@@ -14,7 +14,11 @@
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Without a tray icon or the floating widget, closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
+| Closing the window quits on desktops without a tray, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| The Windows strip was tested only with a stand-in taskbar | It may look or behave differently on a real one | Tests on real Windows 11 |
+| A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
+| The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
+| No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
 | Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |

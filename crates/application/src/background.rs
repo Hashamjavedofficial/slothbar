@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,7 @@ use slothbar_storage::{History, TrafficRecorder, load_settings};
 use slothbar_ui::{Action, Host, Notice};
 
 use crate::settings_file::SettingsFile;
+use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
 
 /// How long the tray may be missing before the window opens instead. A desktop takes a few seconds
@@ -47,6 +49,7 @@ struct WakerState {
 struct Pending {
     woken: bool,
     window: Option<egui::Context>,
+    strip: Option<Wake>,
 }
 
 impl Waker {
@@ -59,6 +62,19 @@ impl Waker {
         }
         drop(pending);
         self.shared.changed.notify_all();
+    }
+
+    /// Reports new measurements, which the strip on the taskbar shows too.
+    fn measured(&self) {
+        let strip = self.lock().strip.clone();
+        if let Some(refresh) = strip {
+            refresh();
+        }
+        self.wake();
+    }
+
+    fn set_strip(&self, refresh: Option<Wake>) {
+        self.lock().strip = refresh;
     }
 
     /// Sets the window that repaints on a change.
@@ -122,6 +138,9 @@ pub struct Background {
     /// Wakes the window or `main`.
     pub waker: Waker,
     tray: Option<TrayIcon>,
+    strip: Option<TaskbarStrip>,
+    /// The answer of the desktop, while it is awaited.
+    desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
     selection: SharedSelection,
     quality: SharedQuality,
@@ -192,7 +211,7 @@ impl Background {
             .collectors(collectors)
             .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
-            .on_change(move || on_change.wake());
+            .on_change(move || on_change.measured());
         if let Some(directory) = &directory {
             match open_history(directory) {
                 Ok(history) => {
@@ -205,6 +224,7 @@ impl Background {
             }
         }
         let shell = slothbar_platform::current();
+        let desktop = Desktop::read(shell.as_ref(), false);
         let autostart = std::env::current_exe()
             .map_err(|error| ShellError::System(error.to_string()))
             .and_then(|executable| autostart::for_executable(&executable));
@@ -212,8 +232,8 @@ impl Background {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             time_zone: TimeZone::system(),
             topics,
-            unavailable_placements: unavailable_placements(shell.as_ref()),
-            secondary_monitors: secondary_monitors(shell.as_ref()),
+            unavailable_placements: desktop.unavailable_placements,
+            secondary_monitors: desktop.secondary_monitors,
             autostart: autostart
                 .as_deref()
                 .map_or_else(|error| unavailable(error).into(), autostart_state),
@@ -231,6 +251,8 @@ impl Background {
             shell,
             waker,
             tray: None,
+            strip: None,
+            desktop: None,
             instance: only,
             selection,
             quality,
@@ -259,6 +281,9 @@ impl Background {
         }
         if let Some(file) = &self.file {
             file.save(&settings);
+        }
+        if let Some(strip) = &self.strip {
+            strip.set_settings(&settings);
         }
         self.settings = settings;
     }
@@ -289,6 +314,9 @@ impl Background {
         if self.host.paused != paused {
             self.host.paused = paused;
             self.engine.set_paused(paused);
+            if let Some(strip) = &self.strip {
+                strip.set_paused(paused);
+            }
         }
     }
 
@@ -332,6 +360,55 @@ impl Background {
         }
     }
 
+    /// Puts the readings on the taskbar, where the system allows it.
+    pub fn show_strip(&mut self) {
+        if self.strip.is_some() {
+            return;
+        }
+        match TaskbarStrip::new(
+            &self.engine,
+            Arc::clone(&self.clock),
+            &self.settings,
+            self.waker.as_wake(),
+        ) {
+            Ok(strip) => {
+                self.waker.set_strip(Some(strip.refresher()));
+                self.strip = Some(strip);
+                self.read_desktop();
+            }
+            Err(error @ ShellError::Unsupported(_)) => tracing::info!(%error, "no taskbar strip"),
+            Err(error) => tracing::warn!(%error, "no taskbar strip"),
+        }
+    }
+
+    /// Asks which places the taskbar has now. The answer arrives in a later [`Self::poll`],
+    /// because the desktop can take a while.
+    pub fn read_desktop(&mut self) {
+        // Without a strip the answer does not change.
+        if self.strip.is_none() || self.desktop.is_some() {
+            return;
+        }
+        let (sender, answer) = mpsc::channel();
+        let waker = self.waker.clone();
+        let asked = std::thread::Builder::new()
+            .name("desktop".to_owned())
+            .spawn(move || {
+                let desktop = Desktop::read(slothbar_platform::current().as_ref(), true);
+                // The receiver is gone when SlothBar has quit meanwhile.
+                let _ = sender.send(desktop);
+                waker.wake();
+            });
+        match asked {
+            Ok(_) => self.desktop = Some(answer),
+            Err(error) => tracing::warn!(%error, "the desktop was not read"),
+        }
+    }
+
+    /// The readings on the taskbar, if the system has them.
+    pub fn strip(&self) -> Option<&TaskbarStrip> {
+        self.strip.as_ref()
+    }
+
     /// Whether the user can bring SlothBar back after its window closes.
     pub fn tray_available(&self) -> bool {
         self.tray.as_ref().is_some_and(TrayIcon::available)
@@ -343,6 +420,16 @@ impl Background {
         let mut requests = Vec::new();
         if let Some(tray) = &mut self.tray {
             requests = tray.poll();
+        }
+        self.poll_strip(&mut requests);
+        match self.desktop.as_ref().map(Receiver::try_recv) {
+            Some(Ok(desktop)) => {
+                self.host.unavailable_placements = desktop.unavailable_placements;
+                self.host.secondary_monitors = desktop.secondary_monitors;
+                self.desktop = None;
+            }
+            Some(Err(TryRecvError::Disconnected)) => self.desktop = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
         }
         let mut paused = self.host.paused;
         requests.retain(|request| {
@@ -369,6 +456,26 @@ impl Background {
             );
         }
         requests
+    }
+
+    fn poll_strip(&mut self, requests: &mut Vec<Request>) {
+        let Some(strip) = &mut self.strip else {
+            return;
+        };
+        requests.append(&mut strip.poll());
+        let (moved, displaced) = (strip.take_moved(), strip.take_displaced());
+        if let Some(position) = moved {
+            let mut settings = self.settings.clone();
+            settings.layout.floating.position = Some(position);
+            self.change(settings);
+        }
+        if let Some(displaced) = displaced {
+            let notice = problem(crate::strip::DISPLACED.to_owned());
+            self.host.notices.retain(|shown| *shown != notice);
+            if displaced {
+                self.host.notices.push(notice);
+            }
+        }
     }
 
     /// Waits without a window until the user asks for something other than pausing. Asks to open
@@ -398,6 +505,8 @@ impl Background {
 
     /// Stops measuring, saves what was counted and removes the tray icon.
     pub fn shutdown(self) {
+        self.waker.set_strip(None);
+        drop(self.strip);
         drop(self.tray);
         drop(self.demand);
         self.engine.shutdown(Duration::from_secs(2));
@@ -439,27 +548,39 @@ fn autostart_state(autostart: &dyn Autostart) -> Reading<bool> {
 
 /// Positions that do not work on this desktop. The window adds the floating widget if it cannot
 /// be shown, which is known only once there is a window.
-fn unavailable_placements(shell: &dyn Shell) -> Vec<(Placement, String)> {
-    let available = shell.capabilities().placements;
-    Placement::ALL
-        .into_iter()
-        .filter(|place| !matches!(place, Placement::Hidden | Placement::Floating))
-        .filter(|place| !available.contains(place))
-        .map(|place| {
-            let reason = "SlothBar cannot place metrics on the taskbar of this system yet.";
-            (place, reason.to_owned())
-        })
-        .collect()
+/// Where metrics can go, and the displays besides the primary one.
+struct Desktop {
+    unavailable_placements: Vec<(Placement, String)>,
+    secondary_monitors: Vec<(String, String)>,
 }
 
-fn secondary_monitors(shell: &dyn Shell) -> Vec<(String, String)> {
-    let monitors = shell.monitors().unwrap_or_default();
-    monitors
-        .into_iter()
-        .filter(|monitor| !monitor.primary)
-        .enumerate()
-        .map(|(index, monitor)| (monitor.id, format!("Monitor {}", index + 2)))
-        .collect()
+impl Desktop {
+    fn read(shell: &dyn Shell, has_strip: bool) -> Self {
+        let placements = shell.capabilities().placements;
+        let unavailable_placements = placements
+            .into_iter()
+            .filter(|place| !matches!(place.placement, Placement::Hidden | Placement::Floating))
+            .filter_map(|place| {
+                let reason = if has_strip {
+                    place.unavailable?
+                } else {
+                    "SlothBar cannot place metrics on the taskbar of this system yet.".to_owned()
+                };
+                Some((place.placement, reason))
+            })
+            .collect();
+        let monitors = shell.monitors().unwrap_or_default();
+        let secondary_monitors = monitors
+            .into_iter()
+            .filter(|monitor| !monitor.primary)
+            .enumerate()
+            .map(|(index, monitor)| (monitor.id, format!("Monitor {}", index + 2)))
+            .collect();
+        Self {
+            unavailable_placements,
+            secondary_monitors,
+        }
+    }
 }
 
 /// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.

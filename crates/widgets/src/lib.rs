@@ -1,21 +1,23 @@
 //! Compact metric widgets.
 
+pub mod compact;
 pub mod presets;
 
-use slothbar_core::layout::{Layout, Metric, Placement};
+use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;
-use slothbar_core::{Reading, Snapshot, Timestamp, Topic, UnavailableKind};
+use slothbar_core::units::{RateUnit, UnitFormat};
+use slothbar_core::{Reading, Snapshot, Timestamp, Topic, Unavailable, UnavailableKind};
 
 /// The topic that measures `metric`, if one exists.
 #[must_use]
 pub const fn topic(metric: Metric) -> Option<Topic> {
     match metric {
-        Metric::Cpu => Some(Topic::Cpu),
+        // The processor reports its temperature together with its load.
+        Metric::Cpu | Metric::Temperature => Some(Topic::Cpu),
         Metric::Gpu => Some(Topic::Gpu),
         Metric::Memory => Some(Topic::Memory),
         Metric::Download | Metric::Upload => Some(Topic::Network),
         Metric::Disk => Some(Topic::DiskActivity),
-        Metric::Temperature => Some(Topic::Sensors),
         Metric::Battery => Some(Topic::Battery),
         Metric::Latency => Some(Topic::Quality),
         Metric::Quota | Metric::Clock => None,
@@ -50,7 +52,7 @@ pub const fn accessible_name(metric: Metric) -> &'static str {
         Metric::Download => "Download speed",
         Metric::Upload => "Upload speed",
         Metric::Disk => "Disk activity",
-        Metric::Temperature => "Temperature",
+        Metric::Temperature => "Processor temperature",
         Metric::Battery => "Battery charge",
         Metric::Latency => "Internet latency",
         Metric::Quota => "Data quota",
@@ -66,8 +68,30 @@ pub fn value_text(
     now: Timestamp,
     settings: &Settings,
 ) -> Reading<String> {
+    item_text(
+        &MetricItem::new(metric, Placement::Hidden),
+        snapshot,
+        now,
+        settings,
+    )
+}
+
+/// Like [`value_text`], with the number of decimals the user chose for this item.
+#[must_use]
+pub fn item_text(
+    item: &MetricItem,
+    snapshot: &Snapshot,
+    now: Timestamp,
+    settings: &Settings,
+) -> Reading<String> {
+    let metric = item.metric;
     let max_age = |topic| settings.sampling.max_age(topic);
-    let percent = |value: f32| format!("{value:.0}%");
+    let digits = usize::from(item.decimals.unwrap_or(0).min(3));
+    let percent = |value: f32| format!("{value:.digits$}%");
+    let units = UnitFormat {
+        precision: item.decimals.unwrap_or(settings.units.precision),
+        ..settings.units
+    };
     match metric {
         Metric::Cpu => match snapshot.cpu.fresh(now, max_age(Topic::Cpu)) {
             Reading::Available(cpu) => cpu.utilization.clone().map(percent),
@@ -91,7 +115,7 @@ pub fn value_text(
         Metric::Download | Metric::Upload => {
             match snapshot.network.fresh(now, max_age(Topic::Network)) {
                 Reading::Available(network) => network.selected_rate().map(|rate| {
-                    settings.units.rate(if metric == Metric::Download {
+                    units.rate(if metric == Metric::Download {
                         rate.received
                     } else {
                         rate.transmitted
@@ -100,13 +124,51 @@ pub fn value_text(
                 Reading::Unavailable(reason) => reason.into(),
             }
         }
-        // Each of these gets its text together with its collector.
-        Metric::Disk
-        | Metric::Temperature
-        | Metric::Battery
-        | Metric::Latency
-        | Metric::Quota
-        | Metric::Clock => Reading::unsupported(),
+        Metric::Disk => match snapshot
+            .disk_activity
+            .fresh(now, max_age(Topic::DiskActivity))
+        {
+            Reading::Available(disks) => {
+                // Always in bytes, as file managers show it.
+                let bytes = UnitFormat {
+                    rate: RateUnit::Bytes,
+                    ..units
+                };
+                disks
+                    .total_rate()
+                    .map(|rate| bytes.rate(rate.read + rate.written))
+            }
+            Reading::Unavailable(reason) => reason.into(),
+        },
+        Metric::Temperature => match snapshot.cpu.fresh(now, max_age(Topic::Cpu)) {
+            Reading::Available(cpu) => cpu
+                .temperature_celsius
+                .clone()
+                .map(|celsius| units.temperature(celsius)),
+            Reading::Unavailable(reason) => reason.into(),
+        },
+        Metric::Battery => match snapshot.battery.fresh(now, max_age(Topic::Battery)) {
+            Reading::Available(sample) => match sample.batteries.as_slice() {
+                [battery] => battery.charge_percent.clone().map(percent),
+                [] => Unavailable::new(UnavailableKind::Unsupported)
+                    .with_detail("This computer has no battery")
+                    .into(),
+                _ => Unavailable::new(UnavailableKind::Unsupported)
+                    .with_detail("Several batteries cannot be shown as one percentage")
+                    .into(),
+            },
+            Reading::Unavailable(reason) => reason.into(),
+        },
+        Metric::Latency => match snapshot.quality.fresh(now, max_age(Topic::Quality)) {
+            Reading::Available(quality) => quality
+                .latency_millis
+                .clone()
+                .map(|millis| format!("{millis:.0} ms")),
+            Reading::Unavailable(reason) => reason.into(),
+        },
+        // The quota needs accounting data and the clock needs the local time zone. Neither is part
+        // of a snapshot.
+        Metric::Quota | Metric::Clock => Reading::unsupported(),
     }
 }
 

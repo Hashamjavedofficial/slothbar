@@ -16,9 +16,10 @@ use slothbar_core::sampling::SamplingMode;
 use slothbar_core::settings::Settings;
 use slothbar_theme::tokens::{space, stroke, text};
 use slothbar_theme::{Icon, Palette, data_font, focus_ring, icon, ui_font, ui_medium};
+use slothbar_widgets::compact::{BarSide, Detail, StripStyle, StripView};
 use slothbar_widgets::presets::Preset;
 
-use crate::cells::{self, Style};
+use crate::cells;
 use crate::controls::{
     button, caption, choice, color, field, heading, label_at, link, list_entry, metric_color,
     metric_icon, option_row, primary_button, rule, segmented, show_focus, slider, toggle,
@@ -28,6 +29,8 @@ use crate::{Action, View, value};
 
 /// Below this width the editor is one scrolling column.
 const WIDE: f32 = 640.0;
+/// Height of the taskbar in the preview.
+const BAR: f32 = 48.0;
 
 const ARRANGEMENTS: [(Arrangement, &str); 3] = [
     (Arrangement::Horizontal, "Two lines"),
@@ -52,6 +55,8 @@ pub struct Editor {
     subject: Subject,
     /// Text of the color field while it is being typed.
     typed: Option<(Metric, String)>,
+    /// The drawings in the preview, one for each place in use.
+    views: Vec<(Placement, StripView)>,
 }
 
 impl Default for Editor {
@@ -61,6 +66,7 @@ impl Default for Editor {
             preset: Preset::Balanced,
             subject: Subject::Metric(Metric::Cpu),
             typed: None,
+            views: Vec::new(),
         }
     }
 }
@@ -234,66 +240,64 @@ fn preview(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &Layout) {
         settings: &settings,
         ..*view
     };
-    // Where the metrics are in practice, which differs from the choice where a position does not
-    // exist on this system.
-    let at = |placement| -> Vec<&MetricItem> {
-        let here = |item: &&MetricItem| view.host.effective(item.placement) == placement;
-        draft.items.iter().filter(here).collect()
+    let mut shown = draft.clone();
+    // Stacked metrics are drawn side by side, so that the preview stays low.
+    if shown.floating.arrangement == Arrangement::Vertical {
+        shown.floating.arrangement = Arrangement::Compact;
+    }
+    let (cells, groups) = cells::content(view, &shown);
+    let selected = match editor.subject {
+        Subject::Metric(metric) => Some(metric),
+        _ => None,
     };
-    let has_strip = [
-        Placement::FarLeft,
-        Placement::LeftOfApps,
-        Placement::RightOfApps,
-        Placement::NearNotifications,
-    ]
-    .into_iter()
-    .any(|placement| view.host.placement_problem(placement).is_none());
+    let scale = ui.pixels_per_point();
+    let thickness = (BAR * scale).round() as i32;
+    let on_taskbar = StripStyle::new(&shown, *palette, scale, thickness, BarSide::Top);
+    let on_desktop = StripStyle::floating(&shown, *palette, scale);
     let mut picked = None;
-    let style = Style {
-        arrangement: flat(draft.arrangement),
-        spacing: f32::from(draft.spacing),
-        highlighted: match editor.subject {
-            Subject::Metric(metric) => Some(metric),
-            _ => None,
-        },
-    };
-    let mut group = |ui: &mut Ui, placement: Placement, style: Style| {
-        let items = at(placement);
-        if !items.is_empty() {
-            let shown = ui.push_id(placement_name(placement), |ui| {
-                ui.vertical(|ui| {
-                    if placement != Placement::Floating && style.arrangement == Arrangement::Compact
-                    {
-                        // One line in the middle of the bar.
-                        ui.add_space((cells::TALL - cells::LINE) / 2.0);
-                    }
-                    cells::show(ui, view, &items, style)
-                })
-                .inner
-            });
-            picked = picked.or(shown.inner);
-        }
+    let views = &mut editor.views;
+    let mut group = |ui: &mut Ui, placement: Placement| {
+        let Some(group) = groups.iter().find(|group| group.placement == placement) else {
+            return;
+        };
+        let style = if placement == Placement::Floating {
+            &on_desktop
+        } else {
+            &on_taskbar
+        };
+        let index = views.iter().position(|(known, _)| *known == placement);
+        let index = index.unwrap_or_else(|| {
+            views.push((placement, StripView::default()));
+            views.len() - 1
+        });
+        let cells = &cells[group.cells.clone()];
+        let clicked = ui.push_id(placement_name(placement), |ui| {
+            views[index]
+                .1
+                .show(ui, cells, Detail::Graphs, style, selected)
+        });
+        picked = picked.or(clicked.inner);
     };
 
     let bar = Frame::new()
         .fill(palette.window)
         .stroke(Stroke::new(stroke::HAIRLINE, palette.border));
-    if has_strip {
+    if view.host.taskbar_place().is_some() {
         ScrollArea::horizontal().id_salt("taskbar").show(ui, |ui| {
             bar.show(ui, |ui| {
                 ui.horizontal_top(|ui| {
-                    ui.set_height(cells::TALL);
+                    ui.set_height(BAR);
                     ui.spacing_mut().item_spacing.x = space::MD;
                     ui.add_space(space::SM);
-                    group(ui, Placement::FarLeft, style);
-                    group(ui, Placement::LeftOfApps, style);
+                    group(ui, Placement::FarLeft);
+                    group(ui, Placement::LeftOfApps);
                     application_icons(ui, palette);
-                    group(ui, Placement::RightOfApps, style);
-                    group(ui, Placement::NearNotifications, style);
+                    group(ui, Placement::RightOfApps);
+                    group(ui, Placement::NearNotifications);
                     let clock =
                         value::time_of_day(view.now.unix_millis, &view.host.time_zone, false);
                     let clock = RichText::new(clock).font(data_font(text::TABLE));
-                    ui.add_sized([36.0, cells::TALL], egui::Label::new(clock));
+                    ui.add_sized([36.0, BAR], egui::Label::new(clock));
                     ui.add_space(space::SM);
                 });
             });
@@ -304,26 +308,17 @@ fn preview(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &Layout) {
         (Placement::SecondaryMonitor, "Second monitor"),
     ] {
         let floating = placement == Placement::Floating;
-        if at(placement).is_empty() || (floating && !draft.floating.visible) {
+        let is_used = groups.iter().any(|group| group.placement == placement);
+        if !is_used || (floating && !draft.floating.visible) {
             continue;
         }
-        let arrangement = if floating {
-            flat(draft.floating.arrangement)
-        } else {
-            style.arrangement
-        };
         ui.horizontal(|ui| {
             ui.label(caption(name, palette));
-            bar.show(ui, |ui| {
-                group(
-                    ui,
-                    placement,
-                    Style {
-                        arrangement,
-                        ..style
-                    },
-                );
-            });
+            if floating {
+                group(ui, placement);
+            } else {
+                bar.show(ui, |ui| group(ui, placement));
+            }
         });
     }
     if let Some(metric) = picked {
@@ -331,18 +326,10 @@ fn preview(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &Layout) {
     }
 }
 
-/// Stacked cells are drawn side by side, so that the preview stays low.
-const fn flat(arrangement: Arrangement) -> Arrangement {
-    match arrangement {
-        Arrangement::Vertical => Arrangement::Compact,
-        other => other,
-    }
-}
-
 /// Stand-ins for the application icons, which the strip never covers.
 fn application_icons(ui: &mut Ui, palette: &Palette) {
     const COUNT: u8 = 5;
-    let size = vec2(f32::from(COUNT) * 36.0, cells::TALL);
+    let size = vec2(f32::from(COUNT) * 36.0, BAR);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     for index in 0..COUNT {
         let center = pos2(

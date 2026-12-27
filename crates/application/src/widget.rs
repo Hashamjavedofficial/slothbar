@@ -26,6 +26,7 @@ pub enum Wish {
 #[derive(Debug)]
 pub struct Widget {
     open: bool,
+    drawing: floating::State,
     /// The size that the content needed in the last frame.
     size: Vec2,
     /// Whether the window was put in its place, and the saved place that this followed.
@@ -77,6 +78,7 @@ impl Default for Widget {
     fn default() -> Self {
         Self {
             open: false,
+            drawing: floating::State::default(),
             size: vec2(160.0, 48.0),
             placed: None,
             rest: Rest::default(),
@@ -86,9 +88,11 @@ impl Default for Widget {
     }
 }
 
-/// Whether the widget has anything to show. It waits for the first launch to be completed.
+/// Whether the widget has anything to show here. It waits for the first launch to be completed. A
+/// taskbar strip draws the floating widget by itself, without a graphics context.
 pub fn is_wanted(background: &Background) -> bool {
-    background.settings.onboarded
+    background.strip().is_none()
+        && background.settings.onboarded
         && !floating::items(&background.settings.layout, &background.host).is_empty()
 }
 
@@ -153,7 +157,7 @@ impl Widget {
         view: &View<'_>,
         shell: &dyn Shell,
     ) -> (Vec<Action>, Wish) {
-        let mut outcome = floating::show(ui, view);
+        let mut outcome = floating::show(ui, view, &mut self.drawing);
         let context = ui.ctx().clone();
         let size = outcome.size.ceil();
         let resized = size != self.size;

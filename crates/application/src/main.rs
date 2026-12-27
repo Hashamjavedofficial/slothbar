@@ -5,9 +5,11 @@ mod app;
 mod background;
 mod dialogs;
 mod settings_file;
+mod strip;
 mod surfaces;
 mod tray;
 mod tray_image;
+mod tray_sloth;
 mod widget;
 
 use std::cell::RefCell;
@@ -56,6 +58,7 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
         run_window(&background, &surfaces, main_window).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
+        background.borrow_mut().show_strip();
         run_windows(&background, &surfaces, main_window)
     };
     surfaces
@@ -73,6 +76,7 @@ fn run_windows(
     mut main_window: Option<Destination>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     loop {
+        let mut closed_a_window = false;
         // Pinned overlays and the floating widget stay when the main window closes, and move to
         // an event loop of their own.
         while main_window.is_some()
@@ -83,23 +87,26 @@ fn run_windows(
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
+            closed_a_window = true;
             main_window = match ending {
                 Ending::Quit => return Ok(()),
                 Ending::Closed => None,
                 Ending::OpenMain(destination) => Some(destination),
             }
         }
-        if !background.borrow().tray_available() {
+        // At sign-in the tray can take a while to appear, and `wait` allows for that.
+        if closed_a_window && !background.borrow().tray_available() {
             return Ok(());
         }
         let requests = background.borrow_mut().wait();
         for request in requests {
             match request {
                 Request::Quit => return Ok(()),
-                Request::Overlay(metric) => {
+                Request::Overlay(metric, anchor) => {
+                    let place = |size| anchor.map(|anchor| surfaces::beside(&anchor, size));
                     if !surfaces
                         .borrow_mut()
-                        .activate(metric, &background.borrow(), |_| None)
+                        .activate(metric, &background.borrow(), place)
                     {
                         main_window = Some(Destination::metric(metric));
                     }

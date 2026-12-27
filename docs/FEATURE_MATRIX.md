@@ -24,7 +24,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 31 | 20 | 15 | 40 | 0 | 5 | 1 |
+| Windows | 29 | 15 | 14 | 48 | 0 | 5 | 1 |
 | macOS | 29 | 23 | 23 | 27 | 0 | 8 | 2 |
 | Linux | 24 | 24 | 18 | 2 | 38 | 6 | 0 |
 
@@ -118,14 +118,14 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | In progress | In progress | In progress | All | GNOME needs an extension | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| TSK-02 | Separate live download and upload rates near the notification area | 4 | v0.2.0 | Researching | Researching | Researching | All | No supported Windows 11 extension point | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-03 | CPU, GPU and RAM at the left of the taskbar | 5 | v0.2.0 | Researching | Unsupported | Researching | All | macOS menu bar items sit at the right and macOS controls their order | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-04 | Each metric has its own click target, accessible name and keyboard action | 5 | v0.2.0 | Planned | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-05 | Taskbar on any edge, small taskbar, auto-hide | 5 | v0.2.0 | Researching | Unsupported | Researching | All | Windows only. Movable since September 2026 | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-06 | Collision detection, reflow and automatic floating fallback | 5 | v0.2.0 | Researching | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Researching | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Planned | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | Implemented | In progress | In progress | All | GNOME needs an extension | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-02 | Separate live download and upload rates near the notification area | 4 | v0.2.0 | Implemented | Researching | Researching | All | No supported Windows 11 extension point | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-03 | CPU, GPU and RAM at the left of the taskbar | 5 | v0.2.0 | Implemented | Unsupported | Researching | All | macOS menu bar items sit at the right and macOS controls their order | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-04 | Each metric has its own click target, accessible name and keyboard action | 5 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-05 | Taskbar on any edge, small taskbar, auto-hide | 5 | v0.2.0 | Implemented | Unsupported | Researching | All | Windows only. Movable since September 2026 | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-06 | Collision detection, reflow and automatic floating fallback | 5 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Implemented | Implemented | Tested | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | Planned | Planned | Researching | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | Researching | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |

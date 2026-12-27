@@ -119,16 +119,29 @@ impl Host {
             .map(|(_, reason)| reason.as_str())
     }
 
-    /// Where a metric appears in practice. A position on the taskbar that does not exist here
-    /// falls back to the floating widget, so the metric is never lost.
+    /// Where a metric without its own place goes on the taskbar, if there is one with free space.
+    #[must_use]
+    pub fn taskbar_place(&self) -> Option<Placement> {
+        [
+            Placement::RightOfApps,
+            Placement::NearNotifications,
+            Placement::LeftOfApps,
+            Placement::FarLeft,
+        ]
+        .into_iter()
+        .find(|placement| self.placement_problem(*placement).is_none())
+    }
+
+    /// Where a metric appears in practice. A metric whose position does not exist now moves to
+    /// another place on the taskbar or to the floating widget, so it is never lost.
     #[must_use]
     pub fn effective(&self, placement: Placement) -> Placement {
         if self.placement_problem(placement).is_none() {
-            placement
-        } else if self.placement_problem(Placement::Floating).is_none() {
-            Placement::Floating
-        } else {
-            Placement::Hidden
+            return placement;
+        }
+        match placement {
+            Placement::SecondaryMonitor => Placement::Floating,
+            _ => self.taskbar_place().unwrap_or(Placement::Floating),
         }
     }
 }

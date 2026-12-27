@@ -13,7 +13,7 @@ use slothbar_ui::{Action, MainWindow, Page, Points, View};
 
 use crate::background::Background;
 use crate::dialogs::{Answer, Dialogs};
-use crate::surfaces::Surfaces;
+use crate::surfaces::{self, Surfaces};
 use crate::tray::Request;
 use crate::widget::{self, Widget, Wish};
 
@@ -176,17 +176,27 @@ impl App {
             Request::Quit => self.close(context, Ending::Quit),
             Request::Open => self.open_main(context, Destination::default()),
             Request::Settings => self.open_main(context, Destination::settings()),
-            Request::Overlay(metric) => self.open_overlay(context, metric, false),
+            Request::Overlay(metric, anchor) => {
+                self.open_overlay(context, metric, |_, size| {
+                    anchor.map(|anchor| surfaces::beside(&anchor, size))
+                });
+            }
             // Pausing is handled in the background part.
             Request::TogglePause => {}
         }
     }
 
-    /// Opens the overlay of `metric`, or its graph if it has none.
-    fn open_overlay(&mut self, context: &egui::Context, metric: Metric, from_widget: bool) {
+    /// Opens the overlay of `metric`, or its graph if it has none. `place` finds a place for an
+    /// overlay of a given size.
+    fn open_overlay(
+        &mut self,
+        context: &egui::Context,
+        metric: Metric,
+        place: impl FnOnce(&Widget, egui::Vec2) -> Option<egui::Rect>,
+    ) {
         let mut surfaces = self.surfaces.borrow_mut();
         let opened = surfaces.activate(metric, &self.background.borrow(), |size| {
-            from_widget.then(|| self.widget.beside(size)).flatten()
+            place(&self.widget, size)
         });
         drop(surfaces);
         if !opened {
@@ -218,7 +228,7 @@ impl App {
 
     fn act(&mut self, context: &egui::Context, action: Action) {
         match action {
-            Action::OpenOverlay(metric) => self.open_overlay(context, metric, false),
+            Action::OpenOverlay(metric) => self.open_overlay(context, metric, |_, _| None),
             Action::Inspect(process) => {
                 self.surfaces.borrow_mut().inspect(process);
                 context.request_repaint_of(ViewportId::ROOT);
@@ -359,7 +369,7 @@ impl eframe::App for App {
         }
         for action in widget_actions {
             match action {
-                Action::OpenOverlay(metric) => self.open_overlay(&context, metric, true),
+                Action::OpenOverlay(metric) => self.open_overlay(&context, metric, Widget::beside),
                 action => self.act(&context, action),
             }
         }
