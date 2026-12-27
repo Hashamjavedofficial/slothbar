@@ -15,7 +15,7 @@ pub fn overview(
     now: Timestamp,
     settings: &Settings,
 ) -> Option<Metric> {
-    let activated = strip(ui, &settings.layout, snapshot, now, settings.units);
+    let activated = strip(ui, &settings.layout, snapshot, now, settings);
     if let Some(error) = &snapshot.recording_error {
         ui.colored_label(
             ui.visuals().warn_fg_color,

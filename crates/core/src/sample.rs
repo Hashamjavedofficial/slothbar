@@ -492,7 +492,7 @@ pub enum ProcessRole {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProcessGpuTable {
     /// One entry per process, device and engine in use. A process that only holds video memory has
-    /// one entry with an utilization of zero.
+    /// one entry with a utilization of zero.
     ///
     /// Memory belongs to the process and device, so entries that differ only in their engine repeat
     /// it. Count it once.

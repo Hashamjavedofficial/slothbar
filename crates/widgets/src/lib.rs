@@ -1,13 +1,8 @@
 //! Compact metric widgets.
 
-use std::time::Duration;
-
 use slothbar_core::layout::{Layout, Metric, Placement};
-use slothbar_core::units::UnitFormat;
+use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic, UnavailableKind};
-
-/// Older values are shown as missing.
-const MAX_AGE: Duration = Duration::from_secs(10);
 
 /// The topic that measures `metric`, if one exists.
 #[must_use]
@@ -67,19 +62,20 @@ pub fn value_text(
     metric: Metric,
     snapshot: &Snapshot,
     now: Timestamp,
-    units: UnitFormat,
+    settings: &Settings,
 ) -> Reading<String> {
+    let max_age = |topic| settings.sampling.max_age(topic);
     let percent = |value: f32| format!("{value:.0}%");
     match metric {
-        Metric::Cpu => match snapshot.cpu.fresh(now, MAX_AGE) {
+        Metric::Cpu => match snapshot.cpu.fresh(now, max_age(Topic::Cpu)) {
             Reading::Available(cpu) => cpu.utilization.clone().map(percent),
             Reading::Unavailable(reason) => reason.into(),
         },
-        Metric::Memory => match snapshot.memory.fresh(now, MAX_AGE) {
+        Metric::Memory => match snapshot.memory.fresh(now, max_age(Topic::Memory)) {
             Reading::Available(memory) => memory.used_percent().map(percent),
             Reading::Unavailable(reason) => reason.into(),
         },
-        Metric::Gpu => match snapshot.gpu.fresh(now, MAX_AGE) {
+        Metric::Gpu => match snapshot.gpu.fresh(now, max_age(Topic::Gpu)) {
             Reading::Available(gpu) => {
                 let busiest = gpu
                     .devices
@@ -90,16 +86,18 @@ pub fn value_text(
             }
             Reading::Unavailable(reason) => reason.into(),
         },
-        Metric::Download | Metric::Upload => match snapshot.network.fresh(now, MAX_AGE) {
-            Reading::Available(network) => network.selected_rate().map(|rate| {
-                units.rate(if metric == Metric::Download {
-                    rate.received
-                } else {
-                    rate.transmitted
-                })
-            }),
-            Reading::Unavailable(reason) => reason.into(),
-        },
+        Metric::Download | Metric::Upload => {
+            match snapshot.network.fresh(now, max_age(Topic::Network)) {
+                Reading::Available(network) => network.selected_rate().map(|rate| {
+                    settings.units.rate(if metric == Metric::Download {
+                        rate.received
+                    } else {
+                        rate.transmitted
+                    })
+                }),
+                Reading::Unavailable(reason) => reason.into(),
+            }
+        }
         // Each of these gets its text together with its collector.
         Metric::Disk
         | Metric::Temperature
@@ -129,7 +127,7 @@ pub fn strip(
     layout: &Layout,
     snapshot: &Snapshot,
     now: Timestamp,
-    units: UnitFormat,
+    settings: &Settings,
 ) -> Option<Metric> {
     let mut activated = None;
     ui.horizontal_wrapped(|ui| {
@@ -138,7 +136,7 @@ pub fn strip(
             .iter()
             .filter(|item| item.placement != Placement::Hidden)
         {
-            let reading = value_text(item.metric, snapshot, now, units);
+            let reading = value_text(item.metric, snapshot, now, settings);
             let (value, explanation) = match &reading {
                 Reading::Available(text) => (text.as_str(), None),
                 Reading::Unavailable(reason) => (missing_text(reason.kind), reason.detail.clone()),
@@ -181,7 +179,7 @@ mod tests {
         let clock = ManualClock::new(0);
         let mut snapshot = Snapshot::default();
         let text = |snapshot: &Snapshot, now| {
-            value_text(Metric::Memory, snapshot, now, UnitFormat::default())
+            value_text(Metric::Memory, snapshot, now, &Settings::default())
         };
         assert!(text(&snapshot, clock.now()).value().is_none());
 
@@ -202,7 +200,7 @@ mod tests {
             Reading::Available("38%".to_owned())
         );
 
-        clock.advance(MAX_AGE * 2);
+        clock.advance(Settings::default().sampling.max_age(Topic::Memory) * 2);
         assert_eq!(
             text(&snapshot, clock.now())
                 .reason()

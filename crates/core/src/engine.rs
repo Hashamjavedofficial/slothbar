@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -414,14 +414,29 @@ impl PowerWatch {
 
     fn refresh(&self, demand: &Demand) {
         // Whoever holds the lock is already checking.
-        let Ok(mut checked) = self.checked.try_lock() else {
-            return;
+        let mut checked = match self.checked.try_lock() {
+            Ok(checked) => checked,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
         };
         if checked.elapsed() >= POWER_CHECK_INTERVAL {
             *checked = Instant::now();
             demand.set_on_battery((self.source)());
         }
     }
+}
+
+/// Runs a hook, logging a panic instead of passing it on.
+fn guarded<R>(topic: Topic, hook: impl FnOnce() -> R) -> Option<R> {
+    catch_unwind(AssertUnwindSafe(hook))
+        .map_err(|panic| {
+            tracing::error!(
+                ?topic,
+                message = panic_message(&*panic),
+                "a collector hook panicked"
+            );
+        })
+        .ok()
 }
 
 fn run_worker(
@@ -441,21 +456,20 @@ fn run_worker(
             Next::Suspend => {
                 active = false;
                 warm_up = None;
-                if catch_unwind(AssertUnwindSafe(|| collector.suspend())).is_err() {
-                    tracing::error!(?topic, "collector panicked while suspending");
-                }
+                guarded(topic, || collector.suspend());
             }
             Next::Collect => {
                 active = true;
                 last_start = Some(Instant::now());
                 let update = collect_once(&mut *collector, clock);
-                warm_up = update
-                    .result
-                    .as_ref()
-                    .ok()
-                    .and_then(|_| collector.warm_up());
+                // Neither call may end the worker, which would silently freeze the topic.
+                warm_up = if update.result.is_ok() {
+                    guarded(topic, || collector.warm_up()).flatten()
+                } else {
+                    None
+                };
                 if let Some(power) = power {
-                    power.refresh(demand);
+                    guarded(topic, || power.refresh(demand));
                 }
                 if sender.send(Message::Update(update)).is_err() {
                     break;
@@ -682,6 +696,42 @@ mod tests {
         eventually("the second run", || runs.load(Ordering::SeqCst) >= 2);
         thread::sleep(Duration::from_millis(200));
         assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
+
+    struct BadHooks(Arc<AtomicUsize>);
+    impl Collector for BadHooks {
+        fn topic(&self) -> Topic {
+            Topic::Memory
+        }
+        fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(memory(50).into())
+        }
+        fn warm_up(&self) -> Option<Duration> {
+            panic!("bad hook")
+        }
+        fn suspend(&mut self) {
+            panic!("bad hook")
+        }
+    }
+
+    #[test]
+    fn a_panic_in_a_hook_does_not_freeze_the_topic() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(BadHooks(Arc::clone(&runs)))
+            .sampling(fast())
+            .start()
+            .expect("starts");
+        let guard = engine.request(Topic::Memory);
+        eventually("a second run", || runs.load(Ordering::SeqCst) >= 2);
+        drop(guard);
+        thread::sleep(Duration::from_millis(50));
+        let released_at = runs.load(Ordering::SeqCst);
+        let _guard = engine.request(Topic::Memory);
+        eventually("a run after suspending", || {
+            runs.load(Ordering::SeqCst) > released_at
+        });
     }
 
     #[test]

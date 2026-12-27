@@ -79,6 +79,14 @@ impl SamplingPolicy {
         }
         .clamp(MIN_INTERVAL, MAX_INTERVAL)
     }
+
+    /// The age at which a reading of `topic` is no longer current: three missed measurements at
+    /// the slower of the two power sources, and at least ten seconds.
+    #[must_use]
+    pub fn max_age(&self, topic: Topic) -> Duration {
+        let slowest = self.interval(topic, true).max(self.interval(topic, false));
+        (slowest * 3).max(Duration::from_secs(10))
+    }
 }
 
 const fn default_interval(topic: Topic) -> Duration {
@@ -135,6 +143,27 @@ mod tests {
             policy.interval(Topic::Cpu, true),
             Duration::from_millis(700)
         );
+    }
+
+    #[test]
+    fn a_reading_stays_current_for_longer_than_its_slowest_interval() {
+        for mode in [
+            SamplingMode::MaximumEfficiency,
+            SamplingMode::Balanced,
+            SamplingMode::RealTime,
+            SamplingMode::Custom,
+        ] {
+            let policy = SamplingPolicy {
+                mode,
+                custom_millis: BTreeMap::from([(Topic::Cpu, 60_000)]),
+                ..SamplingPolicy::default()
+            };
+            for topic in Topic::ALL {
+                for on_battery in [false, true] {
+                    assert!(policy.max_age(*topic) >= policy.interval(*topic, on_battery) * 3);
+                }
+            }
+        }
     }
 
     #[test]
