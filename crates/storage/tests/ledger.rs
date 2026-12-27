@@ -7,7 +7,7 @@ use slothbar_core::sample::{InterfaceKind, InterfaceSample, NetworkSample, Resol
 use slothbar_core::{
     CounterStep, GapReason, ObservationSink, Reading, SessionId, SourceId, Timestamp, Topic, Update,
 };
-use slothbar_storage::{History, TrafficRecorder};
+use slothbar_storage::{History, Recorder};
 
 fn update(wall: i64, monotonic: Duration, steps: &[CounterStep]) -> Update {
     let interfaces = steps
@@ -41,7 +41,8 @@ fn update(wall: i64, monotonic: Duration, steps: &[CounterStep]) -> Update {
 
 fn step() -> impl Strategy<Value = CounterStep> {
     prop_oneof![
-        8 => (0_u64..1 << 40).prop_map(|amount| CounterStep::Delta {
+        // The recorder drops anything faster than a terabyte per second as a driver error.
+        8 => (0_u64..=1_000_000_000_000).prop_map(|amount| CounterStep::Delta {
             amount,
             elapsed: Duration::from_secs(1),
         }),
@@ -86,7 +87,7 @@ proptest! {
         let directory = tempfile::tempdir().expect("creates a directory");
         let path = directory.path().join("history.db");
         let open = |session| {
-            TrafficRecorder::new(History::open(&path).expect("opens"), SessionId(session))
+            Recorder::new(History::open(&path).expect("opens"), SessionId(session))
         };
         let (mut wall, mut monotonic) = (1_700_000_000_000_i64, Duration::ZERO);
         let mut session = wall;
@@ -117,8 +118,31 @@ proptest! {
         recorder.flush().expect("writes again");
         for (index, expected) in expected.into_iter().enumerate() {
             let id = SourceId::new(format!("adapter-{index}"));
-            let stored = recorder.history().traffic_total(&id, i64::MIN, i64::MAX).expect("reads");
+            let stored = recorder
+                .with_history(|history| history.traffic_total(&id, i64::MIN, i64::MAX))
+                .expect("reads");
             prop_assert_eq!(stored, (expected, expected));
         }
     }
+}
+
+#[test]
+fn an_impossible_speed_is_not_counted() {
+    let mut recorder = Recorder::new(History::in_memory().expect("opens"), SessionId(1));
+    let delta = |amount| CounterStep::Delta {
+        amount,
+        elapsed: Duration::from_secs(1),
+    };
+    let steps = [delta(1_000_000_000_001), delta(1_000)];
+    recorder
+        .observe(&update(1_700_000_000_000, Duration::from_secs(1), &steps))
+        .expect("records");
+    recorder.flush().expect("writes");
+    let stored = |id| {
+        recorder
+            .with_history(|history| history.traffic_total(&SourceId::new(id), i64::MIN, i64::MAX))
+            .expect("reads")
+    };
+    assert_eq!(stored("adapter-0"), (0, 0));
+    assert_eq!(stored("adapter-1"), (1_000, 1_000));
 }
