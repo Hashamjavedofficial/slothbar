@@ -31,6 +31,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - A basic window that shows live readings and the busiest processes.
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
+- A note in the CPU overlay when much of the processor use belongs to no listed application
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
 - Privacy mode in the network overlay, which hides addresses.
 - Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes, and a second start opens the window of the running copy.

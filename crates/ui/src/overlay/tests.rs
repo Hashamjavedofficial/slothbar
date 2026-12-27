@@ -549,6 +549,33 @@ fn the_same_application_opens_from_every_overlay() {
 }
 
 #[test]
+fn processor_use_that_no_application_explains_is_mentioned() {
+    fn set_total(snapshot: &mut Snapshot, more_than_listed: f32) {
+        let table = snapshot.processes.reading.value().cloned();
+        let listed: f32 = table
+            .iter()
+            .flat_map(|table| &table.processes)
+            .filter_map(|process| process.cpu.value())
+            .sum();
+        let slot = &mut snapshot.slots.cpu;
+        if let Some((at, cpu)) = slot.last_good.take() {
+            let mut cpu = (*cpu).clone();
+            cpu.utilization = Reading::Available(listed + more_than_listed);
+            let cpu = Arc::new(cpu);
+            slot.reading = Reading::Available(Arc::clone(&cpu));
+            slot.last_good = Some((at, cpu));
+        }
+    }
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.advance(1, |snapshot| set_total(snapshot, 27.0));
+    assert!(screen.shows("27% is not listed"), "{:#?}", screen.labels());
+    // The two are not measured at the same instant.
+    screen.advance(1, |snapshot| set_total(snapshot, 3.0));
+    assert!(!screen.shows("not listed"));
+    assert!(screen.shows("share of all 16 threads"));
+}
+
+#[test]
 fn a_selected_row_stays_with_its_application() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.press(Key::ArrowDown, Modifiers::NONE);
