@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, tray icon and overlays have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
+Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, the tray icon, the CPU overlay and parts of the main window have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
