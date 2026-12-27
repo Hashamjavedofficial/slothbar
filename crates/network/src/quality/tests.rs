@@ -382,3 +382,22 @@ fn a_slow_connection_is_not_an_outage() {
     assert_eq!(sample.loss_percent, Reading::Available(0.0));
     assert!(sample.dns_millis.value().is_some());
 }
+
+#[test]
+fn a_slow_name_lookup_is_not_a_lost_probe() {
+    let mut harness = Harness::new();
+    harness.settings.set(QualitySettings {
+        enabled: true,
+        targets: vec!["a.example".to_owned(), "b.example".to_owned()],
+        ..QualitySettings::default()
+    });
+    let slow = Broken {
+        delay: Duration::from_millis(1000),
+        ..Broken::default()
+    };
+    harness.round(Broken::default());
+    harness.round(slow);
+    let sample = harness.round(slow);
+    assert_eq!(sample.loss_percent, Reading::Available(0.0));
+    assert!(sample.outages.is_empty(), "{:?}", sample.outages);
+}
