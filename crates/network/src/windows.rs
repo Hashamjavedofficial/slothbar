@@ -1,6 +1,6 @@
 //! Interfaces, addresses and sockets on Windows.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 
@@ -295,14 +295,14 @@ pub(crate) struct Owners {
 }
 
 impl Owners {
-    pub(crate) fn look_up(&mut self, sockets: &[Socket]) -> HashMap<u32, ProcessKey> {
+    pub(crate) fn look_up(&mut self, wanted: &HashSet<u32>) -> HashMap<u32, ProcessKey> {
         let mut owners = HashMap::new();
         if let Err(error) = self.list.refresh() {
             tracing::warn!(%error, "could not read the process list");
             return owners;
         }
         self.list.for_each(|entry, _| {
-            if sockets.iter().any(|socket| socket.pid == Some(entry.pid)) {
+            if wanted.contains(&entry.pid) {
                 owners.insert(
                     entry.pid,
                     ProcessKey {

@@ -162,3 +162,70 @@ pub fn connect(path: &str) -> io::Result<File> {
         .security_qos_flags(SECURITY_ANONYMOUS.0)
         .open(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::thread;
+    use std::time::Instant;
+
+    use super::*;
+
+    fn path(name: &str) -> String {
+        format!(r"\\.\pipe\slothbar-test-{name}-{}", std::process::id())
+    }
+
+    #[test]
+    fn a_writer_is_heard_until_it_leaves() {
+        let path = path("talk");
+        let mut receiver = Receiver::create(&path, Duration::from_secs(5)).expect("creates");
+        assert!(
+            Receiver::create(&path, Duration::from_secs(5)).is_err(),
+            "nobody can offer the same pipe"
+        );
+        let writer = thread::spawn(move || {
+            let mut writer = connect(&path).expect("connects");
+            writer.write_all(b"one").expect("writes");
+            thread::sleep(Duration::from_millis(200));
+            writer.write_all(b"two").expect("writes");
+        });
+        receiver
+            .accept(&ElevatedProcess::own_process(std::process::id()))
+            .expect("accepts");
+        let mut heard = Vec::new();
+        receiver.read_to_end(&mut heard).expect("reads");
+        assert_eq!(heard, b"onetwo");
+        writer.join().expect("ends");
+    }
+
+    #[test]
+    fn a_stranger_is_refused() {
+        let path = path("stranger");
+        let mut receiver = Receiver::create(&path, Duration::from_secs(5)).expect("creates");
+        let _writer = connect(&path).expect("connects");
+        let refused = receiver
+            .accept(&ElevatedProcess::own_process(1))
+            .expect_err("is another process");
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn silence_ends_the_wait_and_closing_reaches_the_writer() {
+        let path = path("silence");
+        let mut receiver = Receiver::create(&path, Duration::from_millis(200)).expect("creates");
+        let helper = ElevatedProcess::own_process(std::process::id());
+        let start = Instant::now();
+        let error = receiver.accept(&helper).expect_err("nobody connects");
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        let mut writer = connect(&path).expect("connects");
+        receiver.accept(&helper).expect("accepts");
+        let error = receiver.read(&mut [0; 8]).expect_err("nothing arrives");
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(3));
+        drop(receiver);
+        assert_eq!(
+            writer.write_all(b"late").expect_err("is closed").kind(),
+            io::ErrorKind::BrokenPipe
+        );
+    }
+}

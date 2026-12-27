@@ -1,5 +1,6 @@
 //! Network interface collection, classification and selection.
 
+mod app_traffic;
 mod classify;
 mod connections;
 mod details;
@@ -20,6 +21,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+pub use app_traffic::{AppTraffic, AppTrafficStatus, AppTrafficView};
 pub use classify::classify;
 pub use connections::{ConnectionCollector, ProcessNetworkCollector};
 pub use details::{AdapterDetailsCollector, SharedWifiName};
@@ -37,7 +39,7 @@ pub use system::SystemInterfaces;
 
 /// Everything that the user can change about the collectors of this crate. Clones share the values,
 /// so keep one and call [`Self::set`] after a change in the settings.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct Shared {
     /// Which adapters make up the headline rate.
     pub selection: SharedSelection,
@@ -47,6 +49,8 @@ pub struct Shared {
     pub public_address: SharedPublicAddress,
     /// Whether to read the name of the Wi-Fi network.
     pub wifi_name: SharedWifiName,
+    /// Speeds per application, which are measured only while a view asks for them.
+    pub app_traffic: AppTraffic,
     /// Set by the [`SpeedTester`] that gets a clone of it.
     pub test_running: TestRunning,
 }
@@ -80,7 +84,7 @@ pub fn all(shared: &Shared) -> Vec<Box<dyn Collector>> {
         Box::new(NetworkCollector::new(shared.selection.clone())),
         Box::new(AdapterDetailsCollector::new(shared.wifi_name.clone())),
         Box::new(ConnectionCollector::default()),
-        Box::new(ProcessNetworkCollector::default()),
+        Box::new(ProcessNetworkCollector::new(shared.app_traffic.clone())),
         Box::new(QualityCollector::new(
             shared.quality.clone(),
             shared.test_running.clone(),

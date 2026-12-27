@@ -34,6 +34,18 @@ impl ElevatedProcess {
         self.id
     }
 
+    /// Stands in for a helper in tests, without a prompt.
+    #[cfg(test)]
+    pub(super) fn own_process(id: u32) -> Self {
+        use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+        // SAFETY: opens this process, which exists.
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, std::process::id()) };
+        Self {
+            handle: OwnedHandle(handle.expect("opens")),
+            id,
+        }
+    }
+
     pub(super) const fn handle(&self) -> HANDLE {
         self.handle.0
     }

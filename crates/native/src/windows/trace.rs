@@ -281,3 +281,52 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
         handler(record.EventHeader.EventDescriptor.Id, data);
     }));
 }
+
+#[cfg(test)]
+mod tests {
+    use std::net::UdpSocket;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    /// Sends a packet to an address that is reserved for documentation, so nobody receives it.
+    #[test]
+    #[ignore = "needs administrator rights and a network"]
+    fn a_packet_is_reported_with_its_owner_and_size() {
+        const SIZE: u32 = 777;
+        let (sender, events) = mpsc::sync_channel(1000);
+        let trace = NetworkTrace::start(move |event, data| {
+            let _ = sender.try_send((event, data.to_vec()));
+        })
+        .expect("starts");
+        assert!(
+            NetworkTrace::start(|_, _| {}).is_err(),
+            "only one copy can measure"
+        );
+        let socket = UdpSocket::bind("0.0.0.0:0").expect("binds");
+        let start = Instant::now();
+        let found = loop {
+            assert!(start.elapsed() < Duration::from_secs(15), "no event");
+            socket
+                .send_to(&[0; SIZE as usize], "192.0.2.1:9")
+                .expect("sends");
+            let mut wanted = std::process::id().to_le_bytes().to_vec();
+            wanted.extend(SIZE.to_le_bytes());
+            wanted.extend([192, 0, 2, 1]);
+            if let Some(found) = events
+                .recv_timeout(Duration::from_millis(500))
+                .ok()
+                .into_iter()
+                .chain(events.try_iter())
+                .find(|(_, data)| data.starts_with(&wanted))
+            {
+                break found;
+            }
+        };
+        assert_eq!(found.0, 42, "a UDP packet over IPv4 was sent");
+        assert_eq!(trace.lost_events().expect("runs"), 0);
+        drop(trace);
+        drop(NetworkTrace::start(|_, _| {}).expect("starts again after it was stopped"));
+    }
+}
