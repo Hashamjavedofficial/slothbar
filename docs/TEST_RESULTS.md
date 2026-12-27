@@ -2,9 +2,33 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, independent check of three late changes
+
+Release builds of commit 7a88a97d, on Linux x64 (virtual machine, Openbox) and as a Windows build under Wine 9 with a stand-in taskbar.
+
+**The button for speeds per application.** With sample data on Linux it worked with the mouse and with the keyboard alone. Every control of the overlay can be reached with Tab and Shift+Tab. The explanation fits in the smallest overlay, in the light, dark and high contrast themes, and at 150% scaling. An overlay that is not pinned stayed open while another window had the focus for the "prompt", got the focus back, and closed at the next click elsewhere. In the Windows build without its helper program, the overlay said what is missing and what to do, and offered the button again.
+
+**Overlays beside the floating widget, under Wine.** The widget was dragged to seven places and used at its first one. CPU, GPU and RAM opened in each: 24 overlays, none of them over the widget or outside the screen, and the second click closed each one.
+
+**Clicks while a window closes.**
+
+| Case | Clicks | Lost |
+|---|---|---|
+| Windows build, an overlay closing by a click, Escape or its window, or switched twice, 0 to 400 ms later | 180 | 0 |
+| Windows build, main window closing, 0 to 500 ms later | 72 | 0 |
+| The same build without the fix, main window closing, 0 to 250 ms later | 60 | 6, all those at 0 ms |
+| Linux, an overlay closing or switched twice, 0 to 400 ms later | 39 | 0 |
+| Linux, main window closing, 0 to 400 ms later | 18 | 5, all within 20 ms |
+
+A click on the metric whose overlay is closing at that instant counts as the second click, which closes it. On Linux the floating widget is a new window after the main window has closed, and for about 20 ms there is none that could be clicked. Nobody is likely to notice.
+
+**Found, small:** after Escape closes the explanation or the menu, no control has the keyboard focus. The next Tab starts at the first button instead of going on from where the user was.
+
+**Not tested:** the Windows prompt and measured speeds on real Windows, a second display and a screen reader.
+
 ## 27 December 2026, the button for speeds per application
 
-By the author of the change. Nobody else has checked it yet.
+By the author of the change. The independent check is [above](#27-december-2026-independent-check-of-three-late-changes).
 
 **Linux, with real clicks and sample data.** "Show speeds" explained what Windows will ask, and Escape closed only the explanation. After "Continue", another window took the focus for two seconds, as the Windows prompt does. The overlay stayed open, got the focus back and showed the speeds. After that, a click elsewhere closed it as usual.
 
