@@ -260,7 +260,7 @@ fn run() {
     }
 }
 
-fn dispatch(message: &MSG) {
+pub(super) fn dispatch(message: &MSG) {
     // SAFETY: the message comes from the queue of this thread.
     unsafe {
         let _ = TranslateMessage(message);

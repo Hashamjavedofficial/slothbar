@@ -60,6 +60,9 @@ impl From<Page> for Destination {
     }
 }
 
+/// The title of the main window.
+pub const NAME: &str = "SlothBar";
+
 /// How a window ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ending {
@@ -415,6 +418,8 @@ impl eframe::App for App {
             self.widget.close();
         }
         drop(background);
+        // Overlays, the widget and their invisible parent are not windows to switch to.
+        slothbar_platform::show_only_in_switcher((!self.hidden).then_some(NAME));
 
         if !actions.is_empty() || !widget_actions.is_empty() {
             // The change is on screen in the next frame.

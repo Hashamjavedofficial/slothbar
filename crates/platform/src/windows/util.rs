@@ -3,6 +3,7 @@
 use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt;
 
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -10,6 +11,23 @@ use windows::Win32::UI::HiDpi::{
 };
 
 use crate::ShellError;
+
+/// A kernel object that is closed when dropped.
+pub(super) struct Owned(pub(super) HANDLE);
+
+// SAFETY: kernel handles belong to the process, not to a thread.
+unsafe impl Send for Owned {}
+// SAFETY: as above, and the kernel synchronizes every use.
+unsafe impl Sync for Owned {}
+
+impl Drop for Owned {
+    fn drop(&mut self) {
+        // SAFETY: the handle is open and nothing else closes it.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
 
 /// Text as Windows expects it, with its terminator.
 pub(super) fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {

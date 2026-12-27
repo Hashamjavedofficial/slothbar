@@ -8,7 +8,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 419 passed, 0 failed |
+| `cargo test --workspace` | 423 passed, 0 failed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
 | Reports page with 34 days of made-up minutes in the database, one day and four hours of each night without measurements | The table showed 83% measured for full days. The forecast was hidden at 79%, as the 80% rule asks |
 | A day without measurements | Shown as "Not measured" and as blank cells, not as zero |
@@ -37,6 +37,53 @@ Only checks that were run are listed. A passing build proves that the code compi
 **Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+
+## 27 December 2026, independent check of the strip, tray, overlays and inspector
+
+The programs were built from commit 0d6c6f5, and the automatic tests ran on commit 2e06b0a.
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), release build with live readings:
+
+| Check | Result |
+|---|---|
+| Click opens, a second click closes, another metric switches, a click elsewhere closes, a pinned overlay stays | Worked. 10 fast clicks and double clicks left nothing open and no second copy |
+| Overlay on screen after a click, while another build used the processor | 21 to 133 ms |
+| 240 openings | 25 threads and 12 open files before and after |
+| A known busy program | First in the CPU and memory lists. Its group opens to 3 processes |
+| A program that ends and starts again while its inspector is open | Marked as closed, with a link to the new one. Never swapped in |
+| Reading further down the list for 5 seconds | The list kept its place |
+| Size after closing and opening | Remembered |
+| Display scale of 150% | Text and layout correct |
+
+**Windows release build under Wine 9** with a stand-in taskbar at 100% scaling, on a changed copy without UI Automation:
+
+| Check | Result |
+|---|---|
+| Taskbar at each edge, centered and left-aligned icons, 4 and 22 applications | No overlap. Metrics without space moved to the floating widget and back |
+| Taskbar process ends and returns | The metrics moved to the floating widget, and were back on the taskbar 2.5 seconds after it returned |
+| A window over the whole display, and a taskbar that slides away | The strip hid and came back |
+| Changing from one overlay to another | Old one gone and new one visible within 0.1 seconds |
+| Dragging the floating widget, also past the edge of the display | Stayed on the display. Same place after a restart |
+| Menu: pause, resume, quit | Worked. Paused metrics show a dash. Quit took about 0.2 seconds |
+
+`cargo test --workspace`: 414 passed, 0 failed, 3 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape in the inspector also closes the overlay it came from | One step back |
+| After opening, the arrow keys do nothing. The list is 16 presses of Tab away | The list can be used at once |
+| Moving or resizing an overlay that is not pinned closes it (Linux) | It stays open |
+| The floating widget covers part of its own overlay when it is at mid-height | It opens beside the widget |
+| A selected past moment is shown together with current clock speed, temperature, use of today and similar values | Values of that moment, or a label |
+| Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
+| The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
+| "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
+
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
+
+**Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
 
 ## 27 December 2026, independent accuracy check
 
@@ -186,6 +233,25 @@ The failures come from what Wine lacks: performance counters with several instan
 Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` and `hardware` crates for macOS (`aarch64-apple-darwin`). `cargo deny check` passed with the new libraries.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
+
+## 27 December 2026, first runs on real Windows 11
+
+Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with one display at 106 dpi, a centered taskbar at the bottom and 17 application buttons. A script started SlothBar in the background, read the taskbar through UI Automation, posted clicks to the strip and took pictures of the taskbar and SlothBar's windows.
+
+| Check | Expected | Result |
+|---|---|---|
+| Strip at the start | CPU, GPU and RAM at the left end, rates beside the notification area | As expected, visible after 0.96 seconds |
+| Overlap with buttons, icons and the clock | None | None. The rates had 24 pixels to the last button and 4 to the notification area |
+| Background of the strip | Looks like the taskbar | No visible edge |
+| Clicking the CPU metric | Its overlay opens above it and gets the focus | As expected, 9 pixels above the taskbar. The metric was marked |
+| Clicking it again | The overlay closes and the focus returns | As expected |
+| Windows that Alt+Tab would list | None | **Failed:** the overlay and its invisible parent. Fixed afterwards |
+| Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
+| Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
+
+The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. They have not run on real Windows yet. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+
+**Not tested:** Escape on Windows, an Explorer restart, a taskbar that hides itself or sits on another edge, several displays, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 
