@@ -37,8 +37,17 @@ struct State {
     measurable: bool,
 }
 
+/// Share of the time in which processors were not idle, in percent. A value that is not known is
+/// not a number.
+struct Busy {
+    total: f32,
+    each: Vec<f32>,
+}
+
 /// What `sysinfo` does not give.
 struct Extra {
+    /// Processor use, where `sysinfo` is not asked for it.
+    busy: Option<Busy>,
     /// Current megahertz per logical processor, where it is better than what `sysinfo` reports.
     frequencies: Option<Vec<u64>>,
     temperature: Reading<f32>,
@@ -62,7 +71,10 @@ impl Collector for CpuCollector {
                 measurable: false,
             }),
         };
-        let mut refresh = CpuRefreshKind::nothing().with_usage();
+        let mut refresh = CpuRefreshKind::nothing();
+        if !detail::MEASURES_USE {
+            refresh = refresh.with_usage();
+        }
         if !detail::MEASURES_FREQUENCY {
             refresh = refresh.with_frequency();
         }
@@ -88,30 +100,35 @@ impl Collector for CpuCollector {
                 "No processors were reported".to_owned(),
             ));
         }
-        if state.kinds.len() != cpus.len() {
-            state.kinds = core_kinds(detail::speed_classes(), cpus.len());
+        let extra = state.detail.read(now)?;
+        let busy = extra.busy.unwrap_or_else(|| Busy {
+            total: state.system.global_cpu_usage(),
+            each: cpus.iter().map(sysinfo::Cpu::usage).collect(),
+        });
+        if state.kinds.len() != busy.each.len() {
+            state.kinds = core_kinds(detail::speed_classes(), busy.each.len());
         }
-        let extra = state.detail.read(now);
         let frequencies = extra
             .frequencies
-            .filter(|frequencies| frequencies.len() == cpus.len());
+            .filter(|frequencies| frequencies.len() == busy.each.len());
         Ok(CpuSample {
             model: match cpus[0].brand().trim() {
                 "" => Reading::unsupported(),
                 brand => Reading::Available(brand.to_owned()),
             },
             physical_cores: state.physical_cores.clone(),
-            utilization: percent(state.system.global_cpu_usage()),
-            logical: cpus
+            utilization: percent(busy.total),
+            logical: busy
+                .each
                 .iter()
                 .enumerate()
-                .map(|(index, cpu)| {
+                .map(|(index, busy)| {
                     let megahertz = match &frequencies {
                         Some(frequencies) => frequencies[index],
-                        None => cpu.frequency(),
+                        None => cpus.get(index).map_or(0, sysinfo::Cpu::frequency),
                     };
                     LogicalCpu {
-                        utilization: percent(cpu.usage()),
+                        utilization: percent(*busy),
                         // Zero means the system did not report a frequency.
                         frequency_mhz: if megahertz > 0 {
                             Reading::Available(megahertz)

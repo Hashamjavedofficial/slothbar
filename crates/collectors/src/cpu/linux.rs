@@ -3,11 +3,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use slothbar_core::{Reading, Timestamp, Unavailable, UnavailableKind};
+use slothbar_core::{CollectorError, Reading, Timestamp, Unavailable, UnavailableKind};
 
 use super::Extra;
 
 pub(super) const MEASURES_FREQUENCY: bool = false;
+pub(super) const MEASURES_USE: bool = false;
 
 /// Temperatures change slowly and can be slow to read.
 const TEMPERATURE_INTERVAL: Duration = Duration::from_secs(3);
@@ -37,7 +38,7 @@ impl Detail {
         }
     }
 
-    pub(super) fn read(&mut self, now: Timestamp) -> Extra {
+    pub(super) fn read(&mut self, now: Timestamp) -> Result<Extra, CollectorError> {
         let due = self
             .temperature_at
             .is_none_or(|then| now.elapsed_since(then) >= TEMPERATURE_INTERVAL);
@@ -49,11 +50,12 @@ impl Detail {
                 .and_then(|path| fs::read_to_string(path).ok()?.trim().parse::<f32>().ok());
             self.temperature = Reading::from_option(millidegrees.map(|value| value / 1000.0));
         }
-        Extra {
+        Ok(Extra {
+            busy: None,
             frequencies: None,
             temperature: self.temperature.clone(),
             power: self.power(now),
-        }
+        })
     }
 
     /// Average package power since the previous call, from energy counters in microjoules.
@@ -225,7 +227,7 @@ mod tests {
         );
         let clock = ManualClock::new(0);
         let mut detail = Detail::at(root.path());
-        let first = detail.read(clock.now());
+        let first = detail.read(clock.now()).expect("reads");
         assert_eq!(first.temperature, Reading::Available(61.5));
         assert_eq!(first.power, Reading::pending());
 
@@ -234,7 +236,10 @@ mod tests {
             root.path(),
             &[("powercap/intel-rapl:0/energy_uj", "31000000")],
         );
-        assert_eq!(detail.read(clock.now()).power, Reading::Available(15.0));
+        assert_eq!(
+            detail.read(clock.now()).expect("reads").power,
+            Reading::Available(15.0)
+        );
 
         // The counter wrapped: no value once, and then normal values again.
         clock.advance(Duration::from_secs(1));
@@ -242,19 +247,27 @@ mod tests {
             root.path(),
             &[("powercap/intel-rapl:0/energy_uj", "500000")],
         );
-        assert_eq!(detail.read(clock.now()).power, Reading::pending());
+        assert_eq!(
+            detail.read(clock.now()).expect("reads").power,
+            Reading::pending()
+        );
         clock.advance(Duration::from_secs(1));
         write_files(
             root.path(),
             &[("powercap/intel-rapl:0/energy_uj", "2500000")],
         );
-        assert_eq!(detail.read(clock.now()).power, Reading::Available(2.0));
+        assert_eq!(
+            detail.read(clock.now()).expect("reads").power,
+            Reading::Available(2.0)
+        );
     }
 
     #[test]
     fn a_computer_without_sensors_has_no_values() {
         let root = tempfile::tempdir().expect("creates a directory");
-        let extra = Detail::at(root.path()).read(ManualClock::new(0).now());
+        let extra = Detail::at(root.path())
+            .read(ManualClock::new(0).now())
+            .expect("reads");
         assert_eq!(extra.temperature, Reading::unsupported());
         assert_eq!(extra.power, Reading::unsupported());
         assert_eq!(speed_classes_at(root.path()), None);

@@ -83,7 +83,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Coverage.** Spans record when each adapter was measured and when the computer was asleep or off. The time in between is missing. A forecast needs at least 80% of the elapsed time to be known, and enough elapsed time. Otherwise it gives the reason that it is absent.
 
-**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place. Backups are made daily.
+**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place, also if the database is missing or empty. The copy is complete before anything is replaced, so a full disk changes nothing and the next start tries again. Deleting history also deletes its backups, so it does not come back. Backups are made daily.
 
 **Outages.** The latest list of outages arrives with every internet quality sample. An outage is keyed by its start, so its end replaces the open entry. An end that nobody saw is stored as unknown, and the time after the last failed check does not count as down. Deleted outages do not return, although the collector still lists them.
 

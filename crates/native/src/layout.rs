@@ -94,6 +94,33 @@ fn process_at(buffer: &[u8], address: usize, start: usize) -> Option<(ProcessEnt
     ))
 }
 
+/// Time that one logical processor has spent since the computer started, in units of 100
+/// nanoseconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProcessorTimes {
+    /// Without work.
+    pub idle: u64,
+    /// With and without work.
+    pub total: u64,
+}
+
+/// Reads a list of `SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION`.
+pub fn processor_times(buffer: &[u8]) -> Vec<ProcessorTimes> {
+    buffer
+        .as_chunks::<48>()
+        .0
+        .iter()
+        .filter_map(|entry| {
+            // The time in the kernel includes the idle time.
+            let (idle, kernel, user) = (u64_at(entry, 0)?, u64_at(entry, 8)?, u64_at(entry, 16)?);
+            Some(ProcessorTimes {
+                idle,
+                total: kernel.saturating_add(user),
+            })
+        })
+        .collect()
+}
+
 /// Efficiency class per logical processor, in processor order, from a list of
 /// `SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX` that holds only cores. A higher class is faster.
 pub fn efficiency_classes(buffer: &[u8]) -> Vec<u8> {
@@ -183,6 +210,18 @@ mod tests {
         assert_eq!(found[0].1, name);
         assert_eq!(found[0].0.started_at(), 1_655_526_400);
         assert_eq!((found[1].0.pid, found[1].1.len()), (4, 0));
+    }
+
+    #[test]
+    fn idle_time_is_part_of_kernel_time() {
+        let mut buffer = vec![0; 100];
+        put(&mut buffer, 0, &70_u64.to_ne_bytes());
+        put(&mut buffer, 8, &80_u64.to_ne_bytes());
+        put(&mut buffer, 16, &20_u64.to_ne_bytes());
+        put(&mut buffer, 48 + 8, &5_u64.to_ne_bytes());
+        // The last four bytes are not a whole entry.
+        let times = [(70, 100), (0, 5)].map(|(idle, total)| ProcessorTimes { idle, total });
+        assert_eq!(processor_times(&buffer), times);
     }
 
     #[test]

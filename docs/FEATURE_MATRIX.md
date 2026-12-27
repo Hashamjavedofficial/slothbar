@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 13 | 13 | 16 | 64 | 0 | 5 | 1 |
-| macOS | 13 | 21 | 26 | 43 | 0 | 8 | 1 |
-| Linux | 10 | 21 | 19 | 2 | 54 | 6 | 0 |
+| Windows | 13 | 13 | 17 | 63 | 0 | 5 | 1 |
+| macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
+| Linux | 10 | 21 | 20 | 2 | 53 | 6 | 0 |
 
 ## Reading the tables
 
@@ -89,7 +89,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 |---|---|---|---|---|---|---|---|---|---|---|
 | IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Active probes are optional | — | — |
 | IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Implemented | In progress | Tested | All | Uncertain when evidence is thin | — | — |
-| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Sleep is not an outage. The reports page shows both | — | — |
+| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage. The reports page shows outages and uptime | — | — |
 | IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Implemented | Implemented | Tested | All | The user chooses Measurement Lab or an own server | — | — |
 | IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | Implemented | Implemented | Tested | All | None known | — | — |
 

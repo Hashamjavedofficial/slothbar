@@ -14,6 +14,7 @@
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
 | Networks that block pings and direct connections, such as some company networks | Internet quality says that it cannot tell | Enter an address inside the allowed network, with a port |
+| The time since an adapter connected is missing if it was connected before SlothBar started | Only the first connection after a start | By design. The systems do not report it in one common way |
 | An answer that takes longer than about 1.8 seconds counts as lost | A connection that is slower than that looks broken | By design. A round must end before SlothBar can quit |
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
@@ -30,14 +31,14 @@
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
-| Old days are UTC days | For periods more than two years ago, a day at the edge can include hours of its neighbor. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
+| Old hours and days are UTC hours and days | For periods more than two years ago, a day at the edge can include hours of its neighbor. In time zones that are not whole hours from UTC, such as India, it can include part of an hour after 35 days. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
 | A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
-| Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
+| On Windows, total GPU use and processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, disks, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
@@ -45,7 +46,7 @@
 | Overlays list the applications of a past moment only for the last hour | Older moments have no list there, even with application history on | Read saved application history in the overlays |
 | In the 24 hour range of the dashboard each point is the average of a minute | A short spike looks lower than in a shorter range | By design |
 | The reports page writes dates in English and chosen dates as year-month-day | No local date format | Translations |
-| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph | By design |
+| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph, and are pending until the first minute is saved | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
@@ -58,4 +59,4 @@
 
 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) (medium) affects `zbus` before 6.9, which the Linux accessibility bridge brings in. Another program in the same desktop session could disconnect SlothBar's link to a screen reader until SlothBar restarts. It does not expose data, and Windows and macOS builds do not contain it.
 
-No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. Three related "unmaintained" notices (RUSTSEC-2026-0370, 0371 and 0372) have the same cause. All four exceptions are in `deny.toml` and must go as soon as an update is available.
+No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. The exception is in `deny.toml` and must go as soon as an update is available.

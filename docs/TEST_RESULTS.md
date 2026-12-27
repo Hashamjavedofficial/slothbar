@@ -8,7 +8,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 | Check | Result |
 |---|---|
-| `cargo test --workspace` | 429 passed, 0 failed |
+| `cargo test --workspace` | 446 passed, 0 failed, together with the independent history tests |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
 | A test started with the button in the release window, against LibreSpeed's own server program on a line limited to 100 Mbit/s | 99.3 Mbit/s down and 98.2 Mbit/s up. The speed and the data so far were shown during the test, and the result was in the database afterwards |
 | Choosing Measurement Lab | Used only after the question about published results was answered with yes |
@@ -102,11 +102,83 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | A selected past moment is shown together with current clock speed, temperature, use of today and similar values | Values of that moment, or a label |
 | Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
 | The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
-| "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
+
+**Found and corrected:** "Up" counted from when SlothBar first saw the adapter. It now appears only for a connection that SlothBar saw begin.
 
 **Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
 
 **Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
+
+## 27 December 2026, independent check of security, recovery and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual display, software drawing, no GPU, sensors or battery).
+
+| Check | Result |
+|---|---|
+| Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
+| Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
+| `cargo deny check` | Passed. Three of the four exceptions no longer matched anything and are removed |
+| System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
+| The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
+| No network at all, quality checks on | Keeps running and says that no network is connected |
+| An ordinary user who sees no other processes and no `/sys` | Every topic gives a value or a reason |
+| 21 settings files with extreme, wrong or missing values | No crash, and the file was never overwritten |
+| Killed 12 times at random moments | Database intact, no saved byte lost |
+| Damaged or cut database, damaged backup too, newer database, read-only folder, broken settings | Recovered or reported |
+| Clock ahead by 3 years, or wrong from the start (1971, 2100) | Old history kept |
+| Desktop without a tray, window closed | SlothBar ended and had saved its data |
+| DEB on Ubuntu 24.04: install, replace while running, remove | Passed. Only the user's data stayed |
+| RPM on Fedora 43: install, verify, replace, remove | Passed, without checking dependencies |
+| AppImage | Started |
+| `cargo check` for `aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` | Passed. Nothing was run there |
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| Ending by a signal on Linux, as at sign-out | Up to one minute of traffic is lost |
+| A data folder with a path of more than about 100 characters (Linux) | A second copy can start, and traffic is recorded twice |
+
+**Found and fixed since:** with an empty or missing `history.db`, history started again although a good backup existed. After the clock was set back in the first minute, nothing was saved until it had caught up. Other users of the computer could read the data folder. New tests cover all three.
+
+**Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
+
+## 27 December 2026, independent history check
+
+**Linux x64** (virtual machine), commit b070e7e. The checks try to lose, double or misdate saved data.
+
+| Check | Expected | Result |
+|---|---|---|
+| The recorder killed at 668 random moments while it writes, rolls up and backs up | Nothing lost after a confirmed write, nothing doubled, no damage | Passed |
+| A real file system that fills up while recording, making a backup, upgrading from version 1 and saving settings | Error shown, old files intact, all bytes there after space is free | Passed |
+| 107,640 periods in all 598 time zones, half of them close to a clock change, against a separate calculation in Python | Equal | Equal |
+| 75 reports on random history at all three levels in 14 time zones, against sums from the database made in Python | Equal bytes, coverage and uncertain bytes in CSV, equal totals in JSON and PDF | Equal |
+| A plan that renews on the 30th, through 29 February 2028. A clock that visits the next month and returns | Right totals, no repeated alert | Passed |
+| Random rollups with late rows, and deletions against their preview | Equal to the byte | Equal |
+
+The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| A clock at least ten years ahead for over ten minutes | All history is deleted |
+| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
+| A second damaged database | It replaces the first one that was set aside |
+| Two copies of SlothBar on one folder, possible if `instance.sock` is missing | All traffic is counted twice |
+| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
+| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
+| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
+| Restoring a backup from before an alert | The alert appears again |
+| Two reports on different plans for the same period and folder | The second overwrites the first |
+| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
+| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
+| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
+| Linux ends the session with SIGTERM | Up to a minute of traffic is lost, as in a crash |
+
+**Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup.
+
+**Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
 ## 27 December 2026, independent accuracy check
 
@@ -376,3 +448,17 @@ Processor power had the same fault as the disks and is corrected too. No test ma
 On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
 
 Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.
+
+## 27 December 2026, names cut inside a letter and processor use on Windows
+
+**Linux x64:** a program with a long Cyrillic name showed no memory and no connections, because Linux cuts names after 15 bytes, even inside a letter. Both are read again, and the full name is shown. Two regression tests cover it.
+
+**Windows code under Wine 9**, not on Windows: processor use now comes from the system's processor times and needs no performance counters. Before, damaged counters left it missing, and Wine stopped the program.
+
+| Busy threads of 4 | The kernel's own count | SlothBar, eight readings |
+|---|---|---|
+| None | 0.4% | 0% to 0.7% |
+| One | 25.6% | 25.3% to 26.5%, once 32.2% |
+| Four | 100% | 100% |
+
+**Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which use a different system call.

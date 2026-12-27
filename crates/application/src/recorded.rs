@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use slothbar_analytics::usage::{Coverage, Usage};
 use slothbar_analytics::view::{PeriodKind, UsageView};
 use slothbar_core::layout::Metric;
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
@@ -151,6 +152,12 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
     fn missing<T>(kind: UnavailableKind, detail: &'static str) -> Reading<T> {
         Unavailable::new(kind).with_detail(detail).into()
     }
+    // Traffic is saved once a minute. Until the first time in a period, nobody knows the total, and
+    // zero would claim that nothing was used.
+    let known = |usage: Usage, coverage: Coverage| {
+        !coverage.measured.is_zero() || usage.received > 0 || usage.transmitted > 0
+    };
+    let total = |usage: Usage| usage.received.saturating_add(usage.transmitted);
     let Some(view) = view else {
         let detail = "Usage is not being saved";
         return DataUsage {
@@ -161,11 +168,17 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
         };
     };
     let find = |kind| view.periods.iter().find(|period| period.kind == kind);
-    let today = find(PeriodKind::Today).map_or_else(Reading::pending, |today| {
-        let usage = today.usage.usage;
+    let saved = |kind| {
+        find(kind)
+            .map(|period| period.usage)
+            .filter(|range| known(range.usage, range.coverage))
+            .map(|range| range.usage)
+    };
+    let today = saved(PeriodKind::Today).map_or_else(Reading::pending, |usage| {
         Reading::Available((usage.received, usage.transmitted))
     });
     if let Some(plan) = view.plans.first() {
+        let known = known(plan.used, plan.coverage);
         // With several limits, the one that is closest to its end matters.
         let closest = plan
             .limits
@@ -178,22 +191,29 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
             });
         return DataUsage {
             today,
-            period: Reading::Available(plan.used.received.saturating_add(plan.used.transmitted)),
+            period: if known {
+                Reading::Available(total(plan.used))
+            } else {
+                Reading::pending()
+            },
             period_name: plan.name.clone(),
             quota_left: closest.and_then(|limit| limit.remaining()).map_or_else(
                 || missing(UnavailableKind::Disabled, "The data plan has no limit"),
-                Reading::Available,
+                |left| {
+                    if known {
+                        Reading::Available(left)
+                    } else {
+                        Reading::pending()
+                    }
+                },
             ),
         };
     }
-    let month = find(PeriodKind::ThisMonth);
     DataUsage {
         today,
-        period: month.map_or_else(Reading::pending, |month| {
-            let usage = month.usage.usage;
-            Reading::Available(usage.received.saturating_add(usage.transmitted))
-        }),
-        period_name: month.map_or_else(String::new, |month| {
+        period: saved(PeriodKind::ThisMonth)
+            .map_or_else(Reading::pending, |usage| Reading::Available(total(usage))),
+        period_name: find(PeriodKind::ThisMonth).map_or_else(String::new, |month| {
             month.period.first_day.strftime("%B").to_string()
         }),
         quota_left: missing(UnavailableKind::Disabled, "No data plan is set up"),
@@ -202,6 +222,13 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
 
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
+    use slothbar_analytics::calendar::Calendar;
+    use slothbar_analytics::quota::PlanStatus;
+    use slothbar_analytics::usage::RangeUsage;
+    use slothbar_analytics::view::PeriodUsage;
+    use slothbar_core::usage::{Cycle, DataLimits, DataPlan, PlanScope, Weekday};
+
     use super::*;
 
     fn at(seconds: u64) -> Timestamp {
@@ -271,5 +298,84 @@ mod tests {
         let empty = data_usage(Some(&UsageView::default()));
         assert_eq!(empty.today, Reading::pending());
         assert!(empty.quota_left.value().is_none());
+    }
+
+    #[test]
+    fn usage_is_pending_until_something_was_saved() {
+        let now = 1_798_390_000_000;
+        let calendar = Calendar::new(TimeZone::UTC, Weekday::default());
+        let view = |measured: Duration| {
+            let usage = |cycle: &Cycle| {
+                let period = calendar.period(cycle, now);
+                let coverage = Coverage {
+                    measured,
+                    ..Coverage::default()
+                };
+                (period, coverage)
+            };
+            let periods = [
+                (PeriodKind::Today, Cycle::Day),
+                (PeriodKind::ThisMonth, Cycle::Month { day: 1 }),
+            ];
+            UsageView {
+                updated_at: now,
+                periods: periods
+                    .map(|(kind, cycle)| {
+                        let (period, coverage) = usage(&cycle);
+                        PeriodUsage {
+                            kind,
+                            period,
+                            usage: RangeUsage {
+                                range: period.range,
+                                usage: Usage::default(),
+                                coverage,
+                            },
+                        }
+                    })
+                    .into(),
+                ..UsageView::default()
+            }
+        };
+        let with_plan = |measured| {
+            let mut view = view(measured);
+            let plan = DataPlan {
+                id: "home".to_owned(),
+                name: "Home".to_owned(),
+                cycle: Cycle::Month { day: 1 },
+                scope: PlanScope::default(),
+                limits: DataLimits {
+                    combined: Some(1000),
+                    ..DataLimits::default()
+                },
+                alert_at: Vec::new(),
+            };
+            let month = view.periods[1].clone();
+            view.plans.push(PlanStatus::new(
+                &plan,
+                &calendar,
+                month.period,
+                Usage::default(),
+                month.usage.coverage,
+                now,
+            ));
+            view
+        };
+
+        // Traffic of the first minute is not saved yet, so zero would be wrong.
+        for view in [view(Duration::ZERO), with_plan(Duration::ZERO)] {
+            let usage = data_usage(Some(&view));
+            assert_eq!(usage.today, Reading::pending());
+            assert_eq!(usage.period, Reading::pending());
+            assert!(usage.quota_left.value().is_none());
+        }
+        assert_eq!(
+            data_usage(Some(&with_plan(Duration::ZERO))).quota_left,
+            Reading::pending()
+        );
+        // A measured zero is a value.
+        let usage = data_usage(Some(&with_plan(Duration::from_secs(60))));
+        assert_eq!(usage.today, Reading::Available((0, 0)));
+        assert_eq!(usage.period, Reading::Available(0));
+        assert_eq!(usage.quota_left, Reading::Available(1000));
     }
 }

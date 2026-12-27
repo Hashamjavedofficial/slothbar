@@ -311,9 +311,12 @@ impl ObservationSink for Recorder {
 impl State {
     fn observe(&mut self, update: &Update) {
         let minute = update.at.unix_millis.div_euclid(60_000);
-        if minute < self.closed_before {
+        // A slow collector can be one minute behind, but not more.
+        let behind = |current: i64| minute < current.saturating_sub(1);
+        if minute < self.closed_before || self.minute.is_some_and(behind) {
             // The wall clock moved back. A new key stops this minute from replacing one that was
-            // already written.
+            // already written. Nothing more is added under the old key, so all of it is written
+            // with the next minute.
             self.session.0 += 1;
             self.closed_before = i64::MIN;
             self.minute = None;
@@ -504,9 +507,11 @@ impl State {
     }
 
     fn write_before(&mut self, minute: i64) -> Result<(), StorageError> {
-        fn rows<K, T: Clone>(rows: &Rows<K, T>, before: i64) -> Vec<T> {
+        fn rows<K, T: Clone>(rows: &Rows<K, T>, before: i64, current: SessionId) -> Vec<T> {
             rows.iter()
-                .filter(|((minute, ..), pending)| pending.dirty && *minute < before)
+                .filter(|((minute, session, _), pending)| {
+                    pending.dirty && (*minute < before || *session != current)
+                })
                 .map(|(_, pending)| pending.row.clone())
                 .collect()
         }
@@ -517,8 +522,8 @@ impl State {
                 .map(|sample| (self.session, sample)),
         );
         let mut batch = Batch {
-            traffic: rows(&self.traffic, minute),
-            metrics: rows(&self.metrics, minute),
+            traffic: rows(&self.traffic, minute, self.session),
+            metrics: rows(&self.metrics, minute, self.session),
             activity,
             spans: self.traffic_spans.to_write(),
             outages: self
@@ -655,7 +660,7 @@ impl State {
 /// Marks rows before `written` as saved, and drops those that can no longer change.
 fn clean<K: Ord, T>(rows: &mut Rows<K, T>, written: i64, keep_from: i64, current: SessionId) {
     rows.retain(|(minute, session, _), pending| {
-        if *minute < written {
+        if *minute < written || *session != current {
             pending.dirty = false;
         }
         pending.dirty || (*minute >= keep_from && *session == current)
