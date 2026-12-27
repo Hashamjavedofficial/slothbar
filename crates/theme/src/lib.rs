@@ -150,6 +150,8 @@ pub fn apply(ctx: &Context, mode: Mode, density: Density, reduced_motion: bool) 
         s.spacing.item_spacing = vec2(space::MD, space::XS);
         s.spacing.button_padding = vec2(space::LG, space::XS);
         s.spacing.interact_size.y = density.row_height().max(tokens::HIT_TARGET_MIN);
+        // A tooltip cannot leave its window, so it has to fit into the narrowest overlay.
+        s.spacing.tooltip_width = tokens::overlay::MIN_WIDTH - 40.0;
         s.spacing.window_margin = Margin::same(space::LG as i8);
 
         let v = &mut s.visuals;

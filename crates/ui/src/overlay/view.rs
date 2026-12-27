@@ -377,10 +377,21 @@ fn facts(canvas: &Canvas<'_>, content: &Content, left_limit: f32, top: f32) -> u
                 data_font(text::TABLE),
                 p.text,
             );
-            let spoken = format!("{}: {}", fact.label, fact.value);
+            let said = if fact.value == content::MISSING {
+                "not reported"
+            } else {
+                &fact.value
+            };
+            let spoken = format!("{}: {said}", fact.label);
             let response = canvas.describe(label.union(value), ("fact", &fact.label), &spoken);
-            if let Some(hint) = &fact.hint {
-                response.on_hover_text(hint);
+            match &fact.hint {
+                Some(hint) => {
+                    response.on_hover_text(hint);
+                }
+                None if fact.value == content::MISSING => {
+                    response.on_hover_text("Not reported");
+                }
+                None => {}
             }
         }
         right = left - space::XL;

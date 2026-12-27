@@ -63,6 +63,9 @@ impl Fact {
     }
 }
 
+/// Stands for a value that this computer does not report. The tooltip says why.
+pub(crate) const MISSING: &str = "–";
+
 const fn short_reason(kind: UnavailableKind) -> &'static str {
     match kind {
         UnavailableKind::Pending => "…",
@@ -71,7 +74,7 @@ const fn short_reason(kind: UnavailableKind) -> &'static str {
         UnavailableKind::Disconnected => "Offline",
         UnavailableKind::Stale => "Old",
         UnavailableKind::Error => "Error",
-        UnavailableKind::Unsupported => "Not reported",
+        UnavailableKind::Unsupported => MISSING,
     }
 }
 
