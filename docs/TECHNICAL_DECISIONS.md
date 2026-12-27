@@ -45,3 +45,15 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 ## 9. One advisory tool (2026-12-27)
 
 **Why:** `cargo audit` and `cargo deny` read the same RustSec database. `cargo deny` also checks licences and sources, so only it runs, and exceptions are recorded in one place: `deny.toml`.
+
+## 10. How internet failures are judged (2026-12-27)
+
+**Rules:** one failed round confirms nothing. It is repeated after three seconds, and two in a row confirm a failure. An outage needs two silent targets, a router that answered before and stopped, or no network at all. Loss of the router counts only if it has answered before, because many never do. If names resolve but no target has ever answered on this network, the result is "uncertain", because the network may block the checks. A gap from sleep or a pause ends an outage with an unknown end.
+
+**Why:** a wrong "offline" costs more trust than a late one. The price is that short outages can be missed.
+
+**Probes:** ordinary pings, which need no administrator rights on any of the three systems, or TCP connections where the user gives a port. The name server is asked directly, because the system's lookup would often answer from its cache in no time.
+
+## 11. Automatic adapter selection follows the default route (2026-12-27)
+
+**Why:** adding up every physical adapter mixes in networks that do not lead to the internet. All physical adapters are used only where the route does not show which one carries the traffic. A VPN's copy of the same bytes is never added.

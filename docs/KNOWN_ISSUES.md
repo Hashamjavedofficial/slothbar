@@ -4,8 +4,13 @@
 
 | Issue | Effect | Plan |
 |---|---|---|
-| Adapter types are guessed from names | A renamed adapter, or a name in another language on Windows, can be classified wrongly. On macOS, Wi-Fi counts as Ethernet. Choosing adapters by hand is not affected | Read the type from each system |
-| Automatic selection adds up all connected physical adapters | A computer that is also a bridge or router can count forwarded traffic twice | Prefer the default route |
+| On macOS, adapter types are guessed from names, and gateways, link speed and connections per application are missing | Wi-Fi counts as Ethernet. Automatic selection cannot prefer the adapter that leads to the internet | Native macOS collectors |
+| Automatic selection uses the physical adapters with a default route. Behind a virtual switch or a VPN that removes the route, it adds up all connected physical adapters | A computer that forwards traffic between two adapters can then count it twice | Choose the adapter by hand |
+| No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |
+| Wi-Fi signal is missing on Windows | It shows a reason instead | Ask for location access only when the user wants it |
+| An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
+| Networks that block pings and direct connections, such as some company networks | Internet quality says that it cannot tell | Enter an address inside the allowed network, with a port |
+| Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |

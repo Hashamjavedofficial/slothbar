@@ -77,7 +77,7 @@ impl SamplingPolicy {
                 .get(&topic)
                 .map_or(default, |millis| Duration::from_millis(*millis)),
         }
-        .clamp(MIN_INTERVAL, MAX_INTERVAL)
+        .clamp(MIN_INTERVAL, longest(topic))
     }
 
     /// The age at which a reading of `topic` is no longer current: three missed measurements at
@@ -86,6 +86,15 @@ impl SamplingPolicy {
     pub fn max_age(&self, topic: Topic) -> Duration {
         let slowest = self.interval(topic, true).max(self.interval(topic, false));
         (slowest * 3).max(Duration::from_secs(10))
+    }
+}
+
+/// Network counters must be read well within a minute. After a longer interval a sleeping computer
+/// or a restarted driver cannot be told apart from traffic, and the bytes would not be counted.
+const fn longest(topic: Topic) -> Duration {
+    match topic {
+        Topic::Network => Duration::from_secs(30),
+        _ => MAX_INTERVAL,
     }
 }
 
@@ -107,11 +116,20 @@ mod tests {
     fn custom_intervals_are_bounded_and_fall_back_to_defaults() {
         let policy = SamplingPolicy {
             mode: SamplingMode::Custom,
-            custom_millis: BTreeMap::from([(Topic::Cpu, 1), (Topic::Gpu, u64::MAX)]),
+            custom_millis: BTreeMap::from([
+                (Topic::Cpu, 1),
+                (Topic::Gpu, u64::MAX),
+                (Topic::Network, 300_000),
+            ]),
             ..SamplingPolicy::default()
         };
         assert_eq!(policy.interval(Topic::Cpu, false), MIN_INTERVAL);
         assert_eq!(policy.interval(Topic::Gpu, false), MAX_INTERVAL);
+        assert_eq!(
+            policy.interval(Topic::Network, false),
+            Duration::from_secs(30),
+            "a longer interval would not be counted"
+        );
         assert_eq!(
             policy.interval(Topic::Battery, false),
             Duration::from_secs(10)

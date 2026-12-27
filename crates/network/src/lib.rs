@@ -1,22 +1,46 @@
 //! Network interface collection, classification and selection.
 
 mod classify;
+mod connections;
+mod details;
+#[cfg(target_os = "linux")]
+mod linux;
+pub mod quality;
 mod selection;
+#[cfg(not(windows))]
+mod system;
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod system;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use slothbar_core::sample::{InterfaceSample, NetworkSample};
+pub use classify::classify;
+pub use connections::{ConnectionCollector, ProcessNetworkCollector};
+pub use details::AdapterDetailsCollector;
+pub use quality::{QualityCollector, SharedQuality};
+pub use selection::resolve;
+use slothbar_core::sample::{InterfaceKind, InterfaceSample, NetworkSample};
 use slothbar_core::settings::InterfaceSelection;
 use slothbar_core::{
-    Collector, CollectorError, CounterTracker, CounterWidth, Payload, Reading, SourceId, Timestamp,
-    Topic,
+    Collector, CollectorError, CounterStep, CounterTracker, CounterWidth, Payload, Reading,
+    SourceId, Timestamp, Topic, Unavailable, UnavailableKind,
 };
-use sysinfo::{InterfaceOperationalState, Networks};
+pub use system::SystemInterfaces;
 
-pub use classify::classify;
-pub use selection::resolve;
+/// Every collector of this crate. Quality checks send nothing until `quality` turns them on.
+#[must_use]
+pub fn all(selection: SharedSelection, quality: SharedQuality) -> Vec<Box<dyn Collector>> {
+    vec![
+        Box::new(NetworkCollector::new(selection)),
+        Box::new(AdapterDetailsCollector::default()),
+        Box::new(ConnectionCollector::default()),
+        Box::new(ProcessNetworkCollector::default()),
+        Box::new(QualityCollector::new(quality)),
+    ]
+}
 
 /// Intervals longer than this are reported as gaps, because a counter may have been reset and
 /// grown again in the meantime.
@@ -29,8 +53,12 @@ pub struct InterfaceCounters {
     pub id: SourceId,
     /// Display name.
     pub name: String,
+    /// What kind of interface it is.
+    pub kind: InterfaceKind,
     /// Whether it is connected, where known.
     pub connected: Reading<bool>,
+    /// Whether it has a default route, or `None` if routes are not known.
+    pub default_route: Option<bool>,
     /// Cumulative bytes received.
     pub received: u64,
     /// Cumulative bytes transmitted.
@@ -45,45 +73,6 @@ pub trait InterfaceSource: Send {
     ///
     /// Returns an error when interfaces cannot be listed at all.
     fn read(&mut self) -> Result<Vec<InterfaceCounters>, CollectorError>;
-}
-
-/// Reads interfaces through `sysinfo`.
-#[derive(Default)]
-pub struct SystemInterfaces {
-    networks: Option<Networks>,
-}
-
-impl InterfaceSource for SystemInterfaces {
-    fn read(&mut self) -> Result<Vec<InterfaceCounters>, CollectorError> {
-        let networks = match &mut self.networks {
-            Some(networks) => networks,
-            None => self
-                .networks
-                .insert(Networks::new().map_err(|error| match error {
-                    sysinfo::Error::Unsupported => {
-                        CollectorError::Unsupported("network interfaces".to_owned())
-                    }
-                    _ => CollectorError::Failed("Could not read network interfaces".to_owned()),
-                })?),
-        };
-        networks.refresh(true);
-        Ok(networks
-            .iter()
-            .map(|(name, data)| InterfaceCounters {
-                id: SourceId::from_parts("net", &[name.as_encoded_bytes(), &data.mac_address().0]),
-                name: name.to_string_lossy().into_owned(),
-                connected: match data.operational_state() {
-                    InterfaceOperationalState::Up => Reading::Available(true),
-                    InterfaceOperationalState::Down
-                    | InterfaceOperationalState::NotPresent
-                    | InterfaceOperationalState::LowerLayerDown => Reading::Available(false),
-                    _ => Reading::unsupported(),
-                },
-                received: data.total_received(),
-                transmitted: data.total_transmitted(),
-            })
-            .collect())
-    }
 }
 
 /// The user's interface choice, shared so that a settings change applies to the next sample.
@@ -108,7 +97,54 @@ impl SharedSelection {
 pub struct NetworkCollector<S = SystemInterfaces> {
     source: S,
     selection: SharedSelection,
-    trackers: HashMap<SourceId, [CounterTracker; 2]>,
+    trackers: HashMap<SourceId, Tracker>,
+    baseline: bool,
+}
+
+struct Tracker {
+    received: CounterTracker,
+    transmitted: CounterTracker,
+    connected_since: Option<i64>,
+}
+
+impl Tracker {
+    fn new() -> Self {
+        let counter = || CounterTracker::new(CounterWidth::Bits64, MAX_INTERVAL);
+        Self {
+            received: counter(),
+            transmitted: counter(),
+            connected_since: None,
+        }
+    }
+
+    fn observe(&mut self, now: Timestamp, interface: InterfaceCounters) -> InterfaceSample {
+        let received = self.received.observe(now, interface.received);
+        let transmitted = self.transmitted.observe(now, interface.transmitted);
+        // After a gap nobody knows whether the connection lasted.
+        if interface.connected.value() == Some(&false)
+            || matches!(received, CounterStep::Gap { .. })
+        {
+            self.connected_since = None;
+        }
+        let connected_since = match &interface.connected {
+            Reading::Available(true) => {
+                Reading::Available(*self.connected_since.get_or_insert(now.unix_millis))
+            }
+            Reading::Available(false) => Unavailable::new(UnavailableKind::Disconnected).into(),
+            Reading::Unavailable(reason) => reason.clone().into(),
+        };
+        InterfaceSample {
+            id: interface.id,
+            name: interface.name,
+            kind: interface.kind,
+            connected: interface.connected,
+            connected_since,
+            received_total: interface.received,
+            transmitted_total: interface.transmitted,
+            received,
+            transmitted,
+        }
+    }
 }
 
 impl NetworkCollector {
@@ -126,6 +162,7 @@ impl<S: InterfaceSource> NetworkCollector<S> {
             source,
             selection,
             trackers: HashMap::new(),
+            baseline: false,
         }
     }
 
@@ -140,29 +177,21 @@ impl<S: InterfaceSource> NetworkCollector<S> {
         // A returning interface starts from a new baseline.
         self.trackers
             .retain(|id, _| counters.iter().any(|interface| interface.id == *id));
+        let routed: Vec<_> = counters
+            .iter()
+            .filter(|interface| interface.default_route == Some(true))
+            .map(|interface| interface.id.clone())
+            .collect();
         let interfaces: Vec<_> = counters
             .into_iter()
             .map(|interface| {
-                let [received, transmitted] = self
-                    .trackers
+                self.trackers
                     .entry(interface.id.clone())
-                    .or_insert_with(|| {
-                        [(); 2].map(|()| CounterTracker::new(CounterWidth::Bits64, MAX_INTERVAL))
-                    });
-                InterfaceSample {
-                    kind: classify(&interface.name),
-                    received: received.observe(now, interface.received),
-                    transmitted: transmitted.observe(now, interface.transmitted),
-                    id: interface.id,
-                    name: interface.name,
-                    connected: interface.connected,
-                    connected_since: Reading::pending(),
-                    received_total: interface.received,
-                    transmitted_total: interface.transmitted,
-                }
+                    .or_insert_with(Tracker::new)
+                    .observe(now, interface)
             })
             .collect();
-        let selection = resolve(&self.selection.get(), &interfaces);
+        let selection = resolve(&self.selection.get(), &interfaces, &routed);
         Ok(NetworkSample {
             interfaces,
             selection,
@@ -176,13 +205,22 @@ impl<S: InterfaceSource> Collector for NetworkCollector<S> {
     }
 
     fn collect(&mut self, now: Timestamp) -> Result<Payload, CollectorError> {
-        self.sample(now).map(Payload::from)
+        let sample = self.sample(now)?;
+        self.baseline = sample
+            .interfaces
+            .iter()
+            .all(|interface| interface.received == CounterStep::Baseline);
+        Ok(sample.into())
+    }
+
+    fn warm_up(&self) -> Option<Duration> {
+        self.baseline.then_some(Duration::from_millis(500))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use slothbar_core::{Clock, CounterStep, GapReason, ManualClock};
+    use slothbar_core::{Clock, GapReason, ManualClock};
 
     use super::*;
 
@@ -197,7 +235,9 @@ mod tests {
         InterfaceCounters {
             id: SourceId::new(id),
             name: name.to_owned(),
+            kind: classify(name),
             connected: Reading::Available(true),
+            default_route: None,
             received,
             transmitted: 0,
         }
@@ -266,5 +306,47 @@ mod tests {
                 elapsed: Duration::from_secs(1)
             }
         );
+    }
+
+    #[test]
+    fn a_reconnect_restarts_the_connection_time() {
+        let with = |connected| InterfaceCounters {
+            connected: Reading::Available(connected),
+            ..interface("a", "eth0", 0)
+        };
+        let samples = replay(
+            [true, true, false, true].map(|up| vec![with(up)]).into(),
+            Duration::from_secs(1),
+        );
+        let since: Vec<_> = samples
+            .iter()
+            .map(|sample| sample.interfaces[0].connected_since.value().copied())
+            .collect();
+        assert_eq!(since, [Some(0), Some(0), None, Some(3000)]);
+    }
+
+    #[test]
+    fn a_route_change_moves_the_headline_without_a_spike() {
+        let routed = |id: &str, received, default_route| InterfaceCounters {
+            default_route: Some(default_route),
+            ..interface(id, id, received)
+        };
+        let samples = replay(
+            vec![
+                vec![routed("eth0", 0, true), routed("wlan0", 7_000_000, false)],
+                vec![
+                    routed("eth0", 1000, true),
+                    routed("wlan0", 7_000_010, false),
+                ],
+                vec![
+                    routed("eth0", 1000, false),
+                    routed("wlan0", 7_000_510, true),
+                ],
+            ],
+            Duration::from_secs(1),
+        );
+        let rate = |index: usize| samples[index].selected_rate().value().map(|r| r.received);
+        assert_eq!(rate(1), Some(1000.0));
+        assert_eq!(rate(2), Some(500.0));
     }
 }

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
-use slothbar_network::{NetworkCollector, SharedSelection};
+use slothbar_network::{SharedQuality, SharedSelection};
 use slothbar_platform::ShellError;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
@@ -111,8 +111,9 @@ pub struct Background {
     tray: Option<TrayIcon>,
     instance: Option<Box<dyn Instance>>,
     paused: bool,
-    // The tray shows the transfer rate and history records it, so this topic is always measured.
-    _network: DemandGuard,
+    // Topics that do not depend on a window. The tray shows the transfer rate and history records
+    // it. Outages are found only while the quality checks run, if the user turned those on.
+    _demand: Vec<DemandGuard>,
 }
 
 impl Background {
@@ -144,13 +145,15 @@ impl Background {
 
         let selection = SharedSelection::default();
         selection.set(settings.network.clone());
+        let quality = SharedQuality::default();
+        quality.set(settings.quality.clone());
         let on_change = waker.clone();
         let mut builder = Engine::builder()
             .clock(Arc::clone(&clock))
             .sampling(settings.sampling.clone())
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
-            .collector(NetworkCollector::new(selection))
+            .collectors(slothbar_network::all(selection, quality))
             .on_change(move || on_change.wake());
         if let Some(directory) = &directory {
             match open_history(directory) {
@@ -162,7 +165,10 @@ impl Background {
             }
         }
         let engine = builder.start()?;
-        let network = engine.request(Topic::Network);
+        let demand = std::iter::once(Topic::Network)
+            .chain(settings.quality.enabled.then_some(Topic::Quality))
+            .map(|topic| engine.request(topic))
+            .collect();
         Ok(Some(Self {
             engine,
             clock,
@@ -172,7 +178,7 @@ impl Background {
             tray: None,
             instance: only,
             paused: false,
-            _network: network,
+            _demand: demand,
         }))
     }
 

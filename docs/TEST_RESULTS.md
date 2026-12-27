@@ -18,3 +18,29 @@ Only checks that were run are listed. A passing build proves that the code compi
 **Windows and macOS:** Clippy passed for `x86_64-pc-windows-gnu`, and for `aarch64-apple-darwin` without the storage and application crates. Tests, a release build and one real CLI sample run on hosted Windows and macOS machines in [CI](https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml).
 
 **Not tested:** a physical Windows computer, any GPU, sensors, batteries, VPN reconnects, real sleep and resume, display scaling, screen readers, and runs longer than a minute.
+
+## 27 December 2026, network and internet quality
+
+**Linux x64** (same virtual machine, no IPv6, no Wi-Fi):
+
+| Check | Expected | Result |
+|---|---|---|
+| `cargo test -p slothbar-network` | All pass | 45 passed, 0 failed |
+| A 75 MB download, sum of the counted intervals against the system's counter | Equal | Equal to the byte, at up to 61 MB/s |
+| Real bridge, virtual cable, VPN-style tunnel and virtual machine tunnel | Not counted as physical | Classified correctly. Only the real adapter was selected |
+| A real local connection | Listed with this process as owner | Passed |
+| Quality checks of this computer, a silent address and a closed port | Answer, no answer, answer | Correct. One silent address was reported as that address's failure and not as an outage |
+| Quality checks on a network that blocks pings to the internet | Uncertain | Uncertain. The first version said "offline", which was wrong. A regression test covers it |
+
+**Windows code under Wine 9** on the same machine. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `slothbar-network` tests | 39 passed, 1 failed |
+| Network tests of `slothbar-native` | Interface, address, route and ping tests passed. The socket test failed |
+
+Both failures have the same cause: Wine reports process 0 as the owner of every socket. Addresses, ports and states were right. The tests stay strict, so that they check the owner on real Windows.
+
+Clippy passed for Windows (`x86_64-pc-windows-gnu`) and, without the window, for macOS (`aarch64-apple-darwin`).
+
+**Not tested:** anything on Windows or macOS itself, Wi-Fi, mobile, real VPN programs, IPv6, real sleep and resume, a real outage, and pings to the default targets, which the test machine's network blocks.

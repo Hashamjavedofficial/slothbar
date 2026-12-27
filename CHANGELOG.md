@@ -8,6 +8,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - Measurement engine with one worker per collector, demand-driven sampling, bounded history and clean shutdown.
 - Processor, memory, disk, storage, process, temperature and network adapter readings through `sysinfo`.
+- Adapter types from Windows and Linux instead of names, and automatic selection of the adapters that lead to the internet.
+- Addresses, gateways, name servers, link speed and, on Linux, Wi-Fi signal.
+- Open connections and their count per process on Windows and Linux.
+- Internet quality checks, off by default: latency, jitter, packet loss, name server time and outages, with local, router, name server and wider failures told apart.
 - Traffic accounting that handles counter resets, wraps, sleep, replaced adapters and VPN copies.
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
