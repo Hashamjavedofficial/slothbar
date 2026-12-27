@@ -36,7 +36,18 @@ pub enum RateUnit {
     Bytes,
 }
 
-/// How to print bytes and rates.
+/// The scale for temperatures. Measurements are always in degrees Celsius.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TemperatureUnit {
+    /// Degrees Celsius.
+    #[default]
+    Celsius,
+    /// Degrees Fahrenheit.
+    Fahrenheit,
+}
+
+/// How to print bytes, rates and temperatures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UnitFormat {
@@ -46,6 +57,8 @@ pub struct UnitFormat {
     pub base: UnitBase,
     /// Digits after the decimal point, up to 3. Plain bytes and bits never have any.
     pub precision: u8,
+    /// Celsius or Fahrenheit.
+    pub temperature: TemperatureUnit,
 }
 
 impl Default for UnitFormat {
@@ -54,6 +67,7 @@ impl Default for UnitFormat {
             rate: RateUnit::Bits,
             base: UnitBase::Decimal,
             precision: 1,
+            temperature: TemperatureUnit::Celsius,
         }
     }
 }
@@ -74,6 +88,15 @@ impl UnitFormat {
         match self.rate {
             RateUnit::Bits => self.scaled(bytes_per_second * 8.0, "bps"),
             RateUnit::Bytes => self.scaled(bytes_per_second, "B/s"),
+        }
+    }
+
+    /// Formats a temperature given in degrees Celsius to the nearest degree, such as `61 °C`.
+    #[must_use]
+    pub fn temperature(self, celsius: f32) -> String {
+        match self.temperature {
+            TemperatureUnit::Celsius => format!("{celsius:.0} °C"),
+            TemperatureUnit::Fahrenheit => format!("{:.0} °F", celsius * 1.8 + 32.0),
         }
     }
 
@@ -130,6 +153,16 @@ mod tests {
         assert_eq!(binary.bytes(1_572_864), "1.5 MiB");
         assert_eq!(decimal.rate(2_000.0), "2.0 kB/s");
         assert_eq!(decimal.bytes(0), "0 B");
+    }
+
+    #[test]
+    fn temperatures_use_the_selected_scale() {
+        let fahrenheit = UnitFormat {
+            temperature: TemperatureUnit::Fahrenheit,
+            ..UnitFormat::default()
+        };
+        assert_eq!(UnitFormat::default().temperature(61.4), "61 °C");
+        assert_eq!(fahrenheit.temperature(100.0), "212 °F");
     }
 
     #[test]

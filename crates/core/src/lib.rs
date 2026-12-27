@@ -4,6 +4,7 @@
 //! Collectors produce [`Update`]s, the [`engine`] applies them to a [`Snapshot`], and every
 //! consumer (strip, overlays, dashboard, CLI, storage) reads the same snapshot.
 
+pub mod activity;
 pub mod clock;
 pub mod collector;
 pub mod counter;
@@ -19,6 +20,7 @@ pub mod snapshot;
 pub mod source;
 pub mod units;
 
+pub use activity::{ActivityLog, ActivityRecorder};
 pub use clock::{Clock, ManualClock, SystemClock, Timestamp};
 pub use collector::{Collector, CollectorError, Payload, Topic, Update};
 pub use counter::{CounterStep, CounterTracker, CounterWidth, GapReason};

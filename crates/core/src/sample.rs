@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::counter::CounterStep;
-use crate::reading::Reading;
+use crate::reading::{Reading, UnavailableKind};
 use crate::source::SourceId;
 use crate::units::bytes_per_second;
 
@@ -291,6 +291,48 @@ impl InterfaceKind {
 pub struct DiskActivitySample {
     /// One entry per device.
     pub devices: Vec<DiskActivity>,
+}
+
+impl DiskActivitySample {
+    /// The combined rate of all devices.
+    ///
+    /// The result is pending until every device that can report has a rate, so a new device never
+    /// makes the total look too low. Devices that cannot report are left out.
+    #[must_use]
+    pub fn total_rate(&self) -> Reading<DiskRate> {
+        let mut total = DiskRate::default();
+        let mut missing = None;
+        let mut any = false;
+        for device in &self.devices {
+            match (&device.read_rate, &device.write_rate) {
+                (Reading::Available(read), Reading::Available(written)) => {
+                    total.read += read;
+                    total.written += written;
+                    any = true;
+                }
+                (Reading::Unavailable(reason), _) | (_, Reading::Unavailable(reason)) => {
+                    if reason.kind == UnavailableKind::Pending {
+                        return Reading::pending();
+                    }
+                    missing = Some(reason.clone());
+                }
+            }
+        }
+        match missing {
+            _ if any => Reading::Available(total),
+            Some(reason) => reason.into(),
+            None => Reading::unsupported(),
+        }
+    }
+}
+
+/// Disk rates in bytes per second.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiskRate {
+    /// Bytes per second read.
+    pub read: f64,
+    /// Bytes per second written.
+    pub written: f64,
 }
 
 /// Activity of one disk.
