@@ -152,23 +152,14 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:**
-
-| Fault | Effect |
-|---|---|
-| A clock at least ten years ahead for over ten minutes | All history is deleted |
-| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
-| A second damaged database | It replaces the first one that was set aside |
-| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
-| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
-| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
-| Restoring a backup from before an alert | The alert appears again |
-| Two reports on different plans for the same period and folder | The second overwrites the first |
-| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
-| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
-| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
-
 **Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup. Two copies could count the same traffic if `instance.sock` was missing. Signing out on Linux lost up to a minute.
+
+- **Wrong clocks:** a clock ten years ahead deleted all history after ten minutes. A corrected date counted as time without power. Deleting older history could make the rest look unmeasured after the clock was set back.
+- **Copies:** a second restore or a second damaged database replaced the copy of the first. Restoring an older backup repeated alerts.
+- **Start:** with a full disk nothing was recorded until the next start. With a mistake in `settings.toml`, the default retention was applied to history that the user wanted to keep.
+- **Reports:** a report on another plan overwrote one for the same period. After a long break only the latest 12 were written, without a message. A new time zone was used only after a restart.
+
+These corrections were checked with the tests that showed the faults, and in the release window with a file system that was really full.
 
 **Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 

@@ -108,7 +108,9 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 ## 20. Missing time is measured, not assumed (2026-12-27)
 
-**Why:** traffic stops while a computer sleeps, but not while only SlothBar is closed. Comparing the wall clock with the time the computer was awake tells the two apart. Without this, a forecast would treat a night asleep as missing data, or a day without SlothBar as a day without traffic.
+**Why:** traffic stops while a computer sleeps, but not while only SlothBar is closed. Comparing the wall clock with the time the computer was awake tells the two apart. Without this, a forecast would treat a night asleep as missing data, or a day without SlothBar as a day without traffic. While SlothBar runs, the comparison uses the system's own count of time since the start and not the wall clock, because a corrected date is not time without power.
+
+**A date that jumps is not trusted at once.** Retention deletes history by date, so a clock that is years ahead for an hour could delete everything. If the date is more than three days from the previous cleanup, nothing is moved or deleted until 24 hourly cleanups have seen it there. The price is that old history stays about a day of recording longer after a long break.
 
 ## 21. `pdf-writer` for PDF reports (2026-12-27)
 

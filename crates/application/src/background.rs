@@ -27,13 +27,14 @@ use slothbar_platform::end::EndRequest;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
-use slothbar_storage::{History, Recorder, RecorderOptions, load_settings};
+use slothbar_storage::{History, Recorder, RecorderOptions, Recovery, load_settings};
 use slothbar_ui::records::{Forget, Question};
 use slothbar_ui::{Action, Host, Notice};
 use slothbar_usage::{ServiceConfig, UsageService};
 
 use crate::recorded::Recorded;
 use crate::records::{NOTHING_SAVED, Records, Report};
+use crate::saved::{Opened, Recording, Reopening};
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
@@ -146,6 +147,11 @@ pub struct Background {
     /// Saved minutes for graphs that go back to before SlothBar started.
     pub recorded: Recorded,
     usage_problems: Vec<String>,
+    recording: Recording,
+    /// History that could not be opened yet, and the notice that says so.
+    reopening: Option<(Reopening, Notice)>,
+    /// Whether the settings are the user's own, and not defaults for an unreadable file.
+    settings_known: bool,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
     /// The answer of the desktop, while it is awaited.
@@ -228,23 +234,15 @@ impl Background {
             .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
-        let mut recorder: Option<(PathBuf, Recorder)> = None;
+        let recording = Recording::default();
+        builder = builder.sink(recording.clone());
+        let mut opened = None;
+        let mut reopening = None;
         let mut earlier_tests = Vec::new();
         if let Some(directory) = &directory {
             let path = directory.join("history.db");
             match History::open_or_recover(&path) {
                 Ok((history, recovery)) => {
-                    notices.extend(recovery.map(|recovery| {
-                        let text = match recovery.restored_from {
-                            Some(_) => {
-                                "The history was missing or damaged, so the last backup was restored."
-                            },
-                            None => {
-                                "The history was damaged and there was no good backup, so it starts again."
-                            }
-                        };
-                        problem(text.to_owned())
-                    }));
                     earlier_tests =
                         history
                             .speed_tests(i64::MIN, i64::MAX)
@@ -252,30 +250,27 @@ impl Background {
                                 tracing::warn!(%error, "earlier speed tests are missing");
                                 Vec::new()
                             });
-                    let session = SessionId(clock.now().unix_millis);
-                    let options = RecorderOptions {
-                        retention: settings.usage.retention,
-                        applications: settings.application_history,
-                    };
-                    let new = Recorder::with_options(history, session, options, uptime);
-                    builder = builder.sink(new.clone());
-                    recorder = Some((path, new));
+                    opened = Some((path, (history, recovery)));
                 }
                 Err(error) => {
-                    notices.push(problem(format!("History is not being saved: {error}")));
+                    let notice = problem(format!(
+                        "History is not being saved: {error}. SlothBar tries again every minute."
+                    ));
+                    notices.push(notice.clone());
+                    reopening = Some((Reopening::new(&path), notice));
                 }
             }
         }
         let engine = builder.start()?;
         let on_change = waker.clone();
-        let results = recorder.as_ref().map(|(_, recorder)| recorder.clone());
+        let results = recording.clone();
         let speed_tests = SpeedTester::new(
             Arc::clone(&clock),
             network.test_running.clone(),
             &earlier_tests,
             move || on_change.wake(),
             move |result| {
-                if let Some(recorder) = &results
+                if let Some(recorder) = results.recorder()
                     && let Err(error) = recorder.save_speed_test(result)
                 {
                     tracing::warn!(%error, "a speed test is not saved yet");
@@ -283,21 +278,6 @@ impl Background {
             },
         );
         speed_tests.set(settings.speed_test.clone());
-        let usage = recorder.and_then(|(path, recorder)| {
-            let on_change = waker.clone();
-            let config = ServiceConfig {
-                path,
-                recorder,
-                clock: Arc::clone(&clock),
-                system_zone: Box::new(|| TimeZone::try_system().ok()),
-                notifier: notifier(),
-                demand: engine.demand(),
-                on_change: Box::new(move || on_change.wake()),
-            };
-            UsageService::start(config, &settings)
-                .map_err(|error| notices.push(problem(format!("Usage is not available: {error}"))))
-                .ok()
-        });
         let shell = slothbar_platform::current();
         let desktop = Desktop::read(shell.as_ref(), false);
         let autostart = std::env::current_exe()
@@ -325,7 +305,10 @@ impl Background {
             activity,
             shell,
             waker,
-            usage,
+            usage: None,
+            recording,
+            reopening,
+            settings_known: readable,
             tray: None,
             records: Records::default(),
             recorded: Recorded::default(),
@@ -341,8 +324,55 @@ impl Background {
             demand: BTreeMap::new(),
             tray_demand: BTreeMap::new(),
         };
+        if let Some((path, opened)) = opened {
+            background.use_history(path, opened);
+        }
         background.measure([]);
         Ok(Some(background))
+    }
+
+    /// Starts to record, and to follow plans and reports.
+    fn use_history(&mut self, path: PathBuf, (history, recovery): Opened) {
+        if let Some(recovery) = recovery {
+            self.report(recovered(&recovery));
+        }
+        let session = SessionId(self.clock.now().unix_millis);
+        let options = RecorderOptions {
+            retention: self.settings.usage.retention,
+            applications: self.settings.application_history,
+        };
+        let recorder = Recorder::with_options(history, session, options, uptime);
+        // The defaults may keep less than the user chose.
+        recorder.keep_everything(!self.settings_known);
+        self.recording.begin(recorder.clone());
+        let on_change = self.waker.clone();
+        let config = ServiceConfig {
+            path,
+            recorder,
+            clock: Arc::clone(&self.clock),
+            system_zone: Box::new(|| TimeZone::try_system().ok()),
+            notifier: notifier(),
+            demand: self.engine.demand(),
+            on_change: Box::new(move || on_change.wake()),
+        };
+        match UsageService::start(config, &self.settings) {
+            Ok(usage) => self.usage = Some(usage),
+            Err(error) => self.report(format!("Usage is not available: {error}")),
+        }
+    }
+
+    /// Tries again to open history that could not be opened at the start.
+    fn reopen_history(&mut self) {
+        let Some((reopening, notice)) = &mut self.reopening else {
+            return;
+        };
+        let waker = self.waker.clone();
+        if let Some(opened) = reopening.poll(Instant::now(), move || waker.wake()) {
+            self.host.notices.retain(|shown| shown != notice);
+            let path = reopening.path().to_owned();
+            self.reopening = None;
+            self.use_history(path, opened);
+        }
     }
 
     /// Uses and saves new settings.
@@ -426,6 +456,10 @@ impl Background {
     pub fn replace_settings_file(&mut self) {
         if let Some(file) = &mut self.file {
             file.replace(&self.settings);
+        }
+        self.settings_known = true;
+        if let Some(recorder) = self.recording.recorder() {
+            recorder.keep_everything(false);
         }
         self.host
             .notices
@@ -614,6 +648,7 @@ impl Background {
         self.set_paused(paused);
         // It changes when people travel.
         self.host.time_zone = TimeZone::system();
+        self.reopen_history();
         self.follow_usage_problems();
         for notice in self.records.finished() {
             self.notify(notice);
@@ -725,6 +760,14 @@ fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
         done: false,
         remedy: Some(("Keep a copy and start a new file".to_owned(), action)),
     }
+}
+
+fn recovered(recovery: &Recovery) -> String {
+    match recovery.restored_from {
+        Some(_) => "The history was missing or damaged, so the last backup was restored.",
+        None => "The history was damaged and there was no good backup, so it starts again.",
+    }
+    .to_owned()
 }
 
 fn unavailable(error: &ShellError) -> Unavailable {
