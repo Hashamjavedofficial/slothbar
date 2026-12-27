@@ -1,0 +1,109 @@
+//! Breaks, wrong dates and the rules that decide when old history may expire.
+
+use std::time::Duration;
+
+use slothbar_core::sample::{InterfaceKind, InterfaceSample, NetworkSample, ResolvedSelection};
+use slothbar_core::{
+    CounterStep, ObservationSink, Reading, SessionId, SourceId, Timestamp, Topic, Update,
+};
+use slothbar_storage::{History, Recorder, TrafficMinute};
+
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
+/// 1 June 2027.
+const NOW: i64 = 1_811_808_000_000;
+
+/// A history with one row that leaves the default retention of ten years 16 days after [`NOW`].
+fn with_old_row() -> History {
+    let mut history = History::in_memory().expect("opens");
+    history
+        .write_minutes(&[TrafficMinute {
+            session: SessionId(1),
+            source: SourceId::new("wifi"),
+            name: "Wi-Fi".to_owned(),
+            kind: InterfaceKind::WiFi,
+            minute: (NOW - 3635 * DAY).div_euclid(MINUTE),
+            received: 500,
+            transmitted: 0,
+            observed: Duration::from_secs(60),
+            peak_received: 1.0,
+            peak_transmitted: 0.0,
+        }])
+        .expect("writes");
+    history
+}
+
+/// Recent traffic, which no correct clock expires.
+fn add_recent_row(recorder: &mut Recorder, wall: i64, monotonic: i64) {
+    let step = CounterStep::Delta {
+        amount: 7,
+        elapsed: Duration::from_secs(1),
+    };
+    let update = Update {
+        topic: Topic::Network,
+        at: Timestamp {
+            unix_millis: wall,
+            monotonic: Duration::from_millis(u64::try_from(monotonic).expect("positive")),
+        },
+        took: Duration::ZERO,
+        result: Ok(NetworkSample {
+            interfaces: vec![InterfaceSample {
+                id: SourceId::new("lan"),
+                name: "Ethernet".to_owned(),
+                kind: InterfaceKind::Ethernet,
+                connected: Reading::Available(true),
+                connected_since: Reading::unsupported(),
+                received_total: 0,
+                transmitted_total: 0,
+                received: step,
+                transmitted: CounterStep::Baseline,
+            }],
+            selection: ResolvedSelection::default(),
+        }
+        .into()),
+    };
+    recorder.observe(&update).expect("records");
+}
+
+fn received(recorder: &Recorder, source: &str) -> u64 {
+    recorder
+        .with_history(|history| history.traffic_total(&SourceId::new(source), i64::MIN, i64::MAX))
+        .expect("reads")
+        .0
+}
+
+/// Records for `minutes`, starting at `wall`.
+fn run(recorder: &mut Recorder, monotonic: &mut i64, wall: i64, minutes: i64) {
+    for minute in 0..minutes {
+        *monotonic += MINUTE;
+        add_recent_row(recorder, wall + minute * MINUTE, *monotonic);
+    }
+}
+
+/// A dead battery sets an old date at each start, and a time server corrects it.
+#[test]
+fn an_old_date_at_each_start_neither_expires_nor_blocks() {
+    let mut recorder = Recorder::new(with_old_row(), SessionId(2));
+    let mut monotonic = 0;
+    for day in 0..30 {
+        run(&mut recorder, &mut monotonic, 946_684_800_000, 5);
+        run(&mut recorder, &mut monotonic, NOW + day * DAY, 120);
+    }
+    assert_eq!(received(&recorder, "wifi"), 0, "old history never expired");
+    assert!(received(&recorder, "lan") >= 7 * 30 * 119);
+}
+
+/// The clock is ahead for a few hours every day.
+#[test]
+fn a_clock_that_is_often_wrong_does_not_become_trusted() {
+    let mut recorder = Recorder::new(with_old_row(), SessionId(2));
+    let mut monotonic = 0;
+    for day in 0..12 {
+        run(&mut recorder, &mut monotonic, NOW + day * DAY, 130);
+        let before = received(&recorder, "lan");
+        let ahead = NOW + (12 * 366 + day) * DAY;
+        run(&mut recorder, &mut monotonic, ahead, 180);
+        assert!(received(&recorder, "lan") >= before, "lost on day {day}");
+    }
+}
