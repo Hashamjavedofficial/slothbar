@@ -275,6 +275,22 @@ The overlay window appeared after 521, 503, 132, 140 and 136 ms. In the 40 secon
 
 **How to read this:** nothing piles up over five rounds. Most of the memory is given back only some seconds after closing, and about 20 MB stay, which is still over the budget for the background. The first overlay after a pause takes about half a second. Processor use was higher than in the first runs, and one run on a busy computer with more displays cannot say why.
 
+### 28 December 2026, overlays without a graphics driver on real Windows
+
+Release build of commit baea472 on the same laptop and displays, with the main window closed. The CPU overlay was opened and closed 20 times within about 40 seconds. "Private working set" is the number that Task Manager shows.
+
+| Moment | CPU | Private memory | Private working set | Handles |
+|---|---|---|---|---|
+| Before the first overlay | 0.13% | 28.9 MB | 25.1 MB | 404 |
+| First overlay open | Not measured | 35.9 MB | 31.6 MB | 447 |
+| After closing, rounds 5, 10, 15 and 20 | Not measured | 31.8, 32.9, 32.9, 32.9 MB | 27.7, 28.4, 28.5, 28.7 MB | 444, 444, 444, 439 |
+| 20 seconds after the last one | 0.13% | 31.9 MB | 28.3 MB | 439 |
+| After opening the main window once and an Explorer restart | Not measured | 47.4 MB | 33.0 MB | 502 |
+
+From the click to the first picture, by SlothBar's own log: 153 ms for the first overlay, then 41 to 72 ms, with a median of 61 ms.
+
+**How to read this:** an open overlay takes 7 MB, against about 94 MB with OpenGL on the same laptop. Memory with an overlay, memory after it and processor use are within the budgets, and so is every opening except the first. After the main window and the Explorer restart, memory was over the budget of 35 MB. The run cannot tell which of the two caused it.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.

@@ -55,7 +55,7 @@ Email reports and releases.
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Repeat the Explorer restart on that computer with the corrected strip, and try a taskbar that hides itself, other edges and mixed scales.
+5. Repeat the Explorer restart on that computer with the strip that returns at once, and try a taskbar that hides itself, other edges and mixed scales.
 6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

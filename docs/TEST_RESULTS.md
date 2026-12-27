@@ -582,7 +582,29 @@ Under Wine 9 with a stand-in taskbar:
 | The new taskbar does not react for 3 seconds, and then fills in the same way | The strip was back at the first check after the last button. The tray icon was added as soon as the taskbar reacted |
 | The message that Windows sends at sign-out | Data was saved and the process had ended within 0.1 seconds |
 
-**Not tested on real Windows:** these two fixes, a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Fourth run, 28 December 2026,** commit baea472 on the same laptop and displays. A first try with an older build stopped after 47 seconds: a click made while the last overlay was still closing was lost. Commit baea472 corrects that.
+
+| Check | Expected | Result |
+|---|---|---|
+| CPU overlay opened and closed 20 times | Every click counts | As expected. [Times and memory](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows) |
+| Escape while the overlay is in front, 10 times | It closes at the first try, and the focus goes back | As expected |
+| Windows that Alt+Tab would list | None | None, by the style of the windows |
+| Overlay beside the main window, where OpenGL draws it | No black line or corners | As expected at one point on the top edge and at one corner. Everything behind the other corners was black |
+| Corners of an overlay without OpenGL | What is behind them shows through | **Unknown:** everything behind them was black |
+| Items on the taskbars that a strip covers | None | None of 45, before the restart, right after it and 25 seconds later |
+| Explorer restart | Everything is back within 5 seconds, once | **Failed:** 7.5 seconds after the last new taskbar appeared, 8.0 after the first. A floating widget showed for about 2 seconds. Nothing was there twice |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected: it ended by itself within 0.25 seconds |
+| What controls tell a screen reader | Tabs and choices can be selected, switches can be turned | **Not finished:** the test script failed after the first button, "Settings", which offers Toggle |
+
+Asking more often did not help, because Windows took about 5 seconds to say what is on a taskbar that was long visible. SlothBar no longer waits for that. If a new taskbar is exactly where the old one was, the metrics go back at once, keep clear of everything that was there before, and give way to whatever Windows reports meanwhile. This has not run on real Windows yet. Under Wine 9 with a stand-in that is empty for 4.8 seconds and announces itself after 4.9:
+
+| Situation | Result |
+|---|---|
+| Before this change | As on the laptop: a floating widget after 4.4 seconds for one second, and the strip back 6.6 seconds after the new taskbar started |
+| The new taskbar has the same place | The strip was back within one second after the new taskbar started, and stayed where it was |
+| It has the same place and 22 buttons instead of 4 | The strip was back as quickly. The metrics moved aside while the buttons arrived, and to the floating widget when there was no room left |
+
+**Not tested on real Windows:** this change, a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

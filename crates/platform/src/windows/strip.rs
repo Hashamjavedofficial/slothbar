@@ -248,6 +248,9 @@ impl StripHost {
                 while requests.recv().is_ok() {
                     // Several requests need only one answer.
                     while requests.try_recv().is_ok() {}
+                    if surveyor.glimpse() {
+                        post(HWND(window as *mut _), SURVEYED, 0);
+                    }
                     surveyor.survey();
                     post(HWND(window as *mut _), SURVEYED, 0);
                 }
@@ -463,7 +466,8 @@ impl StripHost {
             return;
         };
         let arrangement = self.content.update();
-        let wanted = self.wanted(&desktop, &arrangement);
+        let recalled = self.recovery.recall(Instant::now(), &desktop);
+        let wanted = self.wanted(recalled.as_ref().unwrap_or(&desktop), &arrangement);
         self.reconcile(wanted, &arrangement);
         self.desktop = Some(desktop);
     }
@@ -484,7 +488,10 @@ impl StripHost {
                 .find(|found| found.taskbar.monitor == monitor.id)
         };
         let now = Instant::now();
-        let held = |monitor: &Monitor| self.recovery.holds(now, &monitor.id);
+        let held = |monitor: &Monitor| {
+            self.recovery.holds(now, &monitor.id)
+                && !self.recovery.recalls(now, desktop, &monitor.id)
+        };
         let primary_held = held(primary_monitor);
         let primary = on(primary_monitor).or(desktop.taskbars.first());
         let secondary_monitor = desktop
@@ -543,7 +550,13 @@ impl StripHost {
                 .collect();
             let margin = (MARGIN * monitor.scale).round() as i32;
             let plan = plan(&found.taskbar, &requests, margin);
-            floating.extend(plan.floating.iter().map(|request| groups[*request]));
+            let rebuilds = self.recovery.rebuilds(now, desktop, &monitor.id);
+            floating.extend(
+                plan.floating
+                    .iter()
+                    .map(|request| groups[*request])
+                    .filter(|group| !rebuilds || arrangement.groups[*group] == Placement::Floating),
+            );
             let visible = self.full_screen.as_ref() != Some(&monitor.id)
                 && slid_out(found.taskbar.bounds, monitor.bounds);
             for placed in plan.placed {
@@ -566,7 +579,11 @@ impl StripHost {
             .map(|group| arrangement.groups[*group])
             .filter(|placement| *placement != Placement::Floating)
             .collect();
-        if displaced != self.displaced && !primary_held && !secondary_held {
+        let rebuilding = desktop
+            .monitors
+            .iter()
+            .any(|monitor| self.recovery.rebuilds(now, desktop, &monitor.id));
+        if displaced != self.displaced && !primary_held && !secondary_held && !rebuilding {
             self.displaced.clone_from(&displaced);
             self.shared.push(StripEvent::Displaced(displaced.clone()));
         }

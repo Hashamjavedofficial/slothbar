@@ -80,7 +80,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
 
-**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 seconds instead of 5, because a new taskbar is visible before UI Automation can describe it. SlothBar now asks twice a second until two descriptions are the same. That correction and other edges have not been tried there.
+**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 and 7.5 seconds instead of 5, because a new taskbar is visible about 5 seconds before UI Automation can describe it. If the new taskbar is exactly where the old one was, SlothBar now uses the old description at once, together with whatever is reported meanwhile. The price is that a control that moved during the restart can be covered for some seconds. That correction and other edges have not been tried there.
 
 **Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
 
@@ -88,7 +88,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** an open egui window took 49 MB more private memory than the strip in the first comparison, which is more than the whole background budget of 35 MB. The strip uses `vello_cpu` and `skrifa`, which egui already brings in for text, and draws only when something visible changed. Settings shows the same picture, so the preview cannot differ from the taskbar.
 
-**Seen on real Windows:** the strip and tray use 27 to 29 MB of private memory, and 121 to 122 MB while an egui overlay is open. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+**Seen on real Windows:** the strip and tray use 27 to 29 MB of private memory, and took 121 to 122 MB while an egui overlay was open with OpenGL. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows) and [decision 29](#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional).
 
 **Not proven:** the strip itself drawn by egui was compared only under Wine with software graphics.
 
@@ -185,4 +185,4 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe does only for the main window. That has not been tried with a screen reader.
 
-**Not proven:** the saving on real Windows, where a real graphics driver replaces the software renderer of the test machine.
+**Seen on real Windows:** an open overlay takes 7 MB instead of about 94 MB, and opens in 41 to 72 ms after the first one. See [PERFORMANCE.md](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows). Whether its rounded corners are clean there is still open.
