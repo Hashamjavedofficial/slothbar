@@ -2,6 +2,42 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, independent history check
+
+**Linux x64** (virtual machine), commit b070e7e. The checks try to lose, double or misdate saved data.
+
+| Check | Expected | Result |
+|---|---|---|
+| The recorder killed at 668 random moments while it writes, rolls up and backs up | Nothing lost after a confirmed write, nothing doubled, no damage | Passed |
+| A real file system that fills up while recording, making a backup, upgrading from version 1 and saving settings | Error shown, old files intact, all bytes there after space is free | Passed |
+| 107,640 periods in all 598 time zones, half of them close to a clock change, against a separate calculation in Python | Equal | Equal |
+| 75 reports on random history at all three levels in 14 time zones, against sums from the database made in Python | Equal bytes, coverage and uncertain bytes in CSV, equal totals in JSON and PDF | Equal |
+| A plan that renews on the 30th, through 29 February 2028. A clock that visits the next month and returns | Right totals, no repeated alert | Passed |
+| Random rollups with late rows, and deletions against their preview | Equal to the byte | Equal |
+
+The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| Recovery that stops after it moved the damaged database away, or that finds the disk full | The next start begins an empty history without a message. If the last backup is over a day old, an empty one replaces it within seconds |
+| A clock at least ten years ahead for over ten minutes | All history is deleted |
+| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
+| A second damaged database | It replaces the first one that was set aside |
+| Two copies of SlothBar on one folder, possible if `instance.sock` is missing | All traffic is counted twice |
+| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
+| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
+| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
+| Restoring a backup from before an alert | The alert appears again |
+| Two reports on different plans for the same period and folder | The second overwrites the first |
+| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
+| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
+| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
+| Linux ends the session with SIGTERM | Up to a minute of traffic is lost, as in a crash |
+
+**Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
+
 ## 27 December 2026, independent accuracy check
 
 **Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.
