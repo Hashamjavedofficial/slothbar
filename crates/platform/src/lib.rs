@@ -13,9 +13,14 @@ pub mod tray;
 #[cfg(windows)]
 #[path = "unsupported.rs"]
 mod os;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
+mod os;
+#[cfg(not(any(windows, target_os = "linux")))]
 #[path = "unsupported.rs"]
 mod os;
+#[cfg(unix)]
+mod unix;
 
 use geometry::{Edge, Rect};
 use serde::{Deserialize, Serialize};
