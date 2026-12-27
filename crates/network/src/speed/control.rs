@@ -82,6 +82,23 @@ impl Control {
             .fetch_add(bytes as u64, Ordering::Relaxed);
     }
 
+    /// Counts up to `wanted` bytes that are about to be transferred, and returns how many the limit
+    /// still allows.
+    pub(super) fn reserve(&self, direction: Direction, wanted: u64) -> u64 {
+        let allowed = |counted: u64| wanted.min(self.limit.saturating_sub(counted));
+        let before =
+            self.counter(direction)
+                .update(Ordering::Relaxed, Ordering::Relaxed, |counted| {
+                    counted + allowed(counted)
+                });
+        allowed(before)
+    }
+
+    /// Takes back reserved bytes that were not transferred.
+    pub(super) fn release(&self, direction: Direction, bytes: u64) {
+        self.counter(direction).fetch_sub(bytes, Ordering::Relaxed);
+    }
+
     /// Bytes counted so far.
     pub(super) fn bytes(&self, direction: Direction) -> u64 {
         self.counter(direction).load(Ordering::Relaxed)
