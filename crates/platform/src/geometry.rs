@@ -89,6 +89,23 @@ impl Rect {
             ..self
         }
     }
+
+    /// What is left of this area beside a bar at `edge` of it.
+    #[must_use]
+    pub fn beside(self, bar: Self, edge: Edge) -> Self {
+        if !self.overlaps(bar) {
+            return self;
+        }
+        let (mut left, mut top) = (self.x, self.y);
+        let (mut right, mut bottom) = (self.right(), self.bottom());
+        match edge {
+            Edge::Left => left = left.max(bar.right()),
+            Edge::Top => top = top.max(bar.bottom()),
+            Edge::Right => right = right.min(bar.x),
+            Edge::Bottom => bottom = bottom.min(bar.y),
+        }
+        Self::new(left, top, (right - left).max(0), (bottom - top).max(0))
+    }
 }
 
 /// A screen edge.
@@ -134,6 +151,19 @@ mod tests {
     use super::*;
 
     const WORK_AREA: Rect = Rect::new(0, 0, 1920, 1032);
+
+    #[test]
+    fn a_taskbar_that_hides_itself_is_not_part_of_the_work_area() {
+        let display = Rect::new(0, 0, 1920, 1080);
+        let shown = Rect::new(0, 1032, 1920, 48);
+        assert_eq!(display.beside(shown, Edge::Bottom), WORK_AREA);
+        assert_eq!(WORK_AREA.beside(shown, Edge::Bottom), WORK_AREA);
+        let side = Rect::new(1856, 0, 64, 1080);
+        assert_eq!(
+            display.beside(side, Edge::Right),
+            Rect::new(0, 0, 1856, 1080)
+        );
+    }
 
     #[test]
     fn opens_above_a_bottom_taskbar_and_lines_up_with_the_metric() {

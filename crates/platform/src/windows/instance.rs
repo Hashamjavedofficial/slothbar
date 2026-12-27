@@ -12,7 +12,7 @@ use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForMultipleObjects,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, w};
 
 use super::util::{system, wide};
 use crate::ShellError;
@@ -42,7 +42,12 @@ struct Running {
     waiter: Option<JoinHandle<()>>,
     // Closing the mutex lets another copy start.
     _mutex: Owned,
+    // Tells the installer that a copy is running, whatever its data folder is.
+    _mark: Option<Owned>,
 }
+
+/// The installer looks for this name. Keep the two the same.
+const MARK: PCWSTR = w!(r"Local\SlothBar.Instance");
 
 pub(super) fn claim(data_directory: &Path, wake: Wake) -> Result<Claim, ShellError> {
     let name = name(data_directory);
@@ -69,6 +74,8 @@ pub(super) fn claim(data_directory: &Path, wake: Wake) -> Result<Claim, ShellErr
         return Ok(Claim::AlreadyRunning);
     }
 
+    // SAFETY: the name is a constant. Only the installer needs the mark, so it may fail.
+    let mark = unsafe { CreateMutexW(None, false, MARK) }.ok().map(Owned);
     // SAFETY: an unnamed event needs no strings.
     let stop = Arc::new(Owned(
         unsafe { CreateEventW(None, true, false, None) }.map_err(system)?,
@@ -95,6 +102,7 @@ pub(super) fn claim(data_directory: &Path, wake: Wake) -> Result<Claim, ShellErr
         stop,
         waiter: Some(waiter),
         _mutex: mutex,
+        _mark: mark,
     })))
 }
 

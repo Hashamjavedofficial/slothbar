@@ -88,11 +88,20 @@ impl Surveyor {
 
     /// Describes the desktop and remembers the result.
     pub(super) fn survey(&self) -> Desktop {
-        let monitors = monitors();
-        let taskbars = taskbar_windows()
+        let mut monitors = monitors();
+        let taskbars: Vec<_> = taskbar_windows()
             .into_iter()
             .filter_map(|window| self.taskbar(window, &monitors))
             .collect();
+        for FoundTaskbar { taskbar, .. } in &taskbars {
+            // Windows reserves no space for a taskbar that hides itself.
+            if let Some(monitor) = monitors
+                .iter_mut()
+                .find(|known| known.id == taskbar.monitor)
+            {
+                monitor.work_area = monitor.work_area.beside(taskbar.bounds, taskbar.edge);
+            }
+        }
         let desktop = Desktop {
             monitors,
             taskbars,
@@ -466,7 +475,8 @@ fn is_shell(window: HWND) -> bool {
     let name = String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or(0)]);
     matches!(
         name.as_str(),
-        "Progman"
+        "#32769"
+            | "Progman"
             | "WorkerW"
             | "Shell_TrayWnd"
             | "Shell_SecondaryTrayWnd"

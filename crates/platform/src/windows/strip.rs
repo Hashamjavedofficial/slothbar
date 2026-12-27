@@ -413,13 +413,31 @@ impl StripHost {
     /// Reads the content again and shows it.
     pub(super) fn refresh(&mut self) {
         self.shared.refresh_pending.store(false, Ordering::Release);
-        if self.surveyed_at.elapsed() >= SURVEY_INTERVAL {
-            self.survey();
-        }
+        self.check_taskbars();
         // A game can switch to full screen without a change of the active window.
         self.full_screen = self.desktop.as_ref().and_then(desktop::full_screen);
         self.arrange();
         self.raise();
+    }
+
+    /// Notices what no event reported. This only reads rectangles unless something changed.
+    fn check_taskbars(&mut self) {
+        let known: Vec<_> = self.desktop.as_ref().map_or_else(Vec::new, |desktop| {
+            let taskbars = desktop.taskbars.iter();
+            taskbars
+                .map(|found| (HWND(found.window as *mut _), found.taskbar.bounds))
+                .collect()
+        });
+        let mut outdated = self.surveyed_at.elapsed() >= SURVEY_INTERVAL;
+        for (window, bounds) in known {
+            let now = desktop::window_rect(window);
+            outdated |=
+                now.is_none_or(|now| (now.width, now.height) != (bounds.width, bounds.height));
+            self.follow(window);
+        }
+        if outdated {
+            self.survey();
+        }
     }
 
     /// Decides where everything goes and brings the windows in line.
