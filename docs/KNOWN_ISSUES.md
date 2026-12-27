@@ -44,7 +44,7 @@
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
 | Graphs in overlays combine saved minutes with live measurements | For the time before SlothBar started, each minute is a flat line at its average | By design |
 | Overlays list the applications of a past moment only for the last hour | Older moments have no list there, even with application history on | Read saved application history in the overlays |
-| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph | By design |
+| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph, and are pending until the first minute is saved | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |

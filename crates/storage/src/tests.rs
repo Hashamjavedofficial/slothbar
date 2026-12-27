@@ -185,6 +185,17 @@ fn setting_the_clock_back_does_not_overwrite_a_written_minute() {
 }
 
 #[test]
+fn setting_the_clock_back_in_the_first_minute_does_not_stop_saving() {
+    // At sign-in the clock is often corrected by hours, before the first minute was written.
+    let mut recorder = Recorder::new(History::in_memory().expect("opens"), SessionId(1));
+    for second in [18_010, 18_020, 30, 90, 150] {
+        recorder.observe(&network(second, 100)).expect("records");
+    }
+    // Only the running minute may still be in memory.
+    assert_eq!(recorded(&recorder), 400);
+}
+
+#[test]
 fn a_slow_collector_can_still_add_to_the_previous_minute() {
     let mut recorder = Recorder::new(History::in_memory().expect("opens"), SessionId(1));
     recorder.observe(&network(58, 100)).expect("records");
@@ -722,6 +733,92 @@ fn a_damaged_database_is_replaced_by_the_last_good_backup() {
     assert_eq!(received(&history, ALL.0, ALL.1), 70);
     assert!(path.with_file_name("history.damaged.db").exists());
     assert!(history.size().copies > 0);
+}
+
+#[test]
+fn an_emptied_database_is_replaced_by_the_last_good_backup() {
+    // A full disk while the backup is copied into place leaves an empty file.
+    let (_directory, path) = folder();
+    {
+        let mut history = History::open(&path).expect("opens");
+        history.write_minutes(&[row("a", 0, 900)]).expect("writes");
+        history.back_up().expect("backs up");
+    }
+    fs::write(&path, []).expect("empties the file");
+    let (history, recovery) = History::open_or_recover(&path).expect("recovers");
+    assert_eq!(received(&history, ALL.0, ALL.1), 900);
+    assert!(recovery.is_some(), "the user has to be told");
+}
+
+#[test]
+fn a_missing_or_unfinished_database_is_replaced_by_the_last_good_backup() {
+    let lose: [fn(&Path); 2] = [
+        |path| fs::remove_file(path).expect("removes the file"),
+        // SlothBar stopped before the first table was created.
+        |path| {
+            fs::remove_file(path).expect("removes the file");
+            let connection = Connection::open(path).expect("creates it");
+            connection
+                .pragma_update(None, "journal_mode", "WAL")
+                .expect("writes the first page");
+        },
+    ];
+    for lose in lose {
+        let (_directory, path) = folder();
+        let mut history = History::open(&path).expect("opens");
+        history.write_minutes(&[row("a", 0, 900)]).expect("writes");
+        history.back_up().expect("backs up");
+        drop(history);
+        fs::write(path.with_file_name("history.damaged.db"), "evidence").expect("writes");
+        lose(&path);
+        let (history, recovery) = History::open_or_recover(&path).expect("recovers");
+        assert_eq!(received(&history, ALL.0, ALL.1), 900);
+        assert!(recovery.is_some_and(|recovery| recovery.restored_from.is_some()));
+        // What an earlier recovery set aside is still there.
+        let evidence = fs::read(path.with_file_name("history.damaged.db")).expect("reads");
+        assert_eq!(evidence, b"evidence");
+    }
+}
+
+#[test]
+fn a_failed_restoration_changes_nothing_and_is_tried_again() {
+    let (_directory, path) = folder();
+    let mut history = History::open(&path).expect("opens");
+    history.write_minutes(&[row("a", 0, 900)]).expect("writes");
+    history.back_up().expect("backs up");
+    drop(history);
+    damage(&path);
+    let before = fs::read(&path).expect("reads");
+    // A folder in the way stops the copy, as a full disk would.
+    let obstacle = path.with_file_name("history.db.new");
+    fs::create_dir(&obstacle).expect("creates it");
+    assert!(History::open_or_recover(&path).is_err());
+    assert_eq!(fs::read(&path).expect("reads"), before);
+
+    fs::remove_dir(&obstacle).expect("removes it");
+    let (history, recovery) = History::open_or_recover(&path).expect("recovers");
+    assert!(recovery.is_some());
+    assert_eq!(received(&history, ALL.0, ALL.1), 900);
+}
+
+#[test]
+fn deleted_history_does_not_return_when_the_database_is_lost() {
+    let (_directory, path) = folder();
+    let mut recorder = Recorder::new(History::open(&path).expect("opens"), SessionId(1));
+    recorder.observe(&network(1, 900)).expect("records");
+    recorder.write().expect("writes");
+    recorder.with_history(History::back_up).expect("backs up");
+    // An interrupted restoration can leave a copy behind.
+    let leftover = path.with_file_name("history.db.new");
+    fs::write(&leftover, "a copy").expect("writes");
+    recorder.delete(&DeleteScope::Everything).expect("deletes");
+    assert!(!leftover.exists());
+    drop(recorder);
+
+    fs::write(&path, []).expect("empties the file");
+    let (history, recovery) = History::open_or_recover(&path).expect("opens");
+    assert_eq!(received(&history, ALL.0, ALL.1), 0);
+    assert_eq!(recovery, None);
 }
 
 #[test]

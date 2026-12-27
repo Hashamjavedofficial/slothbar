@@ -10,7 +10,7 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Backup, params};
 
 use crate::{History, StorageError, schema};
 
-/// What happened to a damaged database.
+/// What happened to a database that was damaged or missing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recovery {
     /// When the backup that replaced it was made, in UTC milliseconds. `None` if there was no
@@ -19,34 +19,60 @@ pub struct Recovery {
 }
 
 impl History {
-    /// Opens the database like [`History::open`], and recovers if the file is damaged.
+    /// Opens the database like [`History::open`], and recovers if the file is damaged, or if it
+    /// is missing or empty although there is a backup.
     ///
     /// The damaged file is kept next to the database, and the last good backup takes its place.
+    /// Deleting all history deletes the backups too, so it cannot come back this way.
     ///
     /// # Errors
     ///
     /// Returns an error for any other failure, such as a missing permission or a full disk. The
-    /// file is then left alone.
+    /// database and its backup are then left alone, so the next start can try again.
     pub fn open_or_recover(path: &Path) -> Result<(Self, Option<Recovery>), StorageError> {
-        match Self::open(path).and_then(|history| {
-            check(&history.connection)?;
-            Ok(history)
-        }) {
-            Ok(history) => return Ok((history, None)),
-            Err(error) if is_damage(&error) => {
-                tracing::warn!(%error, "the history database is damaged");
+        let backup = backup_path(path);
+        let lost = backup.exists() && is_empty(path)?;
+        if lost {
+            tracing::warn!("the history database is missing or empty");
+        } else {
+            match Self::open(path).and_then(|history| {
+                check(&history.connection)?;
+                Ok(history)
+            }) {
+                Ok(history) => return Ok((history, None)),
+                Err(error) if is_damage(&error) => {
+                    tracing::warn!(%error, "the history database is damaged");
+                }
+                Err(error) => return Err(error),
             }
-            Err(error) => return Err(error),
         }
+
+        // Prepare the copy first. If the disk is full, nothing has changed yet.
+        let replacement = with_suffix(path, ".new");
+        let restored_from = if backup.exists() {
+            match verify(&backup) {
+                Ok(()) => {
+                    copy_whole(&backup, &replacement)?;
+                    Some(modified_at(&backup))
+                }
+                Err(error) if is_damage(&error) => None,
+                Err(error) => return Err(error),
+            }
+        } else {
+            None
+        };
+        // An empty file must not replace the copy of a damaged one from an earlier attempt.
         let damaged = copy_path(path, "damaged");
         for suffix in ["", "-wal", "-shm"] {
-            replace_if_present(&with_suffix(path, suffix), &with_suffix(&damaged, suffix))?;
+            let file = with_suffix(path, suffix);
+            if lost {
+                remove_if_present(&file)?;
+            } else {
+                replace_if_present(&file, &with_suffix(&damaged, suffix))?;
+            }
         }
-        let backup = backup_path(path);
-        let mut restored_from = None;
-        if verify(&backup).is_ok() {
-            fs::copy(&backup, path)?;
-            restored_from = Some(modified_at(&backup));
+        if restored_from.is_some() {
+            fs::rename(&replacement, path)?;
         }
         Ok((Self::open(path)?, Some(Recovery { restored_from })))
     }
@@ -123,6 +149,32 @@ fn is_damage(error: &StorageError) -> bool {
     }
 }
 
+/// Whether there is no database at `path`, or one in which nothing was ever created.
+fn is_empty(path: &Path) -> Result<bool, StorageError> {
+    match fs::metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(true),
+        Err(error) => return Err(error.into()),
+        Ok(file) if file.len() == 0 => return Ok(true),
+        Ok(_) => {}
+    }
+    // The first migration sets the version. Damage is found when the database is opened.
+    Ok(open_copy(path)
+        .and_then(|connection| schema::version(&connection))
+        .is_ok_and(|version| version == 0))
+}
+
+/// Copies a file so that `to` is either complete and on the disk, or does not exist.
+fn copy_whole(from: &Path, to: &Path) -> Result<(), StorageError> {
+    let copied = fs::copy(from, to)
+        .and_then(|_| fs::OpenOptions::new().write(true).open(to))
+        .and_then(|file| file.sync_all());
+    if copied.is_err() {
+        // The error matters more than a leftover file, which the next attempt overwrites.
+        let _ = fs::remove_file(to);
+    }
+    Ok(copied?)
+}
+
 fn open_copy(path: &Path) -> Result<Connection, StorageError> {
     Ok(Connection::open_with_flags(
         path,
@@ -193,6 +245,7 @@ pub(crate) fn copies(database: &Path) -> Vec<PathBuf> {
         .map(|what| copy_path(database, what))
         .chain((1..schema::supported()).map(|version| migration_backup(database, version)))
         .flat_map(|path| ["", "-wal", "-shm", ".new"].map(|suffix| with_suffix(&path, suffix)))
+        .chain([with_suffix(database, ".new")])
         .filter(|path| path.exists())
         .collect()
 }
