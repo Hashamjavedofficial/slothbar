@@ -116,7 +116,7 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 | A metric is clicked | Its overlay opened beside it, and the metric was marked |
 | Display scaling of 150%, SlothBar started in the background | Strip, floating widget and overlay had the right size and place |
 
-**Found in review and fixed, not tested on a scaled display:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
+**Found in review and fixed, tested at 150% under Wine and not with different scales on several displays:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
 
 **Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
 
