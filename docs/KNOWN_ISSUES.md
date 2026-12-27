@@ -29,8 +29,10 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 6.4 seconds. The fix for that ran only with a stand-in too | More tests on real Windows 11 |
-| An open overlay took about 120 MB of private memory on Windows and needed 0.13 to 0.5 seconds to open. About 20 MB stayed after it closed | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Overlays no longer load the graphics driver while the main window is closed. Measure again on real Windows |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 7.5 seconds there. The fix for that ran only with a stand-in | More tests on real Windows 11 |
+| After an Explorer restart the strip relies on what was on the taskbar before, until Windows describes the new one | A control that moved meanwhile can be covered for some seconds | None planned. The strip gives way as soon as Windows reports the control |
+| The first overlay after the start took 153 ms to open on Windows | Over the budget of 100 ms. Later ones took 41 to 72 ms | Look for what the first one prepares |
+| SlothBar took 47 MB of private memory on Windows after its main window had been open once and Explorer had restarted, against 32 MB before | Over the budget of 35 MB in the background | Measure both causes separately. The graphics driver of the main window is the likely one |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
