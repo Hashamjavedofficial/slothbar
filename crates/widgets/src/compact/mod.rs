@@ -10,6 +10,8 @@ mod model;
 mod render;
 #[cfg(test)]
 mod tests;
+mod view;
 
 pub use model::{Cell, GraphPoint, Group, HistorySource, Throttle, cells, groups};
 pub use render::{BarSide, Detail, Drawing, Interaction, StripRenderer, StripStyle};
+pub use view::StripView;

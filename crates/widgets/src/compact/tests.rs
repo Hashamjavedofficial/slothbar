@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use slothbar_core::history::History;
-use slothbar_core::layout::{GraphStyle, Layout, Metric, MetricItem, Placement, Rgb};
+use slothbar_core::layout::{Arrangement, GraphStyle, Layout, Metric, MetricItem, Placement, Rgb};
 use slothbar_core::sample::MemorySample;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, ManualClock, Snapshot, Timestamp, Topic, Update};
@@ -338,6 +338,71 @@ fn a_custom_color_and_the_open_state_change_the_picture() {
     );
 }
 
+#[test]
+fn the_floating_widget_is_a_solid_panel_in_every_arrangement() {
+    let cells = default_cells("24%", "32.4");
+    let mut renderer = StripRenderer::new();
+    for arrangement in [
+        Arrangement::Horizontal,
+        Arrangement::Vertical,
+        Arrangement::Compact,
+    ] {
+        let layout = Layout {
+            arrangement,
+            background_opacity: 0,
+            ..Layout::default()
+        };
+        let style = StripStyle::floating(&layout, *Mode::Dark.palette(), 1.5);
+        let drawing = renderer.draw(&cells, Detail::Graphs, &style, Interaction::default());
+        assert!(drawing.pixels.chunks(4).all(|pixel| pixel[3] == 255));
+        assert_eq!(drawing.targets.len(), 4);
+        assert_eq!(
+            drawing.height > drawing.width,
+            arrangement == Arrangement::Vertical
+        );
+        for (_, [x, y, width, height]) in &drawing.targets {
+            assert!(*x > 0 && *y > 4);
+            assert!(x + width < drawing.width && y + height < drawing.height);
+        }
+    }
+}
+
+#[test]
+fn the_view_in_a_window_reports_clicks_on_the_metric_under_the_pointer() {
+    let cells = default_cells("24%", "32.4");
+    let context = egui::Context::default();
+    let mut view = StripView::default();
+    let mut activated = Vec::new();
+    let mut at = egui::Pos2::ZERO;
+    let press = |at, pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for frame in 0..5 {
+        let input = egui::RawInput {
+            events: match frame {
+                2 => vec![egui::Event::PointerMoved(at)],
+                3 => vec![press(at, true), press(at, false)],
+                _ => Vec::new(),
+            },
+            ..egui::RawInput::default()
+        };
+        let mut output = context.run_ui(input, |ui| {
+            let style = style(ui.pixels_per_point(), 48.0, BarSide::Top);
+            let corner = ui.cursor().min;
+            let drawn =
+                StripRenderer::new().draw(&cells, Detail::Values, &style, Interaction::default());
+            let [x, y, width, height] = drawn.targets[1].1.map(|value| value as f32);
+            at = corner + egui::vec2(x + width / 2.0, y + height / 2.0) / ui.pixels_per_point();
+            activated.extend(view.show(ui, &cells, Detail::Values, &style, None));
+        });
+        output.textures_delta.clear();
+    }
+    assert_eq!(activated, [Metric::Memory]);
+}
+
 /// Draws every state for a person to look at:
 /// `cargo test -p slothbar-widgets pictures -- --ignored`, then open the files it names.
 #[test]
@@ -345,6 +410,15 @@ fn a_custom_color_and_the_open_state_change_the_picture() {
 fn pictures() {
     let directory = std::env::temp_dir().join("slothbar-strip");
     std::fs::create_dir_all(&directory).expect("creates the folder");
+    let save = |name: &str, drawing: &Drawing| {
+        let mut file = format!("P6 {} {} 255\n", drawing.width, drawing.height).into_bytes();
+        for pixel in drawing.pixels.as_chunks::<4>().0 {
+            file.extend(&pixel[..3]);
+        }
+        let path = directory.join(format!("{name}.ppm"));
+        std::fs::write(&path, file).expect("writes the picture");
+        println!("{}", path.display());
+    };
     let mut renderer = StripRenderer::new();
     let wave = |phase: f32| {
         Some(
@@ -399,16 +473,18 @@ fn pictures() {
                         ..style(scale, points, bar)
                     };
                     let drawing = renderer.draw(&shown, detail, &style, interaction);
-                    let mut file =
-                        format!("P6 {} {} 255\n", drawing.width, drawing.height).into_bytes();
-                    for pixel in drawing.pixels.as_chunks::<4>().0 {
-                        file.extend(&pixel[..3]);
-                    }
-                    let path = directory.join(format!("{name}-{mode:?}-{scale}-{detail:?}.ppm"));
-                    std::fs::write(&path, file).expect("writes the picture");
-                    println!("{}", path.display());
+                    save(&format!("{name}-{mode:?}-{scale}-{detail:?}"), &drawing);
                 }
             }
+        }
+        for arrangement in [Arrangement::Horizontal, Arrangement::Vertical] {
+            let layout = Layout {
+                arrangement,
+                ..Layout::default()
+            };
+            let style = StripStyle::floating(&layout, *mode.palette(), 2.0);
+            let drawing = renderer.draw(&shown, Detail::Graphs, &style, interaction);
+            save(&format!("floating-{arrangement:?}-{mode:?}"), &drawing);
         }
     }
 }
