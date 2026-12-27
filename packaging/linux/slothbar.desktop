@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SlothBar
+GenericName=System Monitor
+Comment=See what is slowing the computer or using the connection
+Exec=slothbar
+Icon=slothbar
+Terminal=false
+Categories=System;Monitor;
+Keywords=cpu;gpu;memory;network;bandwidth;process;
+StartupWMClass=slothbar
+SingleMainWindow=true

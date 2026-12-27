@@ -13,3 +13,6 @@ workspace = true
 
 [target.'cfg(windows)'.dependencies]
 slothbar-native.workspace = true
+
+[build-dependencies]
+winresource.workspace = true

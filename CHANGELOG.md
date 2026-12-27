@@ -19,14 +19,25 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Speed tests, off until a server is chosen: Measurement Lab or a LibreSpeed server, by hand or up to four times a day, with a data limit and a comparison with the internet plan.
 - The public IP address and a notice when it changes, off by default.
 - Wi-Fi signal on Windows, and the Wi-Fi name if the user turns it on.
+- Network speed per application on Windows, measured on request by a small helper that Windows asks you to allow. There is no button for it yet, only `slothbar-cli app-traffic`.
 - Traffic accounting that handles counter resets, wraps, sleep, replaced adapters and VPN copies.
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
+- History per minute, hour and day with retention, daily backups, recovery from a damaged database, and deletion by range.
+- Data plans with daily, weekly, monthly, yearly and custom cycles, separate and combined limits, a recommended daily use and a forecast that is hidden when too much time was not measured.
+- Data limit alerts at 50, 75, 90 and 100 percent, once per period.
+- Usage reports as CSV, JSON and PDF, on request or on a schedule.
+- Saved outages of the internet connection, with the time it was checked.
+- Today's traffic, the data plan and 24 hours of history in the overlays.
+- Optional history of the busiest applications of each minute, off by default.
+- `slothbar-cli usage`, `report` and `history`.
 - A basic window that shows live readings and the busiest processes.
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
 - Privacy mode in the network overlay, which hides addresses.
+- Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes, and a second start opens the window of the running copy.
+- Unsigned packages: Windows installer and ZIP, macOS disk image, AppImage, DEB and RPM.
 - A strip on the Windows taskbar: processor, graphics and memory at the left, and transfer rates beside the notification area. It works on every edge, makes room for application buttons and falls back to a floating widget.
 - A tray icon on Windows whose left eye lights up for downloads and right eye for uploads, notifications, starting at sign-in and a single running copy.

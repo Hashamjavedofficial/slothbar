@@ -88,11 +88,53 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison ran under Wine with software graphics. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-taskbar-strip-under-wine).
 
-## 17. Notifications go through the tray icon (2026-12-27)
+## 17. On Windows, notifications go through the tray icon (2026-12-27)
 
 **Why:** Windows shows them as ordinary notifications without a package identity or a shortcut in the Start menu, which newer interfaces need. They have no buttons, which SlothBar does not need.
 
-## 18. Speed test servers (2026-12-27)
+## 18. `jiff` for calendars and time zones (2026-12-27)
+
+**Why:** billing periods need correct daylight saving rules, and dates such as the 31st in a short month. `jiff` handles both. Its bundled time zone database gives every system the same answers, including Windows, which has no standard one. The cost is a larger program.
+
+## 19. Levels of detail that never overlap (2026-12-27)
+
+**Why:** if the same traffic were kept at several levels at once, every query would have to choose the right one. A mistake there counts bytes twice or not at all. Moving rows in one transaction makes every total a plain sum that can be checked to the byte.
+
+**Cost:** an old period has only the detail that is left.
+
+## 20. Missing time is measured, not assumed (2026-12-27)
+
+**Why:** traffic stops while a computer sleeps, but not while only SlothBar is closed. Comparing the wall clock with the time the computer was awake tells the two apart. Without this, a forecast would treat a night asleep as missing data, or a day without SlothBar as a day without traffic.
+
+## 21. `pdf-writer` for PDF reports (2026-12-27)
+
+**Why:** small, free of unsafe code, and enough for tables and bars with the standard PDF fonts. A layout engine would add megabytes for one page style.
+
+**Limit:** the standard fonts cover Western European text only.
+
+## 22. Desktop alerts (2026-12-27)
+
+**Choice:** Linux uses the desktop's notification service through the D-Bus library that the tray already needs, macOS uses `notify-rust`, and Windows uses the tray icon ([decision 17](#17-on-windows-notifications-go-through-the-tray-icon-2026-12-27)).
+
+**Why:** a single library for all three would add a second D-Bus client on Linux, and Windows accepts its notifications only from an installed application.
+
+## 23. Our own tray and menu bar code on Linux and macOS (2026-12-27)
+
+**Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6.9, and calls AppKit through `objc2`.
+
+**Price:** about 1,400 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
+
+**Revisit:** if a panel needs the older XEmbed icons.
+
+## 24. The window is created again instead of hidden (2026-12-27)
+
+**Why:** a hidden window keeps its graphics context and memory. The engine, storage and tray live outside the window, so the window can close completely. Without a window, a release build used 10 MB. macOS is the exception: its menu bar needs the main event loop, so the window is hidden there.
+
+## 25. One script and system tools for packages (2026-12-27)
+
+**Why:** a single Python script calls NSIS, `hdiutil`, `dpkg-deb`, `rpmbuild` and `mksquashfs`, so every file in a package can be found in one place. NSIS was chosen because it can be built and checked on any system, and installs for one user without administrator rights. The C runtime is linked into the Windows programs, because a clean computer lacks it.
+
+## 26. Speed test servers (2026-12-27)
 
 **Choice:** Measurement Lab's ndt7 test or a LibreSpeed server that the user names. There is no default. The user decides after reading what each server learns.
 
@@ -106,8 +148,23 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so the first two seconds are left out, in which buffers fill and connections speed up. The plan is compared with the median of several complete tests.
 
-## 19. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
+## 27. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
 
 **Why:** they work without an async runtime ([decision 3](#3-one-thread-per-collector-no-async-runtime-2026-12-27)), and certificates are checked by the operating system, so company certificates and revocations are respected.
 
 **Price:** about 2.5 MB in the program file. `rustls` marks its `ring` provider as deprecated, because it lacks key exchange that resists quantum computers. The other provider adds a large C library. These connections carry random data and one IP address, which is no secret worth storing for decades, so `ring` stays. Review this when `rustls` removes it, or before any password is ever sent.
+
+## 28. A helper that runs only while it is needed (2026-12-27)
+
+**Choice:** `slothbar-traffic-helper` records network events with administrator rights and sends bytes per process to SlothBar. The project owner chose this over a permanent permission or a service.
+
+**How:** SlothBar creates a pipe with a random name and starts the helper through the Windows prompt. The helper records the `Microsoft-Windows-Kernel-Network` provider, whose layout is known from [Microsoft's own reader](https://github.com/microsoft/Tx/blob/master/Generated/Microsoft_Windows_Kernel_Network.cs), and adds up bytes per process ID. SlothBar ties the IDs to processes and shows the result.
+
+**Why this way:**
+
+- The helper only writes, so a fault in the main program cannot make it do anything else.
+- It is a separate small program, because everything in it runs with administrator rights.
+- An ordinary recording session is enough, so other tools can go on using the NT Kernel Logger.
+- The session has a fixed name, as [Microsoft asks](https://learn.microsoft.com/windows/win32/api/evntrace/nf-evntrace-starttracew), so that a session left behind can be found and stopped. Two copies of SlothBar cannot measure at the same time.
+
+**Not proven:** real events have never been received, because that needs Windows. A test for it is part of CI on Windows, which has not run yet.

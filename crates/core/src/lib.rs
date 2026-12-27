@@ -23,6 +23,7 @@ pub mod snapshot;
 pub mod source;
 pub mod speed;
 pub mod units;
+pub mod usage;
 
 pub use activity::{ActivityLog, ActivityRecorder};
 pub use clock::{Clock, ManualClock, SystemClock, Timestamp};

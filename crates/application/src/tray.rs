@@ -1,15 +1,18 @@
 //! What the tray icon shows and offers.
 
-use slothbar_core::layout::Metric;
+use std::collections::BTreeSet;
+
+use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
-use slothbar_platform::ShellError;
 use slothbar_platform::geometry::{Edge, Rect};
 use slothbar_platform::surface::{self, ShellTheme};
 use slothbar_platform::tray::{
-    self, Tray, TrayCommand, TrayEvent, TrayImage, TrayMenuItem, TrayState, Wake,
+    self, Tray, TrayCommand, TrayEvent, TrayFeatures, TrayImage, TrayMenuItem, TrayMetric,
+    TrayState, Wake,
 };
-use slothbar_widgets::{missing_text, value_text};
+use slothbar_platform::{Monitor, ShellError};
+use slothbar_widgets::{accessible_name, label, missing_text, topic, value_text};
 
 use crate::tray_image::{self, Activity};
 use crate::tray_sloth;
@@ -38,7 +41,7 @@ pub enum Request {
     Open,
     /// Show the settings.
     Settings,
-    /// Show one metric's overlay, beside the metric if it was clicked on the strip.
+    /// Show one metric's overlay, beside the metric if the desktop said where it was clicked.
     Overlay(Metric, Option<Anchor>),
     /// Pause or resume measuring.
     TogglePause,
@@ -49,6 +52,7 @@ pub enum Request {
 /// The tray icon and what it currently shows.
 pub struct TrayIcon {
     tray: Box<dyn Tray>,
+    features: TrayFeatures,
     shown: TrayState,
     drawn: Icons,
 }
@@ -83,13 +87,26 @@ impl TrayIcon {
             now,
             &Settings::default(),
             false,
+            TrayFeatures::default(),
             &mut drawn,
         );
+        let tray = tray::create(&shown, wake)?;
         Ok(Self {
-            tray: tray::create(&shown, wake)?,
+            features: tray.features(),
+            tray,
             shown,
             drawn,
         })
+    }
+
+    /// The topics that the tray needs for what it shows all the time.
+    pub fn topics(&self, layout: &Layout) -> BTreeSet<Topic> {
+        if !self.tray.available() || self.features == TrayFeatures::default() {
+            return BTreeSet::new();
+        }
+        visible(layout)
+            .filter_map(|item| topic(item.metric))
+            .collect()
     }
 
     /// Whether the desktop shows the icon.
@@ -104,6 +121,13 @@ impl TrayIcon {
             .into_iter()
             .filter_map(|event| match event {
                 TrayEvent::Activated { .. } => Some(Request::Open),
+                TrayEvent::MetricActivated { metric, anchor } => {
+                    let anchor = anchor.and_then(|area| {
+                        let monitors = slothbar_platform::current().monitors().ok()?;
+                        self::anchor(area, &monitors)
+                    });
+                    Some(Request::Overlay(metric, anchor))
+                }
                 TrayEvent::Command(command) => Some(match command {
                     TrayCommand::Open => Request::Open,
                     TrayCommand::Settings => Request::Settings,
@@ -127,7 +151,14 @@ impl TrayIcon {
         settings: &Settings,
         paused: bool,
     ) {
-        let state = state(snapshot, now, settings, paused, &mut self.drawn);
+        let state = state(
+            snapshot,
+            now,
+            settings,
+            paused,
+            self.features,
+            &mut self.drawn,
+        );
         if state != self.shown {
             match self.tray.set(&state) {
                 Ok(()) => self.shown = state,
@@ -137,22 +168,86 @@ impl TrayIcon {
     }
 }
 
+fn visible(layout: &Layout) -> impl Iterator<Item = &MetricItem> {
+    layout
+        .items
+        .iter()
+        .filter(|item| item.placement != Placement::Hidden)
+}
+
+/// The surroundings of a metric at `area`, which is at the top or bottom of its display.
+fn anchor(area: Rect, monitors: &[Monitor]) -> Option<Anchor> {
+    let monitor = monitors
+        .iter()
+        .find(|monitor| monitor.bounds.overlaps(area))?;
+    let middle = monitor.bounds.y + monitor.bounds.height / 2;
+    Some(Anchor {
+        area,
+        edge: if area.y < middle {
+            Edge::Top
+        } else {
+            Edge::Bottom
+        },
+        work_area: monitor.work_area,
+        scale: monitor.scale,
+    })
+}
+
 fn state(
     snapshot: &Snapshot,
     now: Timestamp,
     settings: &Settings,
     paused: bool,
+    features: TrayFeatures,
     icons: &mut Icons,
 ) -> TrayState {
-    let rate = |metric| match value_text(metric, snapshot, now, settings) {
+    let value = |metric| match value_text(metric, snapshot, now, settings) {
         Reading::Available(text) => text,
         Reading::Unavailable(reason) => missing_text(reason.kind).to_owned(),
     };
     let rates = if paused {
         "Paused".to_owned()
     } else {
-        format!("↓ {}  ↑ {}", rate(Metric::Download), rate(Metric::Upload))
+        format!("↓ {}  ↑ {}", value(Metric::Download), value(Metric::Upload))
     };
+    let shown = |item: &MetricItem| {
+        let value = if paused {
+            "–".to_owned()
+        } else {
+            value(item.metric)
+        };
+        if item.label {
+            format!("{} {value}", label(item.metric))
+        } else {
+            value
+        }
+    };
+    let text = features.text.then(|| {
+        if paused {
+            "Paused".to_owned()
+        } else {
+            visible(&settings.layout)
+                .map(shown)
+                .collect::<Vec<_>>()
+                .join("  ")
+        }
+    });
+    let metrics = visible(&settings.layout)
+        .filter(|_| features.metrics)
+        .map(|item| TrayMetric {
+            metric: item.metric,
+            text: shown(item),
+            spoken: format!(
+                "{}: {}",
+                accessible_name(item.metric),
+                if paused {
+                    "paused".to_owned()
+                } else {
+                    value(item.metric)
+                }
+            ),
+        })
+        .collect();
     let command = |command, label: &str| TrayMenuItem::Command {
         command,
         label: label.to_owned(),
@@ -160,7 +255,8 @@ fn state(
     TrayState {
         icons: icons.get(activity(snapshot, now, settings, paused)),
         template: true,
-        text: Some(rates.clone()),
+        text,
+        metrics,
         tooltip: format!("SlothBar\n{rates}"),
         // Settings and the metric overlays get their lines together with their screens.
         menu: vec![
@@ -196,4 +292,75 @@ fn activity(snapshot: &Snapshot, now: Timestamp, settings: &Settings, paused: bo
         down: rate.received >= ACTIVE,
         up: rate.transmitted >= ACTIVE,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use slothbar_core::{Clock, ManualClock};
+
+    use super::*;
+
+    fn shown(settings: &Settings, paused: bool, features: TrayFeatures) -> TrayState {
+        let now = ManualClock::new(0).now();
+        let mut icons = Icons::default();
+        state(
+            &Snapshot::default(),
+            now,
+            settings,
+            paused,
+            features,
+            &mut icons,
+        )
+    }
+
+    #[test]
+    fn the_layout_decides_what_the_desktop_shows() {
+        let mut settings = Settings::default();
+        let menu_bar = TrayFeatures {
+            text: false,
+            metrics: true,
+        };
+        let metrics = |settings: &Settings| -> Vec<Metric> {
+            shown(settings, false, menu_bar)
+                .metrics
+                .iter()
+                .map(|metric| metric.metric)
+                .collect()
+        };
+        let all = metrics(&settings);
+        settings.layout.items[0].placement = Placement::Hidden;
+        assert_eq!(metrics(&settings), all[1..]);
+        let plain = shown(&settings, false, TrayFeatures::default());
+        assert_eq!((plain.text, plain.metrics), (None, Vec::new()));
+    }
+
+    #[test]
+    fn a_metric_knows_its_display_and_edge() {
+        let monitor = Monitor {
+            id: "one".to_owned(),
+            bounds: Rect::new(0, 0, 3000, 2000),
+            work_area: Rect::new(0, 60, 3000, 1860),
+            scale: 2.0,
+            primary: true,
+        };
+        let find = |area| anchor(area, std::slice::from_ref(&monitor));
+        let top = find(Rect::new(1000, 0, 100, 60)).expect("is on the display");
+        assert_eq!((top.edge, top.scale), (Edge::Top, 2.0));
+        let bottom = find(Rect::new(1000, 1920, 100, 80)).expect("is on the display");
+        assert_eq!(bottom.edge, Edge::Bottom);
+        assert_eq!(find(Rect::new(5000, 0, 100, 60)), None);
+    }
+
+    #[test]
+    fn quit_and_open_are_always_offered() {
+        for paused in [false, true] {
+            let menu = shown(&Settings::default(), paused, TrayFeatures::default()).menu;
+            for wanted in [TrayCommand::Open, TrayCommand::Quit] {
+                assert!(menu.iter().any(|item| matches!(
+                    item,
+                    TrayMenuItem::Command { command, .. } if *command == wanted
+                )));
+            }
+        }
+    }
 }

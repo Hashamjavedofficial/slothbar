@@ -8,9 +8,16 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use slothbar_analytics::calendar::Calendar;
+use slothbar_analytics::view::{StorageView, UsageView};
 use slothbar_core::settings::{ProbeTarget, Settings, SpeedTestServer};
-use slothbar_core::{Engine, Reading, Snapshot, SystemClock, Topic, UnavailableKind};
+use slothbar_core::usage::{PlanScope, ReportFormat};
+use slothbar_core::{Clock, Engine, Reading, Snapshot, SystemClock, Topic, UnavailableKind};
 use slothbar_network::{AppTraffic, AppTrafficStatus, Shared, SpeedTester};
+use slothbar_storage::{History, data_directory, load_settings};
+use slothbar_usage::UsageQueries;
 
 /// Read measurements without a window. Output is JSON.
 #[derive(Parser)]
@@ -72,6 +79,37 @@ enum Command {
         #[arg(long, default_value_t = 1.0, value_parser = seconds)]
         interval: f64,
     },
+    /// Show recorded data usage and the state of your data plans.
+    Usage,
+    /// Print a usage report with one entry per day.
+    Report {
+        /// The first day, such as 2027-01-01.
+        from: Date,
+        /// The last day.
+        to: Date,
+        /// The file format.
+        #[arg(long, value_enum, default_value = "csv")]
+        format: FormatName,
+    },
+    /// Check the history database for damage and show its size.
+    History,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FormatName {
+    Csv,
+    Json,
+    Pdf,
+}
+
+impl From<FormatName> for ReportFormat {
+    fn from(name: FormatName) -> Self {
+        match name {
+            FormatName::Csv => Self::Csv,
+            FormatName::Json => Self::Json,
+            FormatName::Pdf => Self::Pdf,
+        }
+    }
 }
 
 #[derive(Args)]
@@ -170,6 +208,76 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
 }
 
 fn run(command: Command) -> Result<(), Box<dyn Error>> {
+    if matches!(
+        command,
+        Command::Usage | Command::Report { .. } | Command::History
+    ) {
+        return run_history(&command);
+    }
+    measure(command)
+}
+
+/// Reads recorded history. It never changes the database, so the application can run meanwhile.
+fn run_history(command: &Command) -> Result<(), Box<dyn Error>> {
+    let folder = data_directory().ok_or("no home folder was found")?;
+    let path = folder.join("history.db");
+    if !path.exists() {
+        return Err("there is no history yet".into());
+    }
+    let settings = load_settings(&folder.join("settings.toml"))?;
+    let system = TimeZone::try_system().unwrap_or(TimeZone::UTC);
+    let (calendar, zone_problem) = Calendar::from_settings(&settings.usage, system);
+    let queries = UsageQueries::new(History::open_read_only(&path)?, calendar);
+    let now = SystemClock::new().now().unix_millis;
+    let mut output = io::stdout().lock();
+    match command {
+        Command::Report { from, to, format } => {
+            let period = queries
+                .calendar()
+                .days(*from, *to)
+                .ok_or("the last day is before the first")?;
+            let report = queries.report("All adapters", &PlanScope::Automatic, period, now)?;
+            output.write_all(&report.export((*format).into(), settings.units))?;
+        }
+        Command::History => {
+            queries.history().check()?;
+            writeln!(
+                output,
+                "{}",
+                serde_json::to_string_pretty(&storage(&queries))?
+            )?;
+        }
+        _ => {
+            let mut problems = settings.usage.problems();
+            problems.extend(zone_problem);
+            let plans = settings.usage.plans.iter();
+            let view = UsageView {
+                updated_at: now,
+                time_zone: queries.calendar().zone_name(),
+                periods: queries.periods(now)?,
+                plans: plans
+                    .map(|plan| queries.plan_status(plan, now))
+                    .collect::<Result<_, _>>()?,
+                storage: storage(&queries),
+                problems,
+            };
+            writeln!(output, "{}", serde_json::to_string_pretty(&view)?)?;
+        }
+    }
+    Ok(())
+}
+
+fn storage(queries: &UsageQueries) -> StorageView {
+    let history = queries.history();
+    let size = history.size();
+    StorageView {
+        database: size.database,
+        copies: size.copies,
+        backed_up_at: history.backed_up_at(),
+    }
+}
+
+fn measure(command: Command) -> Result<(), Box<dyn Error>> {
     let mut settings = Settings::default();
     match &command {
         Command::SpeedTest(arguments) => return speed_test(arguments),
@@ -316,6 +424,7 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
                 printed += 1;
             }
         }
+        Command::Usage | Command::Report { .. } | Command::History => {}
     }
     Ok(())
 }

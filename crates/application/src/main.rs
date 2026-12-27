@@ -3,6 +3,7 @@
 
 mod app;
 mod background;
+mod recorded;
 mod settings_file;
 mod strip;
 mod surfaces;

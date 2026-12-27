@@ -19,6 +19,9 @@ slothbar-native = { path = "crates/native" }
 slothbar-platform = { path = "crates/platform" }
 slothbar-hardware = { path = "crates/hardware" }
 slothbar-storage = { path = "crates/storage" }
+slothbar-analytics = { path = "crates/analytics" }
+slothbar-notifications = { path = "crates/notifications" }
+slothbar-usage = { path = "crates/usage" }
 slothbar-theme = { path = "crates/theme" }
 slothbar-traffic-helper = { path = "crates/traffic-helper" }
 slothbar-ui = { path = "crates/ui" }
@@ -29,9 +32,13 @@ accesskit_windows = "0.35"
 clap = { version = "4.6", features = ["derive"] }
 eframe = { version = "0.38", default-features = false, features = ["accesskit", "default_fonts", "glow", "wayland", "x11"] }
 egui = { version = "0.38", default-features = false }
+jiff = { version = "1.1", default-features = false, features = ["serde", "std", "tz-fat", "tz-system", "tzdb-bundle-always"] }
+libc = "0.2"
+notify-rust = "4.19"
 nvml-wrapper = "0.13"
+pdf-writer = "0.16"
 proptest = "1.12"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
 serde = { version = "1", features = ["derive", "rc"] }
@@ -48,6 +55,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 tungstenite = "0.30"
 ureq = { version = "3.6", default-features = false, features = ["platform-verifier", "rustls-no-provider"] }
 vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline"] }
+winresource = "0.1"
 windows = { version = "0.62", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]

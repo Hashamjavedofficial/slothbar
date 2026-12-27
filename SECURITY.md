@@ -11,18 +11,24 @@ Only the latest code on `main` is supported until the first release.
 | Data | Where | Contents |
 |---|---|---|
 | Settings | `settings.toml` | Your choices. No secrets |
-| History | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
+| Traffic history | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
+| Reading history | `history.db` | Average and highest value per minute of the readings that were being measured, such as processor use, and when the computer was asleep or off. `usage.record_metrics = false` turns the readings off |
+| Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
+| Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
+| Sent alerts | `history.db` | Which data limit alerts were shown |
+| Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
+| Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-Both files are in a [folder on your computer](README.md#settings-and-data). History is not deleted automatically yet. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Deleting history from SlothBar also deletes its backups and copies, but not reports. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
-Process names and their processor, memory, GPU and disk use are held in memory and never saved. Two more things are read, used at once and not kept with a process:
+Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history. Two more things are read, used at once and not kept with a process:
 
 - **The arguments of browsers, editors and similar programs**, to tell a window from an extension or a language server. Only that label is kept. The list of programs is in [`roles.rs`](crates/collectors/src/process/roles.rs). The arguments of other programs are not read.
 - **The path of a program's file**, to find its display name and icon while you look at a process list.
 
 Network contents are not read.
 
-Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on (`wifi_name` in `settings.toml`), and your public address only after you turn that lookup on. None of these is ever saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
+Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on (`wifi_name` in `settings.toml`), and your public address only after you turn that lookup on. None of these is ever saved or written to the log. The [helper for speeds per application](#network-speed-per-application-on-windows) sees the addresses of all traffic while it runs, and passes none of them on. `slothbar-cli` prints the others when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
 
 ## Connections
 
@@ -70,4 +76,21 @@ Any other connection that is added will be off until you turn it on, and will be
 
 ## Permissions
 
-SlothBar runs as a normal user. It does not ask for administrator rights, install a driver or service, or place code in other programs.
+SlothBar runs as a normal user. It installs no driver or service and places no code in other programs. Everything except the feature below works without administrator rights.
+
+### Network speed per application, on Windows
+
+Windows tells only administrators how much each program transfers. If you ask SlothBar for these speeds, it starts a small second program, `slothbar-traffic-helper.exe`, and Windows asks you to allow it. The main program never gets these rights.
+
+| | |
+|---|---|
+| When it runs | Only after you ask, and only while something shows the speeds. Windows asks again each time. If you decline, SlothBar shows the reason and does not ask by itself |
+| What it reads | Network events of Windows: process ID, number of bytes and addresses. The addresses are used to leave out traffic inside your computer, and then dropped. The contents of the traffic are not part of these events |
+| What it sends to SlothBar | Once a second: process IDs with bytes received and sent, the length of the interval, and how many events Windows dropped |
+| What it accepts | One random identifier when it starts. No commands, settings, files or other paths. It opens no network connection |
+| Who can connect | The pipe between the two has a random name, takes one connection from this computer, and is open to your account, administrators and Windows itself. SlothBar checks that the program at the other end is the one it started. The helper does not let SlothBar act with its rights |
+| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. If SlothBar hangs, after about 12 seconds |
+
+If the helper is ended by force, its recording session stays in Windows until the next start of the helper or of the computer. It is named "SlothBar network use per application".
+
+**A limit you should know:** the installer and the ZIP put SlothBar in a folder that programs of your account can change. A malicious program that already runs in your account could replace the helper and wait for you to allow it. The same is true of any program that is started with administrator rights from such a folder. The helper is not signed, so Windows shows an unknown publisher. If this matters to you, keep SlothBar in a folder that only administrators can change, such as one below `C:\Program Files`, or do not use this feature.

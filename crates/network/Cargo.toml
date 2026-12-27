@@ -28,3 +28,6 @@ sysinfo.workspace = true
 [target.'cfg(windows)'.dependencies]
 slothbar-native.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

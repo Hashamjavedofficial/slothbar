@@ -67,6 +67,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      - name: Network events with administrator rights
+        # Hosted Windows machines run as administrator.
+        if: runner.os == 'Windows'
+        run: cargo test -p slothbar-native --locked -- --ignored a_packet_is_reported_with_its_owner_and_size
       - name: Release build
         run: cargo build --workspace --release --locked
       - name: Take a real sample
