@@ -19,23 +19,35 @@
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
-| History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Closing the window quits on desktops without a tray | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| Nothing in the interface turns on starting at sign-in yet | It cannot be used | The settings screen (phase 8) |
+| The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
+| The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
+| On Linux, some memory stays in use after the window closes, because the graphics libraries stay loaded | 154 MB with software drawing in a debug build, against 10 MB before a window ever opened | Measure with a graphics driver first |
+| "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
+| Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
+| Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
 | The Windows strip was tested only with a stand-in taskbar | It may look or behave differently on a real one | Tests on real Windows 11 |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
+| Old days are UTC days | For periods more than two years ago, a day at the edge can include hours of its neighbor. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
+| A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
+| PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
+| Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
+| Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
 | Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
-| Overlays offer 24 hours, and memory holds about one | The older part of the graph is empty | Read recorded history (phase 9) |
-| Today's traffic, the period's traffic and the quota in the network overlay are missing | They read "Not reported" | Connect them to recorded history (phase 9) |
+| Graphs in overlays combine saved minutes with live measurements | For the time before SlothBar started, each minute is a flat line at its average | By design |
+| Overlays list the applications of a past moment only for the last hour | Older moments have no list there, even with application history on | Read saved application history in the overlays |
+| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays open beside the metric only from the Windows strip | From the window, and on other systems, the desktop chooses the place | The same for the macOS menu bar and Linux panels where they report a position |
+| Overlays open beside the metric only from the Windows strip and the macOS menu bar | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
 | Pinned overlays blink when the main window closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 

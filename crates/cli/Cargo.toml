@@ -13,12 +13,16 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+slothbar-analytics.workspace = true
 slothbar-collectors.workspace = true
 slothbar-core.workspace = true
 slothbar-hardware.workspace = true
 slothbar-network.workspace = true
+slothbar-storage.workspace = true
+slothbar-usage.workspace = true
 
 [[bin]]
 name = "slothbar-cli"

@@ -293,7 +293,7 @@ type Measure<'a> = &'a dyn Fn(&ActivityRow) -> Option<f64>;
 
 /// Keeps at most `limit` rows, taking turns between the measures so that a process that is busy
 /// in only one of them is still listed.
-fn keep_busiest(rows: &mut Vec<ActivityRow>, limit: usize) -> Omitted {
+pub fn keep_busiest(rows: &mut Vec<ActivityRow>, limit: usize) -> Omitted {
     if rows.len() <= limit {
         return Omitted::default();
     }

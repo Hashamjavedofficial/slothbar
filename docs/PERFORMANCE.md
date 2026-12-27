@@ -56,6 +56,16 @@ Every collector was then opened and closed 60 times within 30 seconds. Open file
 
 The machine had no GPU, sensors or battery, so those collectors only found nothing. This says nothing about Windows.
 
+### 27 December 2026, tray only on Linux
+
+Release build on the same kind of virtual machine, started with `--background`, Xfce panel, default settings. One run of 30 seconds after a 10-second warm-up.
+
+| Processor | Resident memory | Of which private |
+|---|---|---|
+| 0.03% | 9.9 MB | 7.5 MB |
+
+This is without any window since the start. After a window was open, more stays in use, as listed under [known issues](KNOWN_ISSUES.md#limits-of-the-current-baseline).
+
 ### 27 December 2026, taskbar strip under Wine
 
 Release build for Windows under Wine 9 on the first virtual machine, one-second sampling, with software graphics. One run of 20 and 15 seconds, read from `/proc` for the SlothBar process, which includes Wine's own libraries.
@@ -68,6 +78,25 @@ Release build for Windows under Wine 9 on the first virtual machine, one-second 
 **How to read this:** a window drawn by egui adds far more than the strip needs. The absolute numbers say little about Windows, where the graphics driver, UI Automation and the system's own libraries differ. Wine also draws every frame in software, so the processor time of the window means nothing.
 
 This build came before the Windows graphics collector. With it, the same background state takes 78 MB of private and 148 MB of proportional memory under Wine, because asking for graphics devices loads Wine's software renderer. Whether real Windows loads anything comparable has to be measured there.
+
+### 27 December 2026, history
+
+Release build on the same virtual machine, with `cargo run --release -p slothbar-storage --example history_benchmark`. It simulates 60 days with three adapters, metrics, and 250 processes in the last week. Queries are the median of five runs with a warm disk cache.
+
+| Measurement | Result |
+|---|---|
+| Recording, including the simulation | 0.8 s per simulated day |
+| Slowest single write, with hourly maintenance | 61 ms |
+| Database size | 33.8 MB |
+| Traffic totals for everything | 39 ms |
+| Traffic chart per day | 89 ms |
+| Processor chart for 24 hours | 0.4 ms |
+| Applications at a past moment | 0.06 ms |
+| Open with an integrity check | 129 ms |
+
+A simulated year, measured shortly before graphics processors had their own history, was as large as 60 days were then: 30 MB. The size stays level because old detail moves to coarser levels. Opening the database takes part of the startup budget, and a slow disk will need longer.
+
+The release window ran for 40 seconds with history, a plan and the process list on: 120 MB resident with the same software renderer, and 23 threads. This is one short run.
 
 ## Rules
 

@@ -88,6 +88,26 @@ pub enum TrayMenuItem {
     Separator,
 }
 
+/// A metric with its own place in the menu bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrayMetric {
+    /// The metric.
+    pub metric: Metric,
+    /// Its visible text, such as "CPU 24%".
+    pub text: String,
+    /// The same for assistive technology, such as "Processor use: 24%".
+    pub spoken: String,
+}
+
+/// What a desktop's tray can show besides an icon and a menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TrayFeatures {
+    /// [`TrayState::text`] is visible.
+    pub text: bool,
+    /// [`TrayState::metrics`] are visible and can be activated.
+    pub metrics: bool,
+}
+
 /// Everything the tray shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrayState {
@@ -97,8 +117,11 @@ pub struct TrayState {
     /// menu bar.
     pub template: bool,
     /// Text that stays visible beside the icon. Only some desktops can show it. See
-    /// [`Tray::shows_text`].
+    /// [`TrayFeatures::text`].
     pub text: Option<String>,
+    /// Metrics that each get a place of their own beside the icon, in reading order. Only the
+    /// macOS menu bar can show them. See [`TrayFeatures::metrics`].
+    pub metrics: Vec<TrayMetric>,
     /// Text shown while the pointer is over the icon.
     pub tooltip: String,
     /// The menu, top line first.
@@ -111,6 +134,13 @@ pub enum TrayEvent {
     /// The icon itself was activated by pointer or keyboard.
     Activated {
         /// Where the icon is, in physical pixels, if the desktop says. It can be a single point.
+        anchor: Option<Rect>,
+    },
+    /// One of [`TrayState::metrics`] was activated by pointer or keyboard.
+    MetricActivated {
+        /// The metric.
+        metric: Metric,
+        /// Where it is, in physical pixels, if the desktop says.
         anchor: Option<Rect>,
     },
     /// A menu line was chosen.
@@ -140,8 +170,10 @@ pub trait Tray {
     /// Whether the desktop shows the icon now.
     fn available(&self) -> bool;
 
-    /// Whether the desktop shows [`TrayState::text`] beside the icon.
-    fn shows_text(&self) -> bool;
+    /// What the desktop shows besides the icon and the menu.
+    fn features(&self) -> TrayFeatures {
+        TrayFeatures::default()
+    }
 }
 
 /// Creates the icon.
@@ -155,6 +187,21 @@ pub trait Tray {
 /// [`ShellError::System`] when the desktop cannot be reached.
 pub fn create(state: &TrayState, wake: Wake) -> Result<Box<dyn Tray>, ShellError> {
     os::create_tray(state, wake)
+}
+
+#[cfg(unix)]
+/// Whether only texts differ, so that an open menu can stay open.
+pub(crate) fn same_structure(before: &[TrayMenuItem], after: &[TrayMenuItem]) -> bool {
+    before.len() == after.len()
+        && before.iter().zip(after).all(|pair| match pair {
+            (
+                TrayMenuItem::Command { command: a, .. },
+                TrayMenuItem::Command { command: b, .. },
+            ) => a == b,
+            (TrayMenuItem::Text(_), TrayMenuItem::Text(_))
+            | (TrayMenuItem::Separator, TrayMenuItem::Separator) => true,
+            _ => false,
+        })
 }
 
 #[cfg(test)]

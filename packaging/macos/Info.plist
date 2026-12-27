@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.hashamjavedofficial.SlothBar</string>
+	<key>CFBundleName</key>
+	<string>SlothBar</string>
+	<key>CFBundleDisplayName</key>
+	<string>SlothBar</string>
+	<key>CFBundleExecutable</key>
+	<string>slothbar</string>
+	<key>CFBundleIconFile</key>
+	<string>SlothBar</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@NUMBERS@</string>
+	<key>CFBundleVersion</key>
+	<string>@NUMBERS@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>@MINIMUM@</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Licensed under the Apache License 2.0</string>
+</dict>
+</plist>

@@ -17,3 +17,7 @@
 Thumbs.db
 __pycache__/
 node_modules/
+
+/dist/
+/assets/brand/
+/assets/icons/

@@ -16,6 +16,41 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
 
+## 27 December 2026, independent accuracy check
+
+**Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.
+
+| Check | Kernel or known value | SlothBar |
+|---|---|---|
+| Processor use: idle, one busy thread, four, many short programs | 0.54%, 25.32%, 100%, 27.95% | 0.54%, 25.30%, 100%, 27.92% |
+| Use of single processors at uneven load | 0.7%, 40.1%, 0.2%, 89.8% | 0.7%, 40.1%, 0.1%, 89.7% |
+| Used memory while a program holds 0, 1 and 3 GiB | 621, 1,674 and 3,812 MB | Equal to the megabyte |
+| Direct disk writes and reads | 524.3 and 596.1 MB/s, 39.4% and 30.0% busy | 524.3 and 595.8 MB/s, 39.4% and 30.0% busy |
+| Bytes received in 12 seconds, with idle and with busy processors | 57,590,594 and 57,497,254 | Equal to the byte. Each speed within 0.8% |
+| An adapter replaced under the same name during a transfer | No spike above the 40 Mbps line | New baseline, or a visible gap if the hardware address is the same |
+| Pings with a steady 40 ms, and alternating between 30 and 50 ms | 40 ms, 20 ms change within a target | 40.6 ms. Jitter 10.0 ms, the average of both targets |
+| Evenly spread packet loss | 21.4% | 21.4% |
+| `cargo test --workspace` | All pass | 250 passed, 0 failed |
+
+Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
+
+**Found and fixed since:** the loss of a target that stayed silent for whole rounds, [see above](#27-december-2026-internet-quality-against-known-delay-and-loss).
+
+**Found and not fixed yet:**
+
+| Fault | Expected | Shown |
+|---|---|---|
+| Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
+| Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
+| Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
+| Connections per process after the clock was set by 3 seconds (Linux) | 2 of 2 processes matched | 0 of 2 |
+| A second program that gets the same process ID within one second (Linux) | No value yet | 18%, mixed from both programs |
+| Programs that end between two samples | 28% of the processor | 0.9% in the process list, without a note |
+
+**Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
+
+**Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, Wi-Fi, IPv6, and real sleep and resume.
+
 ## 27 December 2026, overlays and inspector
 
 **Linux x64** (same virtual machine, virtual display, software drawing):
@@ -36,6 +71,24 @@ Only checks that were run are listed. A passing build proves that the code compi
 **Application names and icons:** tested with a stand-in catalog. The real lookup exists only on Windows and has not been seen in an overlay yet.
 
 **Not tested:** real Windows, macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
+
+## 27 December 2026, history, quotas and reports
+
+Same Linux x64 virtual machine, Rust 1.100.1.
+
+| Check | Result |
+|---|---|
+| Formatting, Clippy, `cargo deny check`, document links | Passed |
+| `cargo test --workspace` | 306 passed, 0 failed |
+| Clippy for `x86_64-pc-windows-gnu` with tests | Passed |
+| Release window on a virtual display, with a 2 MB plan and 9.5 MB of real traffic | One alert reached a stand-in notification service. It did not repeat in 75 seconds after a restart |
+| The same without a notification service | The alert stayed pending and was tried again |
+| `slothbar-cli usage`, `report` and `history` on that data | CSV and JSON totals were equal. The PDF page was checked by eye |
+| Network and CPU overlays over a day of made-up saved history with a two-hour gap | The 24 hour graph showed the curve and the gap, and today, plan and quota figures matched `slothbar-cli usage` |
+
+The automated tests cover duplicate writes, a write interrupted at each step, a full disk, migration from version 1, a restart within a minute, a damaged database, backup and restore, pruning, totals across levels to the byte, cycles that end on the 31st, and daylight saving changes.
+
+**Not tested:** Windows and macOS at run time, a real desktop's notifications, real sleep, a real full disk or power loss, and more than two minutes of recording at a time.
 
 ## 27 December 2026, first baseline
 
@@ -160,3 +213,33 @@ The last upload is wrong because the test ended while buffers were still filling
 **Windows code under Wine 9:** both speed tests ran without encryption, with 95.7 and 95.5 Mbit/s down and 19.2 Mbit/s up. Encrypted connections failed, because Wine could not complete the certificate check that Windows provides. In `slothbar-network` only the known socket owner test failed.
 
 **Not tested:** the public servers of Measurement Lab and ipify, which the test machine cannot reach, anything on Windows or macOS itself, encrypted connections on Windows, Wi-Fi, metered connections, IPv6, and speeds above 100 Mbit/s.
+
+## 27 December 2026, tray, menu bar and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
+| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
+| The Xfce panel is killed and started again | The icon came back and worked |
+| The Xfce panel is gone for good | The window opened again after 15 seconds |
+| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
+| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
+| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
+| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
+| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
+| AppImage | Its window opened. The bundled libraries were used |
+
+**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files | All 14 checks passed |
+| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
+
+**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
+
+**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.

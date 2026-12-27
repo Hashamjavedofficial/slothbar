@@ -88,6 +88,7 @@ impl App {
     fn set_hidden(&mut self, context: &egui::Context, hidden: bool) {
         self.hidden = hidden;
         context.send_viewport_cmd(egui::ViewportCommand::Visible(!hidden));
+        slothbar_platform::window_visible(!hidden);
         if hidden {
             self.demand.clear();
         } else {
@@ -187,6 +188,9 @@ impl eframe::App for App {
             }
             if let Some(notice) = background.strip().and_then(TaskbarStrip::notice) {
                 ui.label(notice);
+            }
+            for problem in background.usage_problems() {
+                ui.colored_label(ui.visuals().warn_fg_color, problem);
             }
             activated = overview(ui, &snapshot, background.clock.now(), &background.settings);
         });

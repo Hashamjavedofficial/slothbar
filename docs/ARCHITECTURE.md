@@ -5,9 +5,11 @@ SlothBar is one local application built from a reusable engine. The window and t
 ```mermaid
 flowchart LR
     C[Collectors<br/>one thread each] -->|bounded queue| A[Aggregator thread]
-    A -->|every update, first| S[Sinks<br/>traffic accounting]
+    A -->|every update, first| S[Sinks<br/>history recorder]
     A -->|then| P[Snapshot and<br/>metric history]
     S --> D[(SQLite)]
+    D -->|read-only connection| U[Usage service<br/>plans, alerts, reports]
+    U --> V
     P --> V[Strip, overlays,<br/>dashboard, CLI]
     V -->|DemandGuard| C
 ```
@@ -21,17 +23,18 @@ flowchart LR
 | `network` | Adapters, their selection and details, connections per process, internet quality, speed tests, public address | Contact anyone before the user turns that feature on, or log an address |
 | `hardware` | GPU, sensor and battery providers | Write to hardware |
 | `native` | Safe wrappers over Windows calls. The only crate with unsafe code for measurements | Decide what a value means, or write to hardware |
-| `storage` | SQLite schema, traffic recorder, settings file | Decide what a total means |
-| `analytics` | Summaries, and later billing periods, quotas and forecasts | Read a clock, file or database |
-| `notifications` | Alert identity, deduplication and delivery contract | |
-| `platform` | Displays, taskbars, tray and strip hosting per system | Inject code into other processes |
+| `storage` | SQLite schema, recorder, queries, retention, backup, settings file | Decide what a total means |
+| `analytics` | Calendar periods, coverage, plans, forecasts and report formats | Read a clock, file or database |
+| `notifications` | Alert identity, deduplication and delivery | |
+| `usage` | Background service that turns history into usage, alerts and scheduled reports | Write history except through the recorder |
+| `platform` | Displays, taskbars, tray or menu bar icon, start at sign-in, single copy and strip hosting per system | Inject code into other processes |
 | `theme` | Design tokens, fonts and shared drawing | |
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |
 | `cli` | `slothbar-cli` | |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
-Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`.
+Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`, and `usage` joins `storage`, `analytics` and `notifications`.
 
 System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
 
@@ -67,13 +70,31 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 ## Storage
 
-`history.db` uses SQLite in write-ahead mode. Each migration runs in its own transaction, and a database from a newer version is refused without changes. Traffic is kept per adapter, minute and session. A row replaces an earlier one with the same key, so writing it again does not count it twice. An interval belongs to the minute in which it ended.
+`history.db` uses SQLite in write-ahead mode. Each migration runs in its own transaction after a copy of the database is made, and a database from a newer version is refused without changes.
 
-If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error. Aggregation, retention and backup are not built yet.
+**One writer.** `Recorder` is the only writer. It is an engine sink, and clones of it change options, delete, restore and remember sent alerts. Everything that reads opens its own read-only connection, so a slow query never delays a write.
+
+**Three levels that never overlap.** Traffic and metrics are written per minute. Once an hour, minutes that are too old move into hours, and old hours into days. Adding to the coarser level and deleting the finer rows is one transaction, so every byte is in exactly one place and a total is a plain sum. Rows are keyed by source, start and session, so writing one again does not count it twice. An interval belongs to the minute in which it ended.
+
+**Ranges.** A bucket belongs to the range that contains its start. Days are UTC days, so a range in another time zone can cut through an old hour or day. Queries return those bytes as `uncertain` and do not guess how to divide them.
+
+**Coverage.** Spans record when each adapter was measured and when the computer was asleep or off. The time in between is missing. A forecast needs at least 80% of the elapsed time to be known, and enough elapsed time. Otherwise it gives the reason that it is absent.
+
+**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place. Backups are made daily.
+
+**Outages.** The latest list of outages arrives with every internet quality sample. An outage is keyed by its start, so its end replaces the open entry. An end that nobody saw is stored as unknown, and the time after the last failed check does not count as down. Deleted outages do not return, although the collector still lists them.
+
+**Applications.** With `application_history` on, the recorder saves the busiest applications of each minute. `UsageQueries::past_activity` answers what ran at a past moment only from those rows, or says why there is no answer.
+
+## Usage service
+
+`UsageService` has one thread that wakes once a minute. It publishes an immutable `UsageView`, so a view reads it without waiting. The overlays take their totals from it. Other questions go through `query`, `export`, `delete` and similar calls, which return an `Answer` to poll from the interface. While an overlay is open, the application loads the saved minutes of the last day this way and puts them in front of the live graph.
+
+An alert is identified by its rule, plan, period and threshold. It is recorded as sent only after the desktop accepted it, and it is tried again otherwise. If usage passes several thresholds at once, only the highest is shown. The period is identified by its first local date, so changing the time zone does not repeat an alert.
 
 ## Threads
 
-One per collector, one aggregator and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
+One per collector, one aggregator, one for the usage service and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
 
 `Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.
 

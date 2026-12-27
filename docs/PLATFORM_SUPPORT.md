@@ -1,6 +1,6 @@
 # Platform support
 
-Last updated: 27 December 2026. **Nothing has been tested yet.** This page records planned support and documented platform limits. The coverage table at the end will hold actual results.
+Last updated: 27 December 2026. This page records planned support, documented platform limits and, [at the end](#actual-test-coverage), what was tested.
 
 Each finding is marked by its basis:
 
@@ -15,8 +15,8 @@ Each finding is marked by its basis:
 | Windows 11 | x64 | 24H2 | First |
 | Windows 10 | x64 | 22H2 | Second, best effort |
 | Windows 11 | ARM64 | 24H2 | Later |
-| macOS | Intel and Apple Silicon | To be set from the toolchain and test machines | Refined in phase 11 |
-| Linux | x86_64 and ARM64 | glibc baseline to be set when packaging | Refined in phase 11 |
+| macOS | Intel and Apple Silicon | 11, from the Rust toolchain. Not tested | Refined in phase 11 |
+| Linux | x86_64 and ARM64 | glibc 2.35, as in Ubuntu 22.04 | Refined in phase 11 |
 
 Regular support for Windows 10 [ended on 14 October 2025](https://learn.microsoft.com/windows/release-health/release-information). Windows 10 remains in scope but should not hold back Windows 11 work.
 
@@ -113,15 +113,25 @@ SlothBar ships no kernel driver. Where a reading needs one, SlothBar says so. It
 ## macOS menu bar
 
 - macOS decides the order of menu bar items, and the user can rearrange them ([observed](https://github.com/exelban/stats)). A fixed left and right split like the Windows layout is not available.
-- From macOS 26, System Settings can hide an application's menu bar items. Detect this where possible and explain the fix.
+- From macOS 26, System Settings can hide an application's menu bar items. SlothBar treats an item that is on no screen as hidden and then keeps its window reachable. To prove.
+- The icon and each chosen metric are separate items, so each has its own click target and accessible name. The user chooses the metrics, because space is short.
 - Distribution outside the App Store without warnings needs a paid Apple Developer account, which is an owner decision.
 
 ## Linux panels
 
 - GNOME does not support tray icons (StatusNotifierItem) by default. Users need the AppIndicator extension, which some distributions package ([Fedora discussion](https://pagure.io/fedora-workstation/issue/246)).
-- The tray-icon library uses GTK and libappindicator on Linux, which affects dependencies and memory.
+- SlothBar talks to the panel directly over D-Bus and needs no GTK ([decision 23](TECHNICAL_DECISIONS.md#23-our-own-tray-and-menu-bar-code-on-linux-and-macos-2026-12-27)).
+- Panels show an icon, a tooltip and a menu. Text beside the icon is an extension of the protocol that few panels support, so the rates are in the tooltip and menu as well.
+- Which edge a panel is on and how much space it takes is known on X11 only.
 - Wayland does not let ordinary windows choose their own screen position. Panels need the layer-shell protocol, which GNOME does not offer. To prove for each desktop.
-- The normal window must always be available, because a tray may not exist.
+- The normal window must always be available, because a tray may not exist. Closing it quits when no panel shows the icon. If the panel disappears later, the window opens again after 15 seconds.
+
+| Panel | Icon | Menu, close to tray, reopen, quit | Panel restarts |
+|---|---|---|---|
+| Xfce 4 (X11) | Seen | Work by mouse | The icon returns |
+| Waybar on Sway (Wayland) | Seen | Work | Not tried |
+| LXQt (X11) | Registered, not confirmed in a picture | Work over D-Bus | Not tried |
+| GNOME with AppIndicator, KDE Plasma, Cinnamon, MATE | Not tried | Not tried | Not tried |
 
 ## When something is unavailable
 
@@ -138,12 +148,12 @@ SlothBar ships no kernel driver. Where a reading needs one, SlothBar says so. It
 
 | Platform | Build | Automated tests | Real desktop | Real GPU and sensors |
 |---|---|---|---|---|
-| Windows 11 x64 | Not run | Not run | Not run | Not run |
+| Windows 11 x64 | Cross-compiled only | Partly, under Wine | Not run | Not run |
 | Windows 10 x64 | Not run | Not run | Not run | Not run |
 | Windows 11 ARM64 | Not run | Not run | Not run | Not run |
-| macOS Apple Silicon | Not run | Not run | Not run | Not run |
+| macOS Apple Silicon | Type check only | Not run | Not run | Not run |
 | macOS Intel | Not run | Not run | Not run | Not run |
-| Linux x86_64 | Not run | Not run | Not run | Not run |
+| Linux x86_64 | Passes | Pass | Virtual displays only, [see above](#linux-panels) | Not run |
 | Linux ARM64 | Not run | Not run | Not run | Not run |
 
 Hosted build machines can cover the first two columns. Taskbar, display scaling, GPU, battery and sensor checks need physical computers.
