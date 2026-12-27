@@ -117,14 +117,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | AppImage | Started |
 | `cargo check` for `aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` | Passed. Nothing was run there |
 
-**Found and not fixed yet:**
-
-| Fault | Effect |
-|---|---|
-| Ending by a signal on Linux, as at sign-out | Up to one minute of traffic is lost |
-| A data folder with a path of more than about 100 characters (Linux) | A second copy can start, and traffic is recorded twice |
-
-**Found and fixed since:** with an empty or missing `history.db`, history started again although a good backup existed. After the clock was set back in the first minute, nothing was saved until it had caught up. Other users of the computer could read the data folder. New tests cover all three.
+**Found and fixed since:** with an empty or missing `history.db`, history started again although a good backup existed. After the clock was set back in the first minute, nothing was saved until it had caught up. Other users of the computer could read the data folder. Ending by a signal on Linux, as at sign-out, lost up to a minute of traffic. With a very long path of the data folder, a second copy could start and count traffic twice. New tests cover all five.
 
 **Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
 
@@ -150,7 +143,6 @@ The new tests cover the last two rows. Five faults put into the code on purpose 
 | A clock at least ten years ahead for over ten minutes | All history is deleted |
 | Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
 | A second damaged database | It replaces the first one that was set aside |
-| Two copies of SlothBar on one folder, possible if `instance.sock` is missing | All traffic is counted twice |
 | Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
 | A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
 | A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
@@ -159,9 +151,8 @@ The new tests cover the last two rows. Five faults put into the code on purpose 
 | More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
 | Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
 | The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
-| Linux ends the session with SIGTERM | Up to a minute of traffic is lost, as in a crash |
 
-**Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup.
+**Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup. Two copies could count the same traffic if `instance.sock` was missing. Signing out on Linux lost up to a minute.
 
 **Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
@@ -389,6 +380,18 @@ The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing 
 | AppImage | Its window opened. The bundled libraries were used |
 
 **Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**Ending and starting again**, with the application on a virtual display:
+
+| Check | Result |
+|---|---|
+| 20 MB downloaded, then `SIGKILL` 3 seconds later | The minute is missing from history, as expected after a crash |
+| The same with `SIGTERM`, which Linux sends at sign-out | The whole amount was saved |
+| `SIGTERM` with and without a window | Ended with exit code 0 within 0.1 seconds and removed its socket |
+| Data folder path of 135 characters: second start with `XDG_RUNTIME_DIR` | The first copy opened its window |
+| The same without `XDG_RUNTIME_DIR` | The second copy ended without recording. The first did not open its window |
+
+**Found by testers and fixed:** a start while the previous copy was closing failed, a long path let two copies record the same traffic, and `SIGTERM` lost up to a minute of history. Tests cover the first two, and `scripts/smoke_window.sh` covers a clean end. The matching step for macOS, which ends programs inside their event loop, has not run.
 
 **The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
 

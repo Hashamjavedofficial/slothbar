@@ -22,6 +22,7 @@ use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
 use slothbar_platform::awake::awake_time;
 use slothbar_platform::bell::Bell;
+use slothbar_platform::end::EndRequest;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
@@ -149,6 +150,8 @@ pub struct Background {
     /// The answer of the desktop, while it is awaited.
     desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
+    /// The system asks to end, for example when the user signs out.
+    end: Option<EndRequest>,
     network: Shared,
     // Runs scheduled tests. The dashboard will start tests and show results through it.
     speed_tests: SpeedTester,
@@ -167,6 +170,10 @@ impl Background {
         let waker = Waker::new()?;
         let mut notices = Vec::new();
         let directory = data_directory().map_err(|error| notices.push(error)).ok();
+
+        let end = EndRequest::listen(waker.as_wake())
+            .map_err(|error| tracing::warn!(%error, "signing out loses the last minute"))
+            .ok();
 
         let mut only = None;
         if let Some(directory) = &directory {
@@ -325,6 +332,7 @@ impl Background {
             strip: None,
             desktop: None,
             instance: only,
+            end,
             network,
             speed_tests,
             file,
@@ -597,6 +605,9 @@ impl Background {
         {
             requests.push(Request::Open);
         }
+        if self.end.as_ref().is_some_and(EndRequest::received) {
+            requests.push(Request::Quit);
+        }
         if let Some(tray) = &mut self.tray {
             let topics = tray.topics(&self.settings.layout);
             self.tray_demand.retain(|topic, _| topics.contains(topic));
@@ -662,13 +673,13 @@ impl Background {
     }
 
     /// Stops measuring, saves what was counted and removes the tray icon.
-    pub fn shutdown(self) {
+    pub fn shutdown(&mut self) {
         self.waker.set_strip(None);
-        drop(self.strip);
-        drop(self.tray);
-        drop(self.demand);
-        drop(self.usage);
-        self.engine.shutdown(Duration::from_secs(2));
+        self.strip = None;
+        self.tray = None;
+        self.demand.clear();
+        self.usage = None;
+        self.engine.finish(Duration::from_secs(2));
     }
 }
 
