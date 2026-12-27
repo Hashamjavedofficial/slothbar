@@ -109,11 +109,17 @@ pub(super) fn create(
 }
 
 impl Strip for WindowsStrip {
-    fn refresh(&self) {
-        // The shell thread clears the flag before it reads the content, so nothing is missed.
-        if !self.shared.refresh_pending.swap(true, Ordering::AcqRel) {
-            self.thread.send(Command::RefreshStrip);
-        }
+    fn refresher(&self) -> Wake {
+        // The caller may keep the function longer than the strip.
+        let (thread, shared) = (Arc::downgrade(&self.thread), Arc::clone(&self.shared));
+        Arc::new(move || {
+            // The shell thread clears the flag before it reads the content, so nothing is missed.
+            if !shared.refresh_pending.swap(true, Ordering::AcqRel)
+                && let Some(thread) = thread.upgrade()
+            {
+                thread.send(Command::RefreshStrip);
+            }
+        })
     }
 
     fn poll(&mut self) -> Vec<StripEvent> {
@@ -150,8 +156,14 @@ struct Wanted {
 
 #[derive(Clone, Copy)]
 enum Place {
-    Taskbar { bounds: Rect, window: isize },
-    Floating { corner: Option<(i32, i32)>, on_top: bool },
+    Taskbar {
+        bounds: Rect,
+        window: isize,
+    },
+    Floating {
+        corner: Option<(i32, i32)>,
+        on_top: bool,
+    },
 }
 
 impl Place {
@@ -318,10 +330,7 @@ impl StripHost {
             let mut process = 0;
             // SAFETY: `process` is writable. A closed window gives zero, which is skipped.
             let thread = unsafe {
-                GetWindowThreadProcessId(
-                    HWND(found.window as *mut _),
-                    Some(&raw mut process),
-                )
+                GetWindowThreadProcessId(HWND(found.window as *mut _), Some(&raw mut process))
             };
             if thread == 0 || watched.contains(&thread) {
                 continue;
@@ -478,8 +487,7 @@ impl StripHost {
                     .iter()
                     .find(|monitor| monitor.id == found.taskbar.monitor)
             });
-            let (Some(found), Some(monitor)) = (found.filter(|found| found.mapped), monitor)
-            else {
+            let (Some(found), Some(monitor)) = (found.filter(|found| found.mapped), monitor) else {
                 floating.extend(groups);
                 continue;
             };
@@ -613,14 +621,14 @@ impl StripHost {
     fn activate(&mut self, window: HWND, metric: Metric) {
         // SAFETY: the function has no requirements.
         let active = unsafe { GetForegroundWindow() };
-        if !self
-            .surfaces
-            .iter()
-            .any(|surface| surface.window == active)
-        {
+        if !self.surfaces.iter().any(|surface| surface.window == active) {
             self.focus_before = active;
         }
-        let Some(surface) = self.surfaces.iter().find(|surface| surface.window == window) else {
+        let Some(surface) = self
+            .surfaces
+            .iter()
+            .find(|surface| surface.window == window)
+        else {
             return;
         };
         let Some(target) = surface
@@ -881,8 +889,10 @@ impl Surface {
                 let monitor = &self.wanted.monitor;
                 let margin = (FLOATING_MARGIN * monitor.scale).round() as i32;
                 let area = monitor.work_area;
-                let (x, y) =
-                    corner.unwrap_or((area.right() - width - margin, area.bottom() - height - margin));
+                let (x, y) = corner.unwrap_or((
+                    area.right() - width - margin,
+                    area.bottom() - height - margin,
+                ));
                 // A display may have gone or shrunk since the user chose this place.
                 Rect::new(x, y, width, height).moved_into(area)
             }
@@ -1095,7 +1105,7 @@ unsafe extern "system" fn on_event(
     _: u32,
 ) {
     // Parts of windows, such as the pointer or a scroll bar, do not matter.
-    if object != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 {
+    if object != OBJID_WINDOW.0 || child != CHILDID_SELF.cast_signed() {
         return;
     }
     if !matches!(
@@ -1150,11 +1160,11 @@ fn tree(targets: &[Target], focused: Option<Metric>) -> TreeUpdate {
     }
 }
 
-struct InitialTree<'a>(&'a [Target], Option<Metric>);
+struct InitialTree(Vec<Target>, Option<Metric>);
 
-impl ActivationHandler for InitialTree<'_> {
+impl ActivationHandler for InitialTree {
     fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
-        Some(tree(self.0, self.1))
+        Some(tree(&self.0, self.1))
     }
 }
 
@@ -1197,7 +1207,7 @@ unsafe extern "system" fn procedure(
                     .surfaces
                     .iter_mut()
                     .find(|surface| surface.window == window)?;
-                let mut initial = InitialTree(&surface.targets, surface.pointing.focused);
+                let mut initial = InitialTree(surface.targets.clone(), surface.pointing.focused);
                 surface
                     .adapter
                     .handle_wm_getobject(wparam, lparam, &mut initial)
@@ -1207,7 +1217,7 @@ unsafe extern "system" fn procedure(
                 return answer.into();
             }
         }
-        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
+        WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE.cast_signed() as isize),
         WM_MOUSEMOVE => {
             let at = desktop::point(lparam);
             with_strip(&mut |strip| {
@@ -1313,7 +1323,9 @@ impl StripHost {
                 };
             } else {
                 let pressed = surface.pressed.take();
-                clicked = surface.metric_at(at).filter(|metric| Some(*metric) == pressed);
+                clicked = surface
+                    .metric_at(at)
+                    .filter(|metric| Some(*metric) == pressed);
             }
         });
         if let Some(corner) = moved {

@@ -4,6 +4,7 @@
 mod app;
 mod background;
 mod settings_file;
+mod strip;
 mod surfaces;
 mod tray;
 mod tray_image;
@@ -53,6 +54,7 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
         run_window(&background, &surfaces, !in_background).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
+        background.borrow_mut().show_strip();
         run_windows(&background, &surfaces, in_background)
     };
     surfaces
@@ -91,8 +93,11 @@ fn run_windows(
         for request in requests {
             match request {
                 Request::Quit => return Ok(()),
-                Request::Overlay(metric) => {
-                    let opened = surfaces.borrow_mut().activate(metric, &background.borrow());
+                Request::Overlay(metric, place) => {
+                    let opened =
+                        surfaces
+                            .borrow_mut()
+                            .activate(metric, place, &background.borrow());
                     main_window |= !opened;
                 }
                 Request::Open | Request::Settings => main_window = true,

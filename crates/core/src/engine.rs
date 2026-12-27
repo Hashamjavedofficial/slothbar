@@ -166,7 +166,9 @@ impl EngineBuilder {
 
         let mut engine = Engine {
             demand,
-            published: Arc::clone(&shared),
+            view: EngineView {
+                published: Arc::clone(&shared),
+            },
             workers: Vec::new(),
             aggregator: None,
         };
@@ -325,21 +327,13 @@ enum Message {
     Finish,
 }
 
-/// Runs collectors on their own threads and publishes one shared [`Snapshot`].
-pub struct Engine {
-    demand: Demand,
+/// Reads the published measurements from any thread. It does not keep the engine running.
+#[derive(Clone)]
+pub struct EngineView {
     published: Arc<Published>,
-    workers: Vec<(Topic, JoinHandle<()>)>,
-    aggregator: Option<(SyncSender<Message>, JoinHandle<()>)>,
 }
 
-impl Engine {
-    /// Starts configuring an engine.
-    #[must_use]
-    pub fn builder() -> EngineBuilder {
-        EngineBuilder::default()
-    }
-
+impl EngineView {
     /// The latest snapshot. Never blocks on collection.
     #[must_use]
     pub fn snapshot(&self) -> Arc<Snapshot> {
@@ -361,6 +355,39 @@ impl Engine {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner),
         )
+    }
+}
+
+/// Runs collectors on their own threads and publishes one shared [`Snapshot`].
+pub struct Engine {
+    demand: Demand,
+    view: EngineView,
+    workers: Vec<(Topic, JoinHandle<()>)>,
+    aggregator: Option<(SyncSender<Message>, JoinHandle<()>)>,
+}
+
+impl Engine {
+    /// Starts configuring an engine.
+    #[must_use]
+    pub fn builder() -> EngineBuilder {
+        EngineBuilder::default()
+    }
+
+    /// The latest snapshot. Never blocks on collection.
+    #[must_use]
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.view.snapshot()
+    }
+
+    /// Reads recent metric values. Copy what you need: recording waits while `read` runs.
+    pub fn with_history<R>(&self, read: impl FnOnce(&MetricHistory) -> R) -> R {
+        self.view.with_history(read)
+    }
+
+    /// A handle for reading measurements from other threads.
+    #[must_use]
+    pub fn view(&self) -> EngineView {
+        self.view.clone()
     }
 
     /// Keeps `topic` measured until the guard is dropped.

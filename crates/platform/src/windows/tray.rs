@@ -240,7 +240,7 @@ pub(super) fn on_callback(lparam: LPARAM, wparam: WPARAM) {
             });
         }
         WM_CONTEXTMENU => {
-            let (x, y) = super::desktop::point(LPARAM(wparam.0 as isize));
+            let (x, y) = super::desktop::point(LPARAM(wparam.0.cast_signed()));
             show_menu(POINT { x, y });
         }
         _ => {}
@@ -334,8 +334,15 @@ impl Icon {
         // bitmaps are copied into the icon and then deleted.
         unsafe {
             let color = Bitmap(
-                CreateDIBSection(None, &raw const info, DIB_RGB_COLORS, &raw mut bits, None, 0)
-                    .ok()?,
+                CreateDIBSection(
+                    None,
+                    &raw const info,
+                    DIB_RGB_COLORS,
+                    &raw mut bits,
+                    None,
+                    0,
+                )
+                .ok()?,
             );
             let pixels =
                 std::slice::from_raw_parts_mut(bits.cast::<[u8; 4]>(), image.rgba().len() / 4);

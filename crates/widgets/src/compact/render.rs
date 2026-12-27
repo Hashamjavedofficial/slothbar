@@ -66,6 +66,8 @@ pub struct StripStyle {
     pub palette: Palette,
     /// Background opacity from 0 to 1.
     pub opacity: f32,
+    /// Whether to draw the floating widget: a solid panel that hangs from a bar.
+    pub panel: bool,
 }
 
 impl StripStyle {
@@ -87,7 +89,40 @@ impl StripStyle {
             bar,
             palette,
             opacity: f32::from(layout.background_opacity) / 100.0,
+            panel: false,
         }
+    }
+
+    /// The style of `layout` in the floating widget, which has no taskbar to match.
+    #[must_use]
+    pub fn floating(layout: &Layout, palette: Palette, scale: f32) -> Self {
+        let vertical = layout.arrangement == Arrangement::Vertical;
+        let points = match layout.arrangement {
+            Arrangement::Horizontal => 48.0,
+            Arrangement::Vertical => 84.0,
+            Arrangement::Compact => 32.0,
+        };
+        Self {
+            vertical,
+            opacity: 1.0,
+            panel: true,
+            ..Self::new(
+                layout,
+                palette,
+                scale,
+                (points * scale).round() as i32,
+                BarSide::Top,
+            )
+        }
+    }
+
+    /// What the frame of the floating widget takes at the left, top, right and bottom.
+    fn frame(&self) -> [f32; 4] {
+        if !self.panel {
+            return [0.0; 4];
+        }
+        let side = (space::XS * self.scale).round();
+        [side, (stroke::BAR * self.scale).round() + side, side, side]
     }
 }
 
@@ -196,12 +231,21 @@ impl StripRenderer {
         style: &StripStyle,
         interaction: Interaction,
     ) -> Drawing {
-        let (slots, length) = self.arrange(cells, detail, style);
+        let (mut slots, length) = self.arrange(cells, detail, style);
+        let [left, top, right, bottom] = style.frame();
+        for slot in &mut slots {
+            slot.x += left;
+            slot.y += top;
+        }
         let (width, height) = if style.vertical {
             (style.thickness, length)
         } else {
             (length, style.thickness)
         };
+        let (width, height) = (
+            width + (left + right) as i32,
+            height + (top + bottom) as i32,
+        );
         let clamp = |size: i32| u16::try_from(size.max(1)).unwrap_or(u16::MAX);
         let (width, height) = (clamp(width), clamp(height));
 
@@ -210,7 +254,11 @@ impl StripRenderer {
         let opacity = (style.opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
         // One step above transparent is invisible and still receives clicks.
         let backdrop = with_alpha(style.palette.window, opacity.max(1));
-        self.canvas.rect(whole, 0.0, backdrop);
+        if style.panel {
+            self.panel(whole, style);
+        } else {
+            self.canvas.rect(whole, 0.0, backdrop);
+        }
         for slot in &slots {
             self.slot(slot, &cells[slot.cell], detail, style, interaction);
         }
@@ -226,6 +274,19 @@ impl StripRenderer {
                 .map(|slot| (cells[slot.cell].item.metric, slot.area()))
                 .collect(),
         }
+    }
+
+    /// Every surface of SlothBar hangs from one bar.
+    fn panel(&mut self, whole: Rect, style: &StripStyle) {
+        let line = (stroke::HAIRLINE * style.scale).round().max(1.0);
+        let palette = &style.palette;
+        self.canvas.rect(whole, 0.0, palette.panel);
+        let inside = whole.inset(-f64::from(line) / 2.0);
+        self.canvas
+            .outline(inside, 0.0, line, palette.border_strong);
+        let height = f64::from((stroke::BAR * style.scale).round());
+        let bar = Rect::new(0.0, 0.0, whole.x1, height);
+        self.canvas.rect(bar, 0.0, palette.accent);
     }
 
     fn face(&mut self, font: Font, style: &StripStyle) -> &mut Face {

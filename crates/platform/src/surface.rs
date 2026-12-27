@@ -125,8 +125,9 @@ pub enum StripEvent {
 
 /// The strip. Dropping it removes it from the desktop.
 pub trait Strip: Send {
-    /// Asks for [`StripContent::update`] soon. Several requests close together cause one update.
-    fn refresh(&self);
+    /// A function that asks for [`StripContent::update`] soon. It can be called from any thread,
+    /// and several calls close together cause one update.
+    fn refresher(&self) -> Wake;
 
     /// Events since the last call, oldest first.
     fn poll(&mut self) -> Vec<StripEvent>;

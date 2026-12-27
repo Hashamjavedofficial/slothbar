@@ -225,6 +225,14 @@ impl Throttle {
 }
 
 impl Cell {
+    /// Replaces the value, because measuring is paused and the last one is no longer current.
+    pub fn pause(&mut self) {
+        "–".clone_into(&mut self.value);
+        self.unit = None;
+        self.available = false;
+        self.name = format!("{}: paused", accessible_name(self.item.metric));
+    }
+
     /// The visible label, or nothing if the user turned it off.
     #[must_use]
     pub fn label(&self) -> Option<&'static str> {

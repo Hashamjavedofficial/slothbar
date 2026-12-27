@@ -4,6 +4,7 @@ use slothbar_core::layout::Metric;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
 use slothbar_platform::ShellError;
+use slothbar_platform::geometry::{Edge, Rect};
 use slothbar_platform::tray::{self, Tray, TrayCommand, TrayEvent, TrayMenuItem, TrayState, Wake};
 use slothbar_widgets::{missing_text, value_text};
 
@@ -13,15 +14,28 @@ use crate::tray_image::{Activity, icons};
 /// the indicator lit.
 const ACTIVE: f64 = 1024.0;
 
+/// Where a metric was clicked, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Anchor {
+    /// The metric's area on the taskbar.
+    pub area: Rect,
+    /// The edge of that taskbar. The overlay opens away from it.
+    pub edge: Edge,
+    /// The usable part of its display.
+    pub work_area: Rect,
+    /// Physical pixels per point on that display.
+    pub scale: f32,
+}
+
 /// Something the user asked for outside the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Request {
     /// Show the window.
     Open,
     /// Show the settings.
     Settings,
-    /// Show one metric's overlay.
-    Overlay(Metric),
+    /// Show one metric's overlay, beside the metric if it was clicked on the strip.
+    Overlay(Metric, Option<Anchor>),
     /// Pause or resume measuring.
     TogglePause,
     /// Exit.
@@ -59,7 +73,7 @@ impl TrayIcon {
                 TrayEvent::Command(command) => Some(match command {
                     TrayCommand::Open => Request::Open,
                     TrayCommand::Settings => Request::Settings,
-                    TrayCommand::Overlay(metric) => Request::Overlay(metric),
+                    TrayCommand::Overlay(metric) => Request::Overlay(metric, None),
                     TrayCommand::TogglePause => Request::TogglePause,
                     TrayCommand::Quit => Request::Quit,
                 }),

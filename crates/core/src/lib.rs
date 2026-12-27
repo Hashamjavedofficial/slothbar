@@ -28,7 +28,7 @@ pub use clock::{Clock, ManualClock, SystemClock, Timestamp};
 pub use collector::{Collector, CollectorError, Payload, Topic, Update};
 pub use counter::{CounterStep, CounterTracker, CounterWidth, GapReason};
 pub use demand::{Demand, DemandGuard};
-pub use engine::{Engine, EngineBuilder, ObservationSink, SinkError};
+pub use engine::{Engine, EngineBuilder, EngineView, ObservationSink, SinkError};
 pub use history::History;
 pub use reading::{Reading, Unavailable, UnavailableKind};
 pub use snapshot::{Slot, Snapshot};

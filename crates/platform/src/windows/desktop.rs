@@ -14,8 +14,8 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation, HCF_HIGHCONTRASTON, HIGHCONTRASTW, IUIAutomation, IUIAutomation2,
     TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId,
     UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_CustomControlTypeId,
-    UIA_GroupControlTypeId, UIA_ListControlTypeId, UIA_PaneControlTypeId,
-    UIA_ToolBarControlTypeId, UIA_WindowControlTypeId,
+    UIA_GroupControlTypeId, UIA_ListControlTypeId, UIA_PaneControlTypeId, UIA_ToolBarControlTypeId,
+    UIA_WindowControlTypeId,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage};
@@ -277,8 +277,9 @@ const fn native(rect: Rect) -> RECT {
 
 fn monitor_of(bounds: Rect, monitors: &[Monitor]) -> Option<&Monitor> {
     // A taskbar that hides itself lies mostly outside its display, so overlap is not enough.
+    let bounds = native(bounds);
     // SAFETY: the rectangle is valid for the duration of the call.
-    let handle = unsafe { MonitorFromRect(&raw const native(bounds), MONITOR_DEFAULTTONEAREST) };
+    let handle = unsafe { MonitorFromRect(&raw const bounds, MONITOR_DEFAULTTONEAREST) };
     let target = monitor_info(handle)?;
     monitors
         .iter()
@@ -325,12 +326,7 @@ pub(super) fn monitors() -> Vec<Monitor> {
     let mut handles: Vec<HMONITOR> = Vec::new();
     // SAFETY: the callback matches the expected signature and runs only during this call.
     unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(collect),
-            LPARAM(&raw mut handles as isize),
-        );
+        let _ = EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut handles as isize));
     }
     handles.into_iter().filter_map(monitor).collect()
 }
@@ -541,7 +537,12 @@ mod tests {
     fn a_centered_windows_11_taskbar_is_sorted_into_regions() {
         let mut taskbar = empty();
         let elements = [
-            element("TaskbarFrame", "Taskbar.TaskbarFrameAutomationPeer", 0, 1920),
+            element(
+                "TaskbarFrame",
+                "Taskbar.TaskbarFrameAutomationPeer",
+                0,
+                1920,
+            ),
             element("WidgetsButton", "ToggleButton", 8, 150),
             element("StartButton", "ToggleButton", 700, 44),
             element("Appid: a", "Taskbar.TaskListButtonAutomationPeer", 744, 44),

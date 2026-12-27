@@ -46,7 +46,9 @@ impl Shell for WindowsShell {
                     .any(|known| known.primary && known.id == monitor)
             })
         };
-        let taskbars = desktop.as_ref().map_or(&[][..], |desktop| &desktop.taskbars);
+        let taskbars = desktop
+            .as_ref()
+            .map_or(&[][..], |desktop| &desktop.taskbars);
         let (primary, others): (Vec<_>, Vec<_>) = taskbars
             .iter()
             .partition(|found| on_primary(&found.taskbar.monitor));
