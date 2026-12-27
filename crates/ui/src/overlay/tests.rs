@@ -470,6 +470,26 @@ fn escape_goes_back_one_step_at_a_time() {
 }
 
 #[test]
+fn escape_closes_an_open_menu_and_keeps_its_overlay() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.click("More actions");
+    assert!(screen.shows("Usage history"), "{:#?}", screen.labels());
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(!screen.shows("Usage history"));
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Download));
+}
+
+#[test]
+fn fast_typing_right_after_opening_loses_nothing() {
+    let mut screen = Screen::open(Metric::Cpu);
+    for letter in ["x", "v", "f", "b"] {
+        screen.frame(vec![Event::Text(letter.to_owned())]);
+    }
+    screen.frame(Vec::new());
+    assert_eq!(screen.overlays.windows[0].table.search, "xvfb");
+}
+
+#[test]
 fn escape_in_the_inspector_goes_back_to_the_overlay_it_came_from() {
     let mut screen = Screen::open(Metric::Cpu);
     screen.overlays.inspect(chrome());
