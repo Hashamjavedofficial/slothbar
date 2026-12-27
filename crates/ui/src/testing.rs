@@ -22,11 +22,13 @@ use slothbar_core::sample::{
     GpuClass, GpuDevice, GpuEngine, GpuEngineKind, GpuSample, InterfaceKind, InterfaceSample,
     LinkSpeed, LogicalCpu, MemoryPressure, MemorySample, NetworkSample, Outage, OutageEnd,
     ProcessGpu, ProcessGpuTable, ProcessKey, ProcessNetwork, ProcessNetworkTable, ProcessSample,
-    ProcessTable, QualitySample, ResolvedSelection, Sensor, SensorKind, SensorSample,
-    StorageCapacitySample, TargetQuality, TcpState, TransferRate, TransportProtocol, Volume,
+    ProcessTable, PublicAddressSample, QualitySample, ResolvedSelection, Sensor, SensorKind,
+    SensorSample, StorageCapacitySample, TargetQuality, TcpState, TransferRate, TransportProtocol,
+    Volume,
 };
 use slothbar_core::settings::Settings;
 use slothbar_core::source::SourceId;
+use slothbar_core::speed::{SpeedTestResult, SpeedTestStatus, SpeedTestTrigger};
 use slothbar_core::usage::{Cycle, DataPlan, Weekday};
 use slothbar_core::{ObservationSink, Payload, Snapshot, Timestamp, Topic, Update};
 use slothbar_theme::{Density, Mode};
@@ -53,6 +55,7 @@ pub struct Desk {
     pub records: Answers,
     /// What the application would know from saved history. `None` if nothing can be saved.
     pub usage: Option<UsageView>,
+    pub speed_test: SpeedTestStatus,
     pub actions: Vec<Action>,
 }
 
@@ -87,6 +90,12 @@ impl Desk {
             Payload::Battery(Arc::new(battery())),
             Payload::Connections(Arc::new(connections())),
             Payload::Quality(Arc::new(quality())),
+            Payload::PublicAddress(Arc::new(PublicAddressSample {
+                v4: ok([203, 0, 113, 7].into()),
+                v6: Reading::unsupported(),
+                checked_at: Some(NOW - 600_000),
+                change: None,
+            })),
         ] {
             snapshot.apply(&update(WATCHED, Ok(payload)));
         }
@@ -107,6 +116,7 @@ impl Desk {
                 },
                 ..UsageView::default()
             }),
+            speed_test: SpeedTestStatus::default(),
             actions: Vec::new(),
         }
     }
@@ -132,6 +142,7 @@ impl Desk {
             mode: self.mode,
             records: self.records.clone(),
             usage: self.usage.clone(),
+            speed_test: self.speed_test.clone(),
             actions: Vec::new(),
         }
     }
@@ -165,6 +176,7 @@ impl Desk {
             host: &self.host,
             records: &self.records,
             usage: self.usage.as_ref(),
+            speed_test: &self.speed_test,
         })
     }
 
@@ -367,6 +379,21 @@ fn reply(question: &Question) -> Reply {
                 end: OutageEnd::Recovered,
             }],
         }),
+        Question::SpeedTests => Reply::SpeedTests(
+            (0..9)
+                .map(|test| SpeedTestResult {
+                    finished_at: NOW - (9 - test) * 39 * 3_600_000,
+                    trigger: SpeedTestTrigger::Scheduled,
+                    server: "speed.example.com".to_owned(),
+                    download: ok(88e6 + 9e6 * curve(test as f64 * 31.0, 0.2)),
+                    upload: ok(18e6 + 3e6 * curve(test as f64 * 17.0, 0.7)),
+                    latency_millis: ok(12.0 + test as f64),
+                    received: 131_000_000,
+                    transmitted: 24_000_000,
+                    limited: test == 4,
+                })
+                .collect(),
+        ),
         Question::Activity(_) => Reply::Activity(PastActivity::Unknown(NoActivity::ComputerOff)),
         Question::Deletion(_) => Reply::Deletion(Deletion::default()),
     }

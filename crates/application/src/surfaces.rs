@@ -177,11 +177,10 @@ impl Surfaces {
                 Action::OpenHistorySettings => {
                     destination = Some(Page::Settings(Section::Privacy).into());
                 }
-                // Totals, limits and speed tests will be on this page.
-                Action::OpenConnections
-                | Action::OpenUsageHistory
-                | Action::OpenQuota
-                | Action::OpenSpeedTest => {
+                Action::OpenUsageHistory | Action::OpenQuota => {
+                    destination = Some(Page::Dashboard(Tab::Reports).into());
+                }
+                Action::OpenConnections | Action::OpenSpeedTest => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
             }

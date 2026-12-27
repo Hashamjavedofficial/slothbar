@@ -1,7 +1,7 @@
 //! What is hidden, kept and contacted.
 
 use egui::{RichText, Ui};
-use slothbar_core::settings::Settings;
+use slothbar_core::settings::{Settings, SpeedTestServer};
 use slothbar_core::usage::Retention;
 use slothbar_theme::tokens::space;
 
@@ -63,7 +63,7 @@ pub(super) fn show(
     });
     section(ui, view, "Saved on this computer");
     if let Some(folder) = &view.host.data_folder {
-        let what = "Settings, network traffic and the average of other readings per minute, when the computer was off, outages while internet quality is checked, applications if you turn that on, sent alerts, and a daily backup of all of this. Reports are saved only when you ask for them.";
+        let what = "Settings, network traffic and the average of other readings per minute, when the computer was off, outages while internet quality is checked, results of speed tests, applications if you turn that on, sent alerts, and a daily backup of all of this. Reports are saved only when you ask for them.";
         ui.add(egui::Label::new(what).wrap());
         ui.add_space(space::SM);
         ui.label("The folder is:");
@@ -93,16 +93,41 @@ pub(super) fn show(
     record(ui, view, state, settings);
     backups(ui, view, state, actions);
     section(ui, view, "Servers that SlothBar contacts");
-    let contacted = if settings.quality.enabled {
-        format!(
-            "Internet quality checks contact {}, and look up {}. Nothing else is contacted.",
+    for line in contacted(settings) {
+        ui.add(egui::Label::new(line).wrap());
+    }
+}
+
+/// Every connection that SlothBar makes with these settings.
+fn contacted(settings: &Settings) -> Vec<String> {
+    let mut lines = Vec::new();
+    if settings.quality.enabled {
+        lines.push(format!(
+            "Internet quality checks contact {}, and look up {}.",
             network::server_names(&settings.quality.targets),
             settings.quality.dns_name
-        )
-    } else {
+        ));
+    }
+    match &settings.speed_test.server {
+        None => {}
+        Some(SpeedTestServer::MLab) => lines.push(
+            "Speed tests contact Measurement Lab, which publishes the results with your public IP address."
+                .to_owned(),
+        ),
+        Some(SpeedTestServer::LibreSpeed(address)) => {
+            lines.push(format!("Speed tests contact {address}."));
+        }
+    }
+    if settings.public_address.enabled {
+        let services = network::address_services(&settings.public_address);
+        lines.push(format!("Your public address comes from {services}."));
+    }
+    lines.push(if lines.is_empty() {
         "None. There is no account, no tracking and no automatic update check.".to_owned()
-    };
-    ui.add(egui::Label::new(contacted).wrap());
+    } else {
+        "Nothing else is contacted.".to_owned()
+    });
+    lines
 }
 
 /// What is recorded besides applications, and for how long all of it is kept.

@@ -7,7 +7,8 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::reading::{Unavailable, UnavailableKind};
 use slothbar_core::sampling::SamplingMode;
-use slothbar_core::settings::{InterfaceSelection, Settings, ThemeChoice};
+use slothbar_core::settings::{InterfaceSelection, Settings, SpeedTestServer, ThemeChoice};
+use slothbar_core::speed::{SpeedTestPhase, SpeedTestProgress, SpeedTestTrigger};
 use slothbar_core::units::RateUnit;
 use slothbar_core::usage::{Cycle, DataPlan, ReportFormat};
 use slothbar_core::{Reading, Topic};
@@ -623,4 +624,87 @@ fn a_narrow_window_lists_the_tabs() {
         harness.state().window.page(),
         Page::Dashboard(Tab::Hardware)
     );
+}
+
+#[test]
+fn a_speed_test_needs_a_server_that_the_user_chose() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Settings(Section::Network));
+    let mut harness = desk.harness([972.0, 1700.0]);
+    harness.run();
+    // Results are published, so choosing this server takes a second step.
+    click(&mut harness, "Measurement Lab");
+    assert!(words(&harness).contains("publishes all of that for anyone to see"));
+    assert_eq!(harness.state().settings.speed_test.server, None);
+    click(&mut harness, "Cancel");
+    assert_eq!(harness.state().settings.speed_test.server, None);
+    click(&mut harness, "Measurement Lab");
+    click(&mut harness, "Agree and use it");
+    let server = |harness: &Harness<'_, Desk>| harness.state().settings.speed_test.server.clone();
+    assert_eq!(server(&harness), Some(SpeedTestServer::MLab));
+
+    // An address is used only once it is complete, and not while it is typed.
+    click(&mut harness, "A LibreSpeed server");
+    let address = harness.get_by_label("Address of the LibreSpeed server");
+    address.focus();
+    address.type_text("https://speed.example.com/");
+    harness.run();
+    assert_eq!(server(&harness), Some(SpeedTestServer::MLab));
+    click(&mut harness, "Use this server");
+    let own = SpeedTestServer::LibreSpeed("https://speed.example.com/".to_owned());
+    assert_eq!(server(&harness), Some(own));
+    click(&mut harness, "No speed tests");
+    assert_eq!(server(&harness), None);
+}
+
+#[test]
+fn speed_tests_can_be_started_stopped_and_compared_with_the_plan() {
+    let mut desk = Desk::new();
+    desk.settings.speed_test.server = Some(SpeedTestServer::MLab);
+    desk.settings.internet_plan.download = Some(100_000_000);
+    desk.window.open(Page::Dashboard(Tab::Network));
+    let mut harness = desk.harness([972.0, 1500.0]);
+    harness.run();
+    let shown = words(&harness);
+    // One of the nine tests was cut short, so it does not count.
+    assert!(shown.contains("from the middle of 8 tests"), "{shown}");
+    assert!(shown.contains("of 100.0 Mbps"));
+    click(&mut harness, "Show all 9 of the last 90 days");
+    assert!(words(&harness).contains("about "));
+    click(&mut harness, "Test the speed now");
+    harness.state_mut().speed_test.running = Some(SpeedTestProgress {
+        trigger: SpeedTestTrigger::Manual,
+        phase: SpeedTestPhase::Download,
+        bits_per_second: Some(48e6),
+        received: 30_000_000,
+        transmitted: 0,
+    });
+    harness.run();
+    assert!(words(&harness).contains("48.0 Mbps"));
+    click(&mut harness, "Stop the test");
+    assert_eq!(
+        harness.state().actions,
+        [Action::StartSpeedTest, Action::StopSpeedTest]
+    );
+}
+
+#[test]
+fn every_server_that_is_contacted_is_listed_and_addresses_can_be_hidden() {
+    let mut desk = Desk::new();
+    desk.settings.speed_test.server = Some(SpeedTestServer::MLab);
+    desk.settings.public_address.enabled = true;
+    desk.window.open(Page::Settings(Section::Privacy));
+    let mut harness = desk.harness([972.0, 1300.0]);
+    harness.run();
+    let shown = words(&harness);
+    assert!(shown.contains("Speed tests contact Measurement Lab, which publishes"));
+    assert!(shown.contains("api.ipify.org and api6.ipify.org"));
+
+    let network = Page::Dashboard(Tab::Network);
+    harness.state_mut().window.open(network);
+    harness.run();
+    assert!(words(&harness).contains("203.0.113.7"));
+    harness.state_mut().settings.privacy_mode = true;
+    harness.run();
+    assert!(!words(&harness).contains("203.0.113.7"));
 }
