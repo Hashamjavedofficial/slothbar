@@ -92,8 +92,24 @@ impl History {
             "DELETE FROM alert WHERE period_start < ?1",
             [(today - ALERT_DAYS) * DAY_MILLIS],
         )?;
-        let application_minute = keep(retention.application_days) * MINUTES_PER_DAY;
-        delete_applications(&transaction, application_minute)?;
+        transaction.commit()?;
+        self.expire_applications(now, retention)
+    }
+
+    /// Deletes application history that is past its retention.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the transaction fails.
+    pub(crate) fn expire_applications(
+        &mut self,
+        now: i64,
+        retention: Retention,
+    ) -> Result<(), StorageError> {
+        let days = i64::from(retention.limited().application_days);
+        let transaction = self.connection.transaction()?;
+        let before = (now.div_euclid(DAY_MILLIS) - days) * MINUTES_PER_DAY;
+        delete_applications(&transaction, before)?;
         transaction.commit()?;
         Ok(())
     }

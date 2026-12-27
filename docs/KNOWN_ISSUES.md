@@ -36,7 +36,9 @@
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
 | Traffic measured while the clock is wrong is saved under the wrong date | It counts towards the wrong day or billing period | There is no reliable way to find the right date later. Deleting all history removes it |
-| After a break of more than three days, old history is moved or deleted about a day of recording later than usual | It stays a little longer than chosen | By design, so that a wrong clock deletes nothing |
+| After a break of more than three days, old traffic and metrics are kept until the third day of use | They stay a little longer than chosen, and for good if every break is longer than 60 days | By design, so that a wrong clock deletes nothing. Application history goes on time |
+| A clock that is years ahead on three days of use in a row is trusted | Old history expires too early. Application history goes within an hour of recording | There is no reliable way to tell this from a real change |
+| If SlothBar ends while the date is wrong and starts again after it was corrected, the time between can count as "computer off" | Gaps look known, and a forecast is not held back | The time asleep is certain only within one run |
 | At most 100 missed scheduled reports are written after a break | Older ones must be exported by hand. The window says so | By design, so that a wrong clock does not fill the folder |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |

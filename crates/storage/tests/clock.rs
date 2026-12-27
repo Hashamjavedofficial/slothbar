@@ -2,11 +2,14 @@
 
 use std::time::Duration;
 
-use slothbar_core::sample::{InterfaceKind, InterfaceSample, NetworkSample, ResolvedSelection};
+use slothbar_core::sample::{
+    InterfaceKind, InterfaceSample, NetworkSample, ProcessKey, ProcessSample, ProcessTable,
+    ResolvedSelection,
+};
 use slothbar_core::{
     CounterStep, ObservationSink, Reading, SessionId, SourceId, Timestamp, Topic, Update,
 };
-use slothbar_storage::{History, Recorder, TrafficMinute};
+use slothbar_storage::{DeleteScope, History, Recorder, RecorderOptions, TrafficMinute};
 
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
@@ -135,4 +138,45 @@ fn a_clock_that_is_often_wrong_does_not_become_trusted() {
         run(&mut recorder, &mut monotonic, ahead, 180);
         assert!(received(&recorder, "lan") >= before, "lost on day {day}");
     }
+}
+
+/// Which programs ran is private, so it goes on time even after a break.
+#[test]
+fn application_history_expires_while_the_date_is_in_doubt() {
+    let options = RecorderOptions {
+        applications: true,
+        ..RecorderOptions::default()
+    };
+    let mut recorder = Recorder::with_options(with_old_row(), SessionId(2), options, || None);
+    for second in 0..120_i64 {
+        let payload = ProcessTable {
+            processes: vec![ProcessSample {
+                key: ProcessKey { pid: 1, start: 1 },
+                name: "editor".into(),
+                ..ProcessSample::default()
+            }],
+        };
+        let update = Update {
+            topic: Topic::Processes,
+            at: Timestamp {
+                unix_millis: NOW + second * 1000,
+                monotonic: Duration::from_secs(second.unsigned_abs()),
+            },
+            took: Duration::ZERO,
+            result: Ok(payload.into()),
+        };
+        recorder.observe(&update).expect("records");
+    }
+    recorder.flush().expect("writes");
+    let saved = |recorder: &Recorder| {
+        recorder
+            .with_history(|history| history.preview_deletion(DeleteScope::Applications))
+            .expect("reads")
+            .application_rows
+    };
+    assert!(saved(&recorder) > 0);
+    let mut monotonic = 120_000;
+    run(&mut recorder, &mut monotonic, NOW + 30 * DAY, 30);
+    assert_eq!(saved(&recorder), 0);
+    assert_eq!(received(&recorder, "wifi"), 500, "the date was trusted");
 }

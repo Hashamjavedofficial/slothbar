@@ -255,7 +255,7 @@ fn deleting_old_history_keeps_the_coverage_of_the_rest() {
 
 /// Someone moves the date for good, or did not use the computer for months.
 #[test]
-fn a_clock_that_stays_elsewhere_is_trusted_after_a_day_of_recording() {
+fn a_clock_that_stays_elsewhere_is_trusted_on_the_third_day() {
     let mut history = History::in_memory().expect("opens");
     history
         .write_minutes(&[row(NOW - DAY, 500)])
@@ -264,15 +264,15 @@ fn a_clock_that_stays_elsewhere_is_trusted_after_a_day_of_recording() {
     recorder.observe(&network(NOW, 0, 1)).expect("records");
     let ahead = NOW + 12 * 366 * DAY;
     let mut left = Vec::new();
-    for hour in 1..=30_u32 {
+    for hour in 1..=50_u32 {
         let at = ahead + i64::from(hour) * 60 * MINUTE;
         recorder
             .observe(&network(at, u64::from(hour) * 3600, 0))
             .expect("records");
         left.push(recorder.with_history(received));
     }
-    assert_eq!(left[22], 501, "expired too early");
-    assert_eq!(left[29], 0, "never expired");
+    assert_eq!(left[46], 501, "expired too early");
+    assert_eq!(left[49], 0, "never expired");
 }
 
 #[test]

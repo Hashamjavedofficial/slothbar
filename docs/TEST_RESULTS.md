@@ -232,13 +232,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | The recorder killed at 665 random moments, a real full disk, 23,920 periods in all time zones, 25 random reports | As in the first check: nothing lost or doubled, and all equal |
 | An old date at each start, and a clock that is 12 years ahead for three hours every day | No recent history expired |
 
-**Found and not fixed yet:**
-
-| Fault | Effect |
-|---|---|
-| Doubts about one date count for another. After nearly a day of recording that follows a break, a clock that jumps years ahead is trusted at once | Recent history can expire, as before the correction, but only if both happen together |
-| A computer that is used for an hour once a week | Each use counts one cleanup, so nothing expires for about 24 weeks. That includes application history, which is meant to go after 7 days |
-| A scheduled report has the same name as one that the user exported into its folder for the same period | The scheduled report replaces the exported one |
+**Found and fixed since:** doubts about one date counted for another, so a clock that jumped years ahead after a break could be trusted at once. On a computer used for an hour a week nothing expired for about 24 weeks, not even application history. A scheduled report replaced an exported one for the same period.
 
 ## 27 December 2026, independent history check
 
