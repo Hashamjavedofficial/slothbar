@@ -26,7 +26,7 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges, metrics on a second display and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 6.4 seconds. The fix for that ran only with a stand-in too | More tests on real Windows 11 |
 | An open overlay takes about 120 MB of private memory on Windows and needs 0.13 to 0.5 seconds to open. About 20 MB stay after it closes | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Find out what the graphics driver takes, and compare other ways to draw |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |

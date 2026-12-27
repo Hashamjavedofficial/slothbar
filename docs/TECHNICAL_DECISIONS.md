@@ -80,7 +80,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
 
-**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. An Explorer restart and other edges have not been tried there.
+**Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 seconds instead of 5, because a new taskbar is visible before UI Automation can describe it. SlothBar now asks twice a second until two descriptions are the same. That correction and other edges have not been tried there.
 
 **Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
 
