@@ -3,6 +3,8 @@
 
 mod app;
 mod background;
+mod settings_file;
+mod surfaces;
 mod tray;
 mod tray_image;
 
@@ -46,7 +48,12 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     let background = Rc::new(RefCell::new(background));
     let result = if cfg!(target_os = "macos") {
         // The menu bar needs the event loop, so there is one window, which can start hidden.
-        run_window(&background, in_background).map(|_| ())
+        let first = if in_background {
+            Vec::new()
+        } else {
+            vec![Request::Open]
+        };
+        run_window(&background, first).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
         run_windows(&background, in_background)
@@ -61,32 +68,37 @@ fn run_windows(
     background: &Rc<RefCell<Background>>,
     in_background: bool,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut open = !in_background;
+    let mut requests = Vec::new();
+    if !in_background {
+        requests.push(Request::Open);
+    }
     loop {
-        if open {
-            let ending = run_window(background, false)?;
+        if !requests.is_empty() {
+            let ending = run_window(background, requests)?;
             if ending == Ending::Quit || !background.borrow().tray_available() {
                 return Ok(());
             }
         }
-        if background.borrow_mut().wait().contains(&Request::Quit) {
+        requests = background.borrow_mut().wait();
+        if requests.contains(&Request::Quit) {
             return Ok(());
         }
-        open = true;
     }
 }
 
-/// Opens the window and returns once it is gone.
+/// Starts the user interface with the first `requests`, and returns once it is gone. The main
+/// window stays hidden if only an overlay is wanted.
 fn run_window(
     background: &Rc<RefCell<Background>>,
-    hidden: bool,
+    requests: Vec<Request>,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("slothbar")
             .with_inner_size([560.0, 520.0])
             .with_min_inner_size([360.0, 240.0])
-            .with_visible(!hidden),
+            // The first request shows it.
+            .with_visible(false),
         ..Default::default()
     };
     let ending = Rc::new(RefCell::new(Ending::default()));
@@ -98,7 +110,7 @@ fn run_window(
                 context,
                 Rc::clone(background),
                 Rc::clone(&ending),
-                hidden,
+                requests,
             )))
         }),
     );

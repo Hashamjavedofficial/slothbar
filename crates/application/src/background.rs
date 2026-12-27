@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use slothbar_core::activity::ActivityLog;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
 use slothbar_network::{SharedQuality, SharedSelection};
@@ -16,6 +17,7 @@ use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_storage::{History, TrafficRecorder, load_settings};
 
+use crate::settings_file::SettingsFile;
 use crate::tray::{Request, TrayIcon};
 
 /// How long the tray may be missing before the window opens instead. A desktop takes a few seconds
@@ -104,6 +106,9 @@ pub struct Background {
     pub clock: Arc<dyn Clock>,
     /// The user's settings.
     pub settings: Settings,
+    /// What was running in the last hour, in memory. Applications are only measured while a view
+    /// needs them, or all the time if the user turned application history on.
+    pub activity: ActivityLog,
     /// Problems found while starting, for the window to show.
     pub notice: Option<String>,
     /// Wakes the window or `main`.
@@ -111,8 +116,10 @@ pub struct Background {
     tray: Option<TrayIcon>,
     instance: Option<Box<dyn Instance>>,
     paused: bool,
+    settings_file: Option<SettingsFile>,
     // Topics that do not depend on a window. The tray shows the transfer rate and history records
-    // it. Outages are found only while the quality checks run, if the user turned those on.
+    // it. Outages are found only while the quality checks run, and an earlier moment can only be
+    // explained if applications were measured then, if the user turned those on.
     _demand: Vec<DemandGuard>,
 }
 
@@ -134,14 +141,20 @@ impl Background {
             }
         }
 
-        let settings = directory
-            .as_deref()
-            .map_or_else(Settings::default, |directory| {
-                load_settings(&directory.join("settings.toml")).unwrap_or_else(|error| {
-                    notices.push(format!("Using default settings: {error}"));
-                    Settings::default()
-                })
-            });
+        let mut settings = Settings::default();
+        let mut settings_file = None;
+        if let Some(directory) = &directory {
+            let path = directory.join("settings.toml");
+            match load_settings(&path) {
+                Ok(loaded) => {
+                    settings = loaded;
+                    settings.normalize();
+                    settings_file = Some(SettingsFile::new(path));
+                }
+                // Without a `SettingsFile`, nothing overwrites what the user may want to repair.
+                Err(error) => notices.push(format!("Using default settings: {error}")),
+            }
+        }
 
         let selection = SharedSelection::default();
         selection.set(settings.network.clone());
@@ -164,20 +177,30 @@ impl Background {
                 Err(error) => notices.push(format!("History is not being saved: {error}")),
             }
         }
-        let engine = builder.start()?;
-        let demand = std::iter::once(Topic::Network)
-            .chain(settings.quality.enabled.then_some(Topic::Quality))
+        let activity = ActivityLog::default();
+        let engine = builder.sink(activity.recorder()).start()?;
+        let mut topics = vec![Topic::Network];
+        if settings.quality.enabled {
+            topics.push(Topic::Quality);
+        }
+        if settings.application_history {
+            topics.extend([Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork]);
+        }
+        let demand = topics
+            .into_iter()
             .map(|topic| engine.request(topic))
             .collect();
         Ok(Some(Self {
             engine,
             clock,
             settings,
+            activity,
             notice: (!notices.is_empty()).then(|| notices.join(" ")),
             waker,
             tray: None,
             instance: only,
             paused: false,
+            settings_file,
             _demand: demand,
         }))
     }
@@ -254,9 +277,17 @@ impl Background {
         }
     }
 
+    /// Saves the settings in the background.
+    pub fn save_settings(&mut self) {
+        if let Some(file) = &mut self.settings_file {
+            file.save(self.settings.clone());
+        }
+    }
+
     /// Stops measuring, saves what was counted and removes the tray icon.
     pub fn shutdown(self) {
         drop(self.tray);
+        drop(self.settings_file);
         self.engine.shutdown(Duration::from_secs(2));
     }
 }
