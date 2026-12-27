@@ -156,6 +156,7 @@ impl<S: InterfaceSource> NetworkCollector<S> {
                     id: interface.id,
                     name: interface.name,
                     connected: interface.connected,
+                    connected_since: Reading::pending(),
                     received_total: interface.received,
                     transmitted_total: interface.transmitted,
                 }

@@ -470,8 +470,8 @@ mod tests {
                     received: 5.0,
                     transmitted: 0.0,
                 }),
-                received: 0,
-                transmitted: 0,
+                received: Reading::unsupported(),
+                transmitted: Reading::unsupported(),
                 connections: Reading::unsupported(),
             }],
             ..ProcessNetworkTable::default()

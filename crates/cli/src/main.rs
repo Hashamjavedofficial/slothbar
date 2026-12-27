@@ -223,6 +223,7 @@ fn topic_state(snapshot: &Snapshot, topic: Topic) -> Reading<()> {
         Cpu => cpu,
         Memory => memory,
         Network => network,
+        AdapterDetails => adapter_details,
         Gpu => gpu,
         DiskActivity => disk_activity,
         StorageCapacity => storage_capacity,
@@ -231,6 +232,7 @@ fn topic_state(snapshot: &Snapshot, topic: Topic) -> Reading<()> {
         Processes => processes,
         ProcessGpu => process_gpu,
         ProcessNetwork => process_network,
+        Connections => connections,
         Quality => quality,
     };
     if snapshot.health.contains_key(&topic) {

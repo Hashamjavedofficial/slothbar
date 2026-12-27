@@ -259,6 +259,11 @@ impl MetricHistory {
                     push(Metric::Upload, rate.transmitted);
                 }
             }
+            Payload::Quality(quality) => {
+                if let Some(value) = quality.latency_millis.value() {
+                    push(Metric::Latency, *value);
+                }
+            }
             Payload::Gpu(gpu) => {
                 let busiest = gpu
                     .devices
@@ -279,11 +284,6 @@ impl MetricHistory {
                     && let Some(value) = battery.charge_percent.value()
                 {
                     push(Metric::Battery, f64::from(*value));
-                }
-            }
-            Payload::Quality(quality) => {
-                if let Some(value) = quality.latency_millis.value() {
-                    push(Metric::Latency, *value);
                 }
             }
             _ => {}

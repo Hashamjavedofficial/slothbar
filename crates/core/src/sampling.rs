@@ -92,10 +92,10 @@ impl SamplingPolicy {
 const fn default_interval(topic: Topic) -> Duration {
     Duration::from_secs(match topic {
         Topic::Cpu | Topic::Memory | Topic::Network | Topic::Gpu | Topic::ProcessNetwork => 1,
-        Topic::DiskActivity | Topic::Processes | Topic::ProcessGpu => 2,
+        Topic::DiskActivity | Topic::Processes | Topic::ProcessGpu | Topic::Connections => 2,
         Topic::Sensors => 3,
-        Topic::Battery => 10,
-        Topic::StorageCapacity | Topic::Quality => 30,
+        Topic::Battery | Topic::AdapterDetails | Topic::Quality => 10,
+        Topic::StorageCapacity => 30,
     })
 }
 

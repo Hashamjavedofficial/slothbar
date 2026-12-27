@@ -9,9 +9,9 @@ use thiserror::Error;
 use crate::clock::Timestamp;
 use crate::reading::{Unavailable, UnavailableKind};
 use crate::sample::{
-    BatterySample, CpuSample, DiskActivitySample, GpuSample, MemorySample, NetworkSample,
-    ProcessGpuTable, ProcessNetworkTable, ProcessTable, QualitySample, SensorSample,
-    StorageCapacitySample,
+    AdapterDetailsSample, BatterySample, ConnectionTable, CpuSample, DiskActivitySample, GpuSample,
+    MemorySample, NetworkSample, ProcessGpuTable, ProcessNetworkTable, ProcessTable, QualitySample,
+    SensorSample, StorageCapacitySample,
 };
 
 /// Declares every topic once, so the topic list, payloads and snapshot slots cannot drift apart.
@@ -84,6 +84,8 @@ topics! {
     Memory(MemorySample) => memory,
     /// Network interfaces.
     Network(NetworkSample) => network,
+    /// Addresses, gateways, link speed and signal strength of the adapters.
+    AdapterDetails(AdapterDetailsSample) => adapter_details,
     /// Graphics processors.
     Gpu(GpuSample) => gpu,
     /// Disk throughput.
@@ -100,6 +102,8 @@ topics! {
     ProcessGpu(ProcessGpuTable) => process_gpu,
     /// Network use per process.
     ProcessNetwork(ProcessNetworkTable) => process_network,
+    /// Open sockets with their endpoints and owners.
+    Connections(ConnectionTable) => connections,
     /// Internet quality. Collectors for this topic send traffic and must be opt-in.
     Quality(QualitySample) => quality,
 }
@@ -116,6 +120,9 @@ pub enum CollectorError {
     /// The device is gone.
     #[error("disconnected: {0}")]
     Disconnected(String),
+    /// The user has not turned the measurement on.
+    #[error("turned off: {0}")]
+    Disabled(String),
     /// Anything else. The text is shown to the user, so it must not contain personal data.
     #[error("{0}")]
     Failed(String),
@@ -127,6 +134,7 @@ impl From<CollectorError> for Unavailable {
             CollectorError::Unsupported(detail) => (UnavailableKind::Unsupported, detail),
             CollectorError::PermissionDenied(detail) => (UnavailableKind::PermissionDenied, detail),
             CollectorError::Disconnected(detail) => (UnavailableKind::Disconnected, detail),
+            CollectorError::Disabled(detail) => (UnavailableKind::Disabled, detail),
             CollectorError::Failed(detail) => (UnavailableKind::Error, detail),
         };
         Self::new(kind).with_detail(detail)
