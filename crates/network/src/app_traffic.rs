@@ -408,6 +408,27 @@ mod tests {
     }
 
     #[test]
+    fn reports_do_not_pile_up_while_nothing_collects_them() {
+        // A pinned overlay keeps the helper running while measuring is paused.
+        let traffic = AppTraffic::default();
+        traffic.lock().views = 1;
+        let _view = AppTrafficView(traffic.clone());
+        for _ in 0..3600 {
+            assert!(traffic.add(report(1000, &[(1, 10, 1), (2, 20, 2)])));
+        }
+        let taken = traffic.take().expect("measures").expect("has a report");
+        assert_eq!(taken.processes.len(), 2, "one entry per process is enough");
+        assert_eq!(
+            taken
+                .processes
+                .iter()
+                .map(|(_, bytes)| bytes.received)
+                .sum::<u64>(),
+            3600 * 30
+        );
+    }
+
+    #[test]
     fn a_refusal_is_shown_and_can_be_repeated() {
         let traffic = AppTraffic::default();
         traffic.lock().views = 1;
