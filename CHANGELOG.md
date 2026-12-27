@@ -23,7 +23,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Speed tests, off until a server is chosen: Measurement Lab or a LibreSpeed server, by hand or up to four times a day, with a data limit and a comparison with the internet plan.
 - The public IP address and a notice when it changes, off by default.
 - Wi-Fi signal on Windows, and the Wi-Fi name if the user turns it on.
-- Network speed per application on Windows, measured on request by a small helper that Windows asks you to allow. There is no button for it yet, only `slothbar-cli app-traffic`.
+- Network speed per application on Windows, measured on request by a small helper that Windows asks you to allow. The network overlay has a button that explains it first. `slothbar-cli app-traffic` measures it too.
 - Traffic accounting that handles counter resets, wraps, sleep, replaced adapters and VPN copies.
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
