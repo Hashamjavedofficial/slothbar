@@ -870,6 +870,16 @@ fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
         // Otherwise undo would bring back what was searched for before.
         TextEditState::default().store(canvas.ui.ctx(), id);
     }
+    if std::mem::take(&mut state.focus_search) {
+        // Before the field is drawn, so that it takes what is typed in this frame.
+        canvas.ui.memory_mut(|memory| memory.request_focus(id));
+        // Continue after the letters that started the search.
+        let mut edit = TextEditState::load(canvas.ui.ctx(), id).unwrap_or_default();
+        let end = egui::text::CCursor::new(state.search.chars().count());
+        edit.cursor
+            .set_char_range(Some(egui::text::CCursorRange::one(end)));
+        edit.store(canvas.ui.ctx(), id);
+    }
     let response = canvas.ui.put(
         field,
         TextEdit::singleline(&mut state.search)
@@ -888,16 +898,6 @@ fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
     canvas.ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_label("Search applications");
     });
-    if std::mem::take(&mut state.focus_search) {
-        response.request_focus();
-        // Continue after the letter that started the search.
-        if let Some(mut edit) = TextEditState::load(canvas.ui.ctx(), response.id) {
-            let end = egui::text::CCursor::new(state.search.chars().count());
-            edit.cursor
-                .set_char_range(Some(egui::text::CCursorRange::one(end)));
-            edit.store(canvas.ui.ctx(), response.id);
-        }
-    }
     if response.has_focus() {
         focus_ring(canvas.ui.painter(), rect, p);
         if canvas.ui.input(|input| input.key_pressed(Key::ArrowDown)) {

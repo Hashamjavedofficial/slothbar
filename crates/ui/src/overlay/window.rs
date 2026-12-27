@@ -171,6 +171,8 @@ impl Window {
 
     pub fn show(&mut self, ui: &mut Ui, class: ViewportClass, shared: &mut Shared<'_>) {
         self.shown_since.get_or_insert(shared.inputs.now);
+        // Asked before drawing, because a menu that Escape closes is gone afterwards.
+        let menu_open = egui::Popup::is_any_open(ui.ctx());
         let separate = class != ViewportClass::EmbeddedWindow;
         if separate {
             self.track_window(ui, shared.inputs.now);
@@ -201,7 +203,7 @@ impl Window {
         } else {
             view::show(self, &mut canvas, shared);
         }
-        self.shortcuts(ui, shared.actions);
+        self.shortcuts(ui, menu_open, shared.actions);
         if separate && resize_edges(ui, rect) {
             self.grab = Grab::Started(shared.inputs.now);
         }
@@ -286,12 +288,12 @@ impl Window {
         }
     }
 
-    fn shortcuts(&mut self, ui: &Ui, actions: &mut Vec<Action>) {
+    fn shortcuts(&mut self, ui: &Ui, menu_open: bool, actions: &mut Vec<Action>) {
         if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::P)) {
             self.pinned = !self.pinned;
         }
         // An open menu closes first, by itself.
-        if egui::Popup::is_any_open(ui.ctx()) || !ui.input(|input| input.key_pressed(Key::Escape)) {
+        if menu_open || !ui.input(|input| input.key_pressed(Key::Escape)) {
             return;
         }
         if !self.table.search.is_empty() {
@@ -358,8 +360,7 @@ impl Window {
     pub fn drag_area(&mut self, canvas: &Canvas<'_>, height: f32, now: Timestamp) {
         let area = Rect::from_min_size(canvas.rect.min, vec2(canvas.rect.width(), height));
         let id = canvas.ui.scope_id().with("move");
-        // Sensing clicks too makes this wait for movement. Otherwise pressing a button of the title
-        // row would already start to move the window, because buttons sense no drags.
+        // Sensing clicks too makes this wait for movement, so a press alone never moves the window.
         let sense = Sense::CLICK | Sense::DRAG;
         if canvas.ui.interact(area, id, sense).drag_started() {
             canvas
