@@ -60,6 +60,8 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
+- **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
+- **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
 - **Time ranges** are half-open, and stored time is UTC.
 
@@ -98,7 +100,7 @@ An alert is identified by its rule, plan, period and threshold. It is recorded a
 
 One per collector, one aggregator, one for the usage service and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
 
-`Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.
+`Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. The floating widget and pinned overlays then continue in an event loop of their own, whose main window is one transparent pixel off the screen. Without a tray icon or the floating widget, closing the window quits, so that SlothBar never runs out of reach. While no window is open, `main` waits on a `Bell`, which on Windows also answers messages. Without that, closed windows would stay, and programs that send a message to every window would wait for SlothBar.
 
 ## Windows taskbar
 
@@ -115,3 +117,5 @@ Three parts keep the strip testable without a taskbar:
 Two threads belong to the shell. One owns the tray icon, the strip windows and a hidden window that receives broadcasts. The other asks Explorer what is on the taskbar, because that call can wait for Explorer.
 
 The strip never places a window inside Explorer and runs no code there. If there is no room, or the taskbar does not answer, metrics move to the floating widget.
+
+On Windows the strip draws the floating widget too, in a window without a graphics context. Other systems have no strip, so `application::widget` hosts it in an egui window. Both, and the preview in Settings, show the same picture.

@@ -241,6 +241,7 @@ fn fetch<A: std::str::FromStr>(url: &str, family: IpFamily) -> Reading<A> {
             .with_recovery("Correct it in Settings")
             .into();
     }
+    // The service may redirect, but not to an address without encryption.
     let response = http::agent(LIMIT, family).get(url).call();
     let mut response = match response {
         Ok(response) => response,

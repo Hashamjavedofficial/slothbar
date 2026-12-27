@@ -310,8 +310,8 @@ mod tests {
 
     use super::*;
 
-    const fn key(pid: u32, started_at: u64) -> ProcessKey {
-        ProcessKey { pid, started_at }
+    const fn key(pid: u32, start: u64) -> ProcessKey {
+        ProcessKey { pid, start }
     }
 
     fn report(millis: u64, processes: &[(u32, u64, u64)]) -> Traffic {

@@ -277,17 +277,29 @@ fn storage(queries: &UsageQueries) -> StorageView {
     }
 }
 
+/// The user's settings, so that a command contacts the services that they chose and no others.
+fn saved_settings() -> Result<Settings, Box<dyn Error>> {
+    Ok(match data_directory() {
+        Some(folder) => load_settings(&folder.join("settings.toml"))?,
+        None => Settings::default(),
+    })
+}
+
 fn measure(command: Command) -> Result<(), Box<dyn Error>> {
     let mut settings = Settings::default();
     match &command {
         Command::SpeedTest(arguments) => return speed_test(arguments),
         Command::Quality { targets, .. } => {
+            settings.quality = saved_settings()?.quality;
             settings.quality.enabled = true;
             if !targets.is_empty() {
                 settings.quality.targets = targets.iter().map(ToString::to_string).collect();
             }
         }
-        Command::PublicAddress => settings.public_address.enabled = true,
+        Command::PublicAddress => {
+            settings.public_address = saved_settings()?.public_address;
+            settings.public_address.enabled = true;
+        }
         Command::AdapterDetails { wifi_name } => settings.wifi_name = *wifi_name,
         _ => {}
     }

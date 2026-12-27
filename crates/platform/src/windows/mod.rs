@@ -14,9 +14,11 @@
 #![allow(unsafe_code)]
 
 mod autostart;
+pub(crate) mod bell;
 mod desktop;
 mod instance;
 mod strip;
+mod switcher;
 mod thread;
 mod tray;
 mod util;
@@ -33,6 +35,10 @@ struct WindowsShell;
 
 pub(crate) fn prepare_process() {
     util::use_physical_pixels_everywhere();
+}
+
+pub(crate) fn show_only_in_switcher(main_window: Option<&str>) {
+    switcher::show_only(main_window);
 }
 
 pub(crate) fn shell() -> Box<dyn Shell> {

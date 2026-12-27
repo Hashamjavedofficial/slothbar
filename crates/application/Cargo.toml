@@ -15,6 +15,7 @@ workspace = true
 eframe.workspace = true
 egui.workspace = true
 jiff.workspace = true
+rfd.workspace = true
 slothbar-analytics.workspace = true
 slothbar-collectors.workspace = true
 slothbar-core.workspace = true
@@ -32,6 +33,9 @@ tracing-subscriber.workspace = true
 
 [build-dependencies]
 winresource.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [[bin]]
 name = "slothbar"

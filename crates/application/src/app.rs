@@ -1,18 +1,64 @@
 use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use slothbar_core::settings::{DensityChoice, ThemeChoice};
-use slothbar_core::{DemandGuard, Topic};
+use egui::{ViewportCommand, ViewportId, WindowLevel};
+use slothbar_core::layout::{Metric, Placement};
+use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
+use slothbar_core::{Engine, Timestamp, Topic};
 use slothbar_theme::{Density, Mode};
-use slothbar_ui::overview;
+use slothbar_ui::compact;
+use slothbar_ui::window::Section;
+use slothbar_ui::{Action, MainWindow, Page, Points, View};
 
 use crate::background::Background;
-use crate::strip::TaskbarStrip;
-use crate::surfaces::Surfaces;
+use crate::dialogs::{Answer, Dialogs};
+use crate::surfaces::{self, Surfaces};
 use crate::tray::Request;
+use crate::widget::{self, Widget, Wish};
 
 /// macOS runs its menu bar on the main event loop, so the window is hidden there and not closed.
 pub const STAYS_HIDDEN: bool = cfg!(target_os = "macos");
+/// Default size of the main window.
+pub const SIZE: [f32; 2] = [972.0, 640.0];
+/// Smallest size of the main window, except for the compact dashboard.
+pub const MIN_SIZE: [f32; 2] = [400.0, 320.0];
+
+/// What the main window opens with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Destination {
+    /// The page, or `None` for the one it was on.
+    page: Option<Page>,
+    /// The metric that the timeline is about.
+    metric: Option<Metric>,
+}
+
+impl Destination {
+    /// The timeline of one metric.
+    pub fn metric(metric: Metric) -> Self {
+        Self {
+            page: Some(Page::default()),
+            metric: Some(metric),
+        }
+    }
+
+    /// The first page of the settings.
+    pub fn settings() -> Self {
+        Page::Settings(Section::default()).into()
+    }
+}
+
+impl From<Page> for Destination {
+    fn from(page: Page) -> Self {
+        Self {
+            page: Some(page),
+            metric: None,
+        }
+    }
+}
+
+/// The title of the main window.
+pub const NAME: &str = "SlothBar";
 
 /// How a window ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -20,22 +66,27 @@ pub enum Ending {
     /// The user closed the window.
     #[default]
     Closed,
-    /// The user asked for the main window while only overlays were open.
-    OpenMain,
+    /// The user asked for the main window while only overlays or the widget were open.
+    OpenMain(Destination),
     /// The user quit SlothBar.
     Quit,
 }
 
-/// The main window, or the invisible parent of overlays that are open without it.
+/// The main window, or the invisible parent of overlays and the widget while it is closed.
 pub struct App {
     background: Rc<RefCell<Background>>,
-    ending: Rc<RefCell<Ending>>,
     surfaces: Rc<RefCell<Surfaces>>,
+    ending: Rc<RefCell<Ending>>,
     hidden: bool,
     closing: bool,
-    applied_theme: Option<(Mode, Density, bool)>,
-    // Held so that these topics stay measured while the window is visible.
-    demand: Vec<DemandGuard>,
+    window: MainWindow,
+    widget: Widget,
+    dialogs: Dialogs,
+    appearance: Option<(Mode, Density, bool)>,
+    /// The page in the last frame.
+    last_page: Option<Page>,
+    /// Size of the window before it became compact.
+    full_size: Option<egui::Vec2>,
 }
 
 impl App {
@@ -45,65 +96,224 @@ impl App {
         background: Rc<RefCell<Background>>,
         surfaces: Rc<RefCell<Surfaces>>,
         ending: Rc<RefCell<Ending>>,
-        main_window: bool,
+        main_window: Option<Destination>,
     ) -> Self {
-        slothbar_theme::install_fonts(&creation.egui_ctx);
-        {
+        let context = &creation.egui_ctx;
+        slothbar_theme::install_fonts(context);
+        let window = {
             let mut background = background.borrow_mut();
-            background.waker.set_window(Some(creation.egui_ctx.clone()));
+            background.waker.set_window(Some(context.clone()));
             background.show_tray();
-        }
+            let known = background.host.placement_problem(Placement::Floating);
+            if context.embed_viewports() && known.is_none() {
+                let reason = "This system does not allow a second window.";
+                let floating = (Placement::Floating, reason.to_owned());
+                background.host.unavailable_placements.push(floating);
+            }
+            MainWindow::new(&background.settings)
+        };
         let mut app = Self {
             background,
-            ending,
             surfaces,
+            ending,
             hidden: true,
             closing: false,
-            applied_theme: None,
-            demand: Vec::new(),
+            window,
+            widget: Widget::default(),
+            dialogs: Dialogs::default(),
+            appearance: None,
+            last_page: None,
+            full_size: None,
         };
-        if main_window || STAYS_HIDDEN {
-            app.set_hidden(&creation.egui_ctx, !main_window);
+        if let Some(destination) = main_window {
+            app.set_hidden(context, false);
+            app.go(context, destination);
+        } else if STAYS_HIDDEN {
+            app.set_hidden(context, true);
         }
         app
     }
 
     /// Shows the main window in front.
-    fn open_main(&mut self, context: &egui::Context) {
+    fn open_main(&mut self, context: &egui::Context, destination: Destination) {
         if self.hidden && !STAYS_HIDDEN {
-            // This window is only the parent of the overlays, so it makes way for the real one.
-            self.close(context, Ending::OpenMain);
+            // This window is only a parent, so it makes way for the real one.
+            self.close(context, Ending::OpenMain(destination));
         } else {
             self.set_hidden(context, false);
+            self.go(context, destination);
+        }
+    }
+
+    fn go(&mut self, context: &egui::Context, destination: Destination) {
+        if let Some(metric) = destination.metric {
+            self.window.look_at_metric(metric);
+        }
+        // The first launch comes before everything else.
+        if let Some(page) = destination.page
+            && self.window.page() != Page::Onboarding
+        {
+            if self.window.page() == Page::Compact {
+                self.set_compact(context, false, false);
+            }
+            self.window.open(page);
         }
     }
 
     fn close(&mut self, context: &egui::Context, ending: Ending) {
         *self.ending.borrow_mut() = ending;
         self.closing = true;
-        context.send_viewport_cmd(egui::ViewportCommand::Close);
+        context.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);
     }
 
-    /// Shows the window in front, or hides it and stops what only it needs.
+    /// Shows the window in front, or hides it.
     fn set_hidden(&mut self, context: &egui::Context, hidden: bool) {
         self.hidden = hidden;
-        context.send_viewport_cmd(egui::ViewportCommand::Visible(!hidden));
+        let root = |command| context.send_viewport_cmd_to(ViewportId::ROOT, command);
+        root(ViewportCommand::Visible(!hidden));
         slothbar_platform::window_visible(!hidden);
-        if hidden {
-            self.demand.clear();
+        if !hidden {
+            root(ViewportCommand::Minimized(false));
+            root(ViewportCommand::Focus);
+        }
+    }
+
+    fn serve(&mut self, context: &egui::Context, request: Request) {
+        match request {
+            Request::Quit => self.close(context, Ending::Quit),
+            Request::Open => self.open_main(context, Destination::default()),
+            Request::Settings => self.open_main(context, Destination::settings()),
+            Request::Overlay(metric, anchor) => {
+                self.open_overlay(context, metric, |_, size| {
+                    anchor.map(|anchor| surfaces::beside(&anchor, size))
+                });
+            }
+            // Pausing is handled in the background part.
+            Request::TogglePause => {}
+        }
+    }
+
+    /// Opens the overlay of `metric`, or its graph if it has none. `place` finds a place for an
+    /// overlay of a given size.
+    fn open_overlay(
+        &mut self,
+        context: &egui::Context,
+        metric: Metric,
+        place: impl FnOnce(&Widget, egui::Vec2) -> Option<egui::Rect>,
+    ) {
+        let mut surfaces = self.surfaces.borrow_mut();
+        let opened = surfaces.activate(metric, &self.background.borrow(), |size| {
+            place(&self.widget, size)
+        });
+        drop(surfaces);
+        if !opened {
+            self.open_main(context, Destination::metric(metric));
+        }
+        context.request_repaint_of(ViewportId::ROOT);
+    }
+
+    fn set_compact(&mut self, context: &egui::Context, compact: bool, on_top: bool) {
+        let root = |command| context.send_viewport_cmd_to(ViewportId::ROOT, command);
+        let (size, smallest) = if compact {
+            if self.full_size.is_none() {
+                let size = |input: &egui::InputState| input.viewport_rect().size();
+                self.full_size = Some(context.input_for(ViewportId::ROOT, size));
+            }
+            (compact::SIZE.into(), compact::SIZE)
         } else {
-            context.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
-            context.send_viewport_cmd(egui::ViewportCommand::Focus);
-            let background = self.background.borrow();
-            self.demand = [
-                Topic::Cpu,
-                Topic::Memory,
-                Topic::Gpu,
-                Topic::Network,
-                Topic::Processes,
-            ]
-            .map(|topic| background.engine.request(topic))
-            .into();
+            let size = self.full_size.take();
+            (size.unwrap_or_else(|| SIZE.into()), MIN_SIZE)
+        };
+        root(ViewportCommand::MinInnerSize(smallest.into()));
+        root(ViewportCommand::InnerSize(size));
+        root(ViewportCommand::WindowLevel(if on_top {
+            WindowLevel::AlwaysOnTop
+        } else {
+            WindowLevel::Normal
+        }));
+    }
+
+    fn act(&mut self, context: &egui::Context, action: Action) {
+        match action {
+            Action::OpenOverlay(metric) => self.open_overlay(context, metric, |_, _| None),
+            Action::Inspect(process) => {
+                self.surfaces.borrow_mut().inspect(process);
+                context.request_repaint_of(ViewportId::ROOT);
+            }
+            Action::SetCompact { compact, on_top } => self.set_compact(context, compact, on_top),
+            Action::Quit => self.close(context, Ending::Quit),
+            Action::ExportSettings => {
+                let settings = self.background.borrow().settings.clone();
+                self.dialogs.export(&settings, context.clone());
+            }
+            Action::ChooseImport => self.dialogs.import(context.clone()),
+            Action::Change(settings) => self.background.borrow_mut().change(*settings),
+            Action::SetPaused(paused) => self.background.borrow_mut().set_paused(paused),
+            Action::SetAutostart(enabled) => self.background.borrow_mut().set_autostart(enabled),
+            Action::Delete(what) => self.background.borrow_mut().delete(what),
+            Action::ReplaceSettingsFile => self.background.borrow_mut().replace_settings_file(),
+            Action::DismissNotice(index) => {
+                let notices = &mut self.background.borrow_mut().host.notices;
+                if index < notices.len() {
+                    notices.remove(index);
+                }
+            }
+        }
+    }
+
+    /// Measures what is on screen and follows changes of the appearance.
+    fn update(&mut self, context: &egui::Context) {
+        let mut background = self.background.borrow_mut();
+        let mut topics = BTreeSet::new();
+        if !self.hidden {
+            topics.extend(self.window.topics(&background.settings));
+        }
+        if widget::is_wanted(&background) {
+            topics.extend(widget::topics(&background));
+        }
+        background.measure(topics);
+        background.ask(if self.hidden {
+            Vec::new()
+        } else {
+            self.window.questions()
+        });
+        // Free space on the taskbar changes, and these pages show where metrics can go.
+        let page = self.window.page();
+        let shows_places = matches!(page, Page::Onboarding | Page::Settings(Section::Layout));
+        if shows_places && self.last_page != Some(page) {
+            background.read_desktop();
+        }
+        self.last_page = Some(page);
+        let appearance = appearance(&background.settings, context);
+        if self.appearance != Some(appearance) {
+            let (mode, density, reduced_motion) = appearance;
+            slothbar_theme::apply(context, mode, density, reduced_motion);
+            self.appearance = Some(appearance);
+        }
+    }
+
+    /// Keeps the overlays and the widget on screen while the main window is hidden, and closes
+    /// their parent when none is left.
+    fn update_parent(&mut self, context: &egui::Context) {
+        let background = self.background.borrow();
+        let (widget, tray) = (widget::is_wanted(&background), background.tray_available());
+        drop(background);
+        let surfaces = self.surfaces.borrow();
+        surfaces.keep_painting(context);
+        let overlays = surfaces.is_open();
+        drop(surfaces);
+        if widget && !self.widget.is_open() && STAYS_HIDDEN {
+            // Nothing is drawn while every window is hidden, so ask once for the first frame.
+            context.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        }
+        if widget || overlays || STAYS_HIDDEN {
+            return;
+        }
+        if self.widget.is_open() && !tray {
+            // The user hid the widget, and the main window is the only other way back.
+            self.close(context, Ending::OpenMain(Destination::default()));
+        } else {
+            self.close(context, Ending::Closed);
         }
     }
 }
@@ -112,95 +322,129 @@ impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
         let requests = self.background.borrow_mut().poll();
         for request in requests {
-            match request {
-                Request::Quit => self.close(context, Ending::Quit),
-                Request::Overlay(metric, place) => {
-                    let opened = self.surfaces.borrow_mut().activate(
-                        metric,
-                        place,
-                        &self.background.borrow(),
-                    );
-                    if !opened {
-                        self.open_main(context);
-                    }
-                    context.request_repaint();
-                }
-                // The settings screen will open here. The window is the closest view until it
-                // exists.
-                Request::Open | Request::Settings => self.open_main(context),
-                Request::TogglePause => {}
-            }
+            self.serve(context, request);
+        }
+        match self.dialogs.answer() {
+            Some(Answer::Import(settings)) => self.window.settings.propose_import(*settings),
+            Some(Answer::Problem(problem)) => self.background.borrow_mut().report(problem),
+            Some(Answer::Nothing) | None => {}
         }
         if self.closing {
             return;
         }
-        let stays = STAYS_HIDDEN && self.background.borrow().tray_available();
-        if stays && context.input(|input| input.viewport().close_requested()) {
-            context.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        if STAYS_HIDDEN
+            && context.input(|input| input.viewport().close_requested())
+            && self.background.borrow().tray_available()
+        {
+            context.send_viewport_cmd(ViewportCommand::CancelClose);
             self.set_hidden(context, true);
         }
+        self.update(context);
         if self.hidden {
-            let surfaces = self.surfaces.borrow();
-            surfaces.keep_painting(context);
-            let done = !stays && !surfaces.is_open();
-            drop(surfaces);
-            if done {
-                self.close(context, Ending::Closed);
-            }
+            self.update_parent(context);
         }
-    }
-
-    /// The overlays' parent is clear. The main window covers this color.
-    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let context = ui.ctx().clone();
         let shared = Rc::clone(&self.background);
         let mut background = shared.borrow_mut();
-        let mode = mode(background.settings.theme, ui.ctx());
-        let density = match background.settings.density {
-            DensityChoice::Compact => Density::Compact,
-            DensityChoice::Comfortable => Density::Comfortable,
-        };
-        let look = (mode, density, background.settings.reduced_motion);
-        if self.applied_theme != Some(look) {
-            slothbar_theme::apply(ui.ctx(), look.0, look.1, look.2);
-            self.applied_theme = Some(look);
-        }
-        let open_main = self
+        let (mode, density, _) = appearance(&background.settings, &context);
+        let destination = self
             .surfaces
             .borrow_mut()
-            .show(ui.ctx(), &mut background, mode, density);
-        if open_main {
-            drop(background);
-            self.open_main(ui.ctx());
-            background = shared.borrow_mut();
-        }
-        if self.hidden {
-            return;
-        }
+            .show(&context, &mut background, mode, density);
+
         let snapshot = background.engine.snapshot();
-        let mut activated = None;
-        egui::CentralPanel::default().show(ui, |ui| {
-            if let Some(notice) = &background.notice {
-                ui.colored_label(ui.visuals().warn_fg_color, notice);
+        let history = |metric, since| points(&background.engine, metric, since);
+        let view = View {
+            snapshot: &snapshot,
+            now: background.clock.now(),
+            settings: &background.settings,
+            palette: mode.palette(),
+            history: &history,
+            activity: &background.activity,
+            host: &background.host,
+            records: background.records.answers(),
+        };
+        let mut actions = Vec::new();
+        if !self.hidden {
+            actions = self.window.show(ui, &view);
+        }
+        let (mut widget_actions, mut wish) = (Vec::new(), Wish::Nothing);
+        if widget::is_wanted(&background) {
+            let shell = background.shell.as_ref();
+            (widget_actions, wish) = self.widget.show(&context, &view, shell);
+        } else if !self.hidden {
+            self.widget.close();
+        }
+        drop(background);
+        // Overlays, the widget and their invisible parent are not windows to switch to.
+        slothbar_platform::show_only_in_switcher((!self.hidden).then_some(NAME));
+
+        if !actions.is_empty() || !widget_actions.is_empty() {
+            // The change is on screen in the next frame.
+            context.request_repaint_of(ViewportId::ROOT);
+        }
+        for action in actions {
+            self.act(&context, action);
+        }
+        for action in widget_actions {
+            match action {
+                Action::OpenOverlay(metric) => self.open_overlay(&context, metric, Widget::beside),
+                action => self.act(&context, action),
             }
-            if let Some(notice) = background.strip().and_then(TaskbarStrip::notice) {
-                ui.label(notice);
-            }
-            for problem in background.usage_problems() {
-                ui.colored_label(ui.visuals().warn_fg_color, problem);
-            }
-            activated = overview(ui, &snapshot, background.clock.now(), &background.settings);
-        });
-        if let Some(metric) = activated {
-            self.surfaces
-                .borrow_mut()
-                .activate(metric, None, &background);
-            ui.ctx().request_repaint();
+        }
+        match wish {
+            Wish::Nothing => {}
+            Wish::Open => self.open_main(&context, Destination::default()),
+            Wish::Edit => self.open_main(&context, Page::Settings(Section::Layout).into()),
+        }
+        if let Some(destination) = destination {
+            self.open_main(&context, destination);
         }
     }
+
+    /// The parent of overlays is clear. The main window covers this color.
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.0; 4]
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        // What only the windows needed. Background records keep their topics.
+        if let Ok(mut background) = self.background.try_borrow_mut() {
+            background.measure(std::iter::empty::<Topic>());
+        }
+    }
+}
+
+/// Recorded values of `metric` since a moment, from oldest to newest.
+fn points(engine: &Engine, metric: Metric, since: Timestamp) -> Points {
+    let mut points: Points = engine.with_history(|history| {
+        history.series(metric).map_or_else(Vec::new, |series| {
+            series
+                .iter()
+                .rev()
+                .take_while(|(at, _)| at.monotonic >= since.monotonic)
+                .copied()
+                .collect()
+        })
+    });
+    points.reverse();
+    points
+}
+
+fn appearance(settings: &Settings, context: &egui::Context) -> (Mode, Density, bool) {
+    (
+        mode(settings.theme, context),
+        match settings.density {
+            DensityChoice::Compact => Density::Compact,
+            DensityChoice::Comfortable => Density::Comfortable,
+        },
+        settings.reduced_motion,
+    )
 }
 
 /// The palette for the user's choice, following the system where asked to.

@@ -19,19 +19,73 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
 
-## 27 December 2026, internet quality against known delay and loss
+## 27 December 2026, dashboard, settings and floating widget
 
-**Linux x64**, addresses on a tunnel that answers after a fixed delay and drops a known share of the probes. The dropped probes were counted on the tunnel:
+**Linux x64** (virtual machine, virtual display with one screen, software drawing):
 
-| Case | Loss on the tunnel | Loss shown |
-|---|---|---|
-| Steady 40 ms, and 30 and 50 ms in turn | 0% | 0% |
-| Random loss, one address alone | 25.0% | 25.0% |
-| Loss in bursts next to a healthy address | 35.7% | 35.7% for that address, 0% for the connection |
-| An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
-| Answers after 700 and 950 ms | 0% | 0%, with the right latency |
+| Check | Result |
+|---|---|
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
+| `cargo test --workspace` | 336 passed, 0 failed, together with the taskbar strip and usage history |
+| Every page with readings, before the first reading, with missing readings and paused | Drawn without an unnamed control or a missing character |
+| Every page in light, dark and high contrast, wide and narrow | Looked at with sample data |
+| First launch, then restart | Settings were saved and used |
+| Close the main window with the floating widget open, and reopen it from the widget's menu | Worked in a window manager (Openbox) |
+| Drag the widget four times in a row, restart | Its place was saved each time, and it came back there |
+| Click a metric in the widget, with and without the main window | Its overlay opened beside the widget |
+| `scripts/smoke_window.sh` with the release build | Passed |
 
-**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
+**Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
+
+**Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+
+## 27 December 2026, independent check of the strip, tray, overlays and inspector
+
+The programs were built from commit 0d6c6f5, and the automatic tests ran on commit 2e06b0a.
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), release build with live readings:
+
+| Check | Result |
+|---|---|
+| Click opens, a second click closes, another metric switches, a click elsewhere closes, a pinned overlay stays | Worked. 10 fast clicks and double clicks left nothing open and no second copy |
+| Overlay on screen after a click, while another build used the processor | 21 to 133 ms |
+| 240 openings | 25 threads and 12 open files before and after |
+| A known busy program | First in the CPU and memory lists. Its group opens to 3 processes |
+| A program that ends and starts again while its inspector is open | Marked as closed, with a link to the new one. Never swapped in |
+| Reading further down the list for 5 seconds | The list kept its place |
+| Size after closing and opening | Remembered |
+| Display scale of 150% | Text and layout correct |
+
+**Windows release build under Wine 9** with a stand-in taskbar at 100% scaling, on a changed copy without UI Automation:
+
+| Check | Result |
+|---|---|
+| Taskbar at each edge, centered and left-aligned icons, 4 and 22 applications | No overlap. Metrics without space moved to the floating widget and back |
+| Taskbar process ends and returns | The metrics moved to the floating widget, and were back on the taskbar 2.5 seconds after it returned |
+| A window over the whole display, and a taskbar that slides away | The strip hid and came back |
+| Changing from one overlay to another | Old one gone and new one visible within 0.1 seconds |
+| Dragging the floating widget, also past the edge of the display | Stayed on the display. Same place after a restart |
+| Menu: pause, resume, quit | Worked. Paused metrics show a dash. Quit took about 0.2 seconds |
+
+`cargo test --workspace`: 414 passed, 0 failed, 3 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape in the inspector also closes the overlay it came from | One step back |
+| After opening, the arrow keys do nothing. The list is 16 presses of Tab away | The list can be used at once |
+| Moving or resizing an overlay that is not pinned closes it (Linux) | It stays open |
+| The floating widget covers part of its own overlay when it is at mid-height | It opens beside the widget |
+| A selected past moment is shown together with current clock speed, temperature, use of today and similar values | Values of that moment, or a label |
+| Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
+| The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
+
+**Fixed since:** the connection time "Up" counted from when SlothBar first saw the adapter. It is now left out unless SlothBar saw it connect.
+
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
+
+**Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
 
 ## 27 December 2026, independent accuracy check
 
@@ -51,22 +105,25 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 Tests with random input cover adapter events, unit formatting and the traffic database. Six faults put into the code on purpose were each caught.
 
-**Found and fixed since:** the loss of a target that stayed silent for whole rounds, [see above](#27-december-2026-internet-quality-against-known-delay-and-loss).
-
-**Found and not fixed yet:**
-
-| Fault | Expected | Shown |
-|---|---|---|
-| Private memory of six processes that share pages after a fork (Linux) | 410 MB in use | 2,433 MB |
-| Use of one busy thread of four when SlothBar may use only one processor (Linux) | 25% | 100% |
-| Disk speed after a view was closed for 50 seconds (Linux) | No value yet | 102 MB/s from a copy that had ended |
-| Connections per process after the clock was set by 3 seconds (Linux) | 2 of 2 processes matched | 0 of 2 |
-| A second program that gets the same process ID within one second (Linux) | No value yet | 18%, mixed from both programs |
-| Programs that end between two samples | 28% of the processor | 0.9% in the process list, without a note |
+**Found and corrected:** programs that end between two samples used 28% of the processor, and the process list showed 0.9% without a note. The list cannot contain them, so the CPU overlay now says how much is not listed. Six other faults are corrected: [packet loss of single targets](#27-december-2026-internet-quality-against-known-delay-and-loss), and [memory, processor share, disk rates and process identity](#27-december-2026-corrections-after-the-accuracy-check).
 
 **Windows code under Wine 9:** core 54, hardware 16, network 39 of 40 and native 11 of 14 passed. The four failures are those listed below, which Wine causes. The collector tests stopped at the process test for the same reason.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, Wi-Fi, IPv6, and real sleep and resume.
+
+## 27 December 2026, internet quality against known delay and loss
+
+**Linux x64**, addresses on a tunnel that answers after a fixed delay and drops a known share of the probes. The dropped probes were counted on the tunnel:
+
+| Case | Loss on the tunnel | Loss shown |
+|---|---|---|
+| Steady 40 ms, and 30 and 50 ms in turn | 0% | 0% |
+| Random loss, one address alone | 25.0% | 25.0% |
+| Loss in bursts next to a healthy address | 35.7% | 35.7% for that address, 0% for the connection |
+| An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
+| Answers after 700 and 950 ms | 0% | 0%, with the right latency |
+
+**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 69 of 69, with 1 ignored. A second round found that a slow name lookup left too little time for the check, which then counted as lost. Such a check is now skipped with a reason.
 
 ## 27 December 2026, overlays and inspector
 
@@ -179,6 +236,25 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
 
+## 27 December 2026, first runs on real Windows 11
+
+Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with one display at 106 dpi, a centered taskbar at the bottom and 17 application buttons. A script started SlothBar in the background, read the taskbar through UI Automation, posted clicks to the strip and took pictures of the taskbar and SlothBar's windows.
+
+| Check | Expected | Result |
+|---|---|---|
+| Strip at the start | CPU, GPU and RAM at the left end, rates beside the notification area | As expected, visible after 0.96 seconds |
+| Overlap with buttons, icons and the clock | None | None. The rates had 24 pixels to the last button and 4 to the notification area |
+| Background of the strip | Looks like the taskbar | No visible edge |
+| Clicking the CPU metric | Its overlay opens above it and gets the focus | As expected, 9 pixels above the taskbar. The metric was marked |
+| Clicking it again | The overlay closes and the focus returns | As expected |
+| Windows that Alt+Tab would list | None | **Failed:** the overlay and its invisible parent. Fixed afterwards |
+| Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
+| Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
+
+The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. They have not run on real Windows yet. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+
+**Not tested:** Escape on Windows, an Explorer restart, a taskbar that hides itself or sits on another edge, several displays, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |
@@ -206,6 +282,37 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 
 **Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.
 
+## 27 December 2026, tray, menu bar and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
+| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
+| The Xfce panel is killed and started again | The icon came back and worked |
+| The Xfce panel is gone for good | The window opened again after 15 seconds |
+| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
+| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
+| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
+| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
+| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
+| AppImage | Its window opened. The bundled libraries were used |
+
+**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files, and remove with `/DELETEDATA` | All 17 checks passed |
+| Answering Yes and No to the question about deleting data | Yes left only a saved report. No kept everything |
+| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
+
+**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
+
+**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.
+
 ## 27 December 2026, speed tests and public address
 
 **Linux x64**, with the server programs of [Measurement Lab](https://github.com/m-lab/ndt-server) and [LibreSpeed](https://github.com/librespeed/speedtest-go) in a separate network namespace. The kernel limited the line to 100 Mbit/s down and 20 Mbit/s up. These limits include packet headers, so about 95 and 19 Mbit/s of data are the most that can arrive.
@@ -231,32 +338,20 @@ The last upload is wrong because the test ended while buffers were still filling
 
 **Not tested:** the public servers of Measurement Lab and ipify, which the test machine cannot reach, anything on Windows or macOS itself, encrypted connections on Windows, Wi-Fi, metered connections, IPv6, and speeds above 100 Mbit/s.
 
-## 27 December 2026, tray, menu bar and packages
+## 27 December 2026, corrections after the accuracy check
 
-**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+Checked with the scripts of the accuracy check on Linux x64 (virtual machine, 4 logical processors):
 
-| Check | Result |
-|---|---|
-| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
-| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
-| The Xfce panel is killed and started again | The icon came back and worked |
-| The Xfce panel is gone for good | The window opened again after 15 seconds |
-| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
-| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
-| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
-| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
-| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
-| AppImage | Its window opened. The bundled libraries were used |
+| Finding | Before | Now |
+|---|---|---|
+| Private memory of six forked processes that use 410 MB together | 2,433 MB | 408 MB |
+| One busy thread of four, with SlothBar limited to one processor | 100% | 25.0% |
+| Disk rate after a view was closed during a large copy | An average over the closed time | No value until the second sample |
+| A second program with the same process id within one second | Taken for the first one | Recognized as new |
+| Owner of a connection against the process list | Could differ after the clock was set | The same stamp in two separate runs. The clock was not set in this test |
 
-**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+Processor power had the same fault as the disks and is corrected too. No test machine has a readable energy counter.
 
-**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
 
-| Check | Result |
-|---|---|
-| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files | All 14 checks passed |
-| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
-
-**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
-
-**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.
+Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.

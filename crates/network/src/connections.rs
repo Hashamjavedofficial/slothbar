@@ -196,10 +196,7 @@ mod tests {
 
     #[test]
     fn only_open_connections_count_and_unknown_owners_stay_visible() {
-        let key = ProcessKey {
-            pid: 7,
-            started_at: 100,
-        };
+        let key = ProcessKey { pid: 7, start: 100 };
         let table = table(
             &[
                 tcp(Some(7), TcpState::Listening),
@@ -223,13 +220,7 @@ mod tests {
     fn missing_traffic_is_never_shown_as_zero() {
         let table = table(
             &[tcp(Some(7), TcpState::Established)],
-            &HashMap::from([(
-                7,
-                ProcessKey {
-                    pid: 7,
-                    started_at: 1,
-                },
-            )]),
+            &HashMap::from([(7, ProcessKey { pid: 7, start: 1 })]),
             &AppTraffic::default().take().map(|_| unreachable!()),
         );
         let entry = &table.entries[0];

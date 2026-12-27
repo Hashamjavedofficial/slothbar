@@ -75,8 +75,8 @@ impl Tracker {
 mod tests {
     use super::*;
 
-    fn key(pid: u32, started_at: u64) -> ProcessKey {
-        ProcessKey { pid, started_at }
+    fn key(pid: u32, start: u64) -> ProcessKey {
+        ProcessKey { pid, start }
     }
 
     fn usage(cpu_millis: u64, read: u64) -> Usage {

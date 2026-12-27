@@ -341,7 +341,7 @@ impl OpenProcesses {
         self.processes.refresh()?;
         let mut started = HashMap::new();
         self.processes.for_each(|entry, _| {
-            started.insert(entry.pid, entry.started_at());
+            started.insert(entry.pid, entry.created);
         });
         let entries = load
             .entries(self.query.samples() >= 2)
@@ -351,7 +351,7 @@ impl OpenProcesses {
                     process: ProcessKey {
                         pid: entry.pid,
                         // A process that has just ended is left out.
-                        started_at: *started.get(&entry.pid)?,
+                        start: *started.get(&entry.pid)?,
                     },
                     // Software renderers are not in the list of devices.
                     device: self.ids.get(&entry.adapter)?.clone(),

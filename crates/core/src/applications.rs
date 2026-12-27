@@ -20,6 +20,8 @@ use crate::source::SourceId;
 pub struct Application {
     /// The topmost process. It identifies the application for as long as that process runs.
     pub root: ProcessKey,
+    /// When that process started, in seconds since the Unix epoch.
+    pub started_at: Option<u64>,
     /// The executable's name.
     pub name: Arc<str>,
     /// What the whole application uses.
@@ -47,6 +49,8 @@ impl Application {
 pub struct Member {
     /// Identity.
     pub key: ProcessKey,
+    /// Start time in seconds since the Unix epoch.
+    pub started_at: Option<u64>,
     /// Executable name.
     pub name: Arc<str>,
     /// What it does within the application, where known.
@@ -165,6 +169,7 @@ pub fn group(
                 .iter()
                 .map(|process| Member {
                     key: process.key,
+                    started_at: process.started_at,
                     name: Arc::clone(&process.name),
                     role: process.role.clone(),
                     usage: Usage {
@@ -204,6 +209,7 @@ pub fn group(
                 .collect();
             Application {
                 root,
+                started_at: processes[0].started_at,
                 name: Arc::clone(&processes[0].name),
                 usage: total(&members, gpu, &entries),
                 members,
@@ -222,7 +228,7 @@ fn find_roots(processes: &[ProcessSample]) -> Vec<ProcessKey> {
         .iter()
         .map(|process| {
             let mut top = process;
-            // Start times have a resolution of a second, so two processes could each claim to be
+            // Two processes can have the same start stamp, so they could each claim to be
             // the other's parent. The limit ends such a loop.
             for _ in 0..processes.len() {
                 let parent = top
@@ -230,7 +236,7 @@ fn find_roots(processes: &[ProcessSample]) -> Vec<ProcessKey> {
                     .and_then(|pid| by_pid.get(&pid))
                     .filter(|parent| {
                         parent.key != top.key
-                            && parent.key.started_at <= top.key.started_at
+                            && parent.key.start <= top.key.start
                             && parent.name.eq_ignore_ascii_case(&top.name)
                     });
                 match parent {
@@ -437,9 +443,9 @@ mod tests {
     use super::*;
     use crate::reading::UnavailableKind;
 
-    fn process(pid: u32, started_at: u64, parent: u32, name: &str, cpu: f32) -> ProcessSample {
+    fn process(pid: u32, start: u64, parent: u32, name: &str, cpu: f32) -> ProcessSample {
         ProcessSample {
-            key: ProcessKey { pid, started_at },
+            key: ProcessKey { pid, start },
             parent_pid: Some(parent),
             name: name.into(),
             cpu: Reading::Available(cpu),
@@ -519,10 +525,7 @@ mod tests {
 
     fn gpu_entry(pid: u32, device: &str, engine: GpuEngineKind, percent: f32) -> ProcessGpu {
         ProcessGpu {
-            process: ProcessKey {
-                pid,
-                started_at: 100,
-            },
+            process: ProcessKey { pid, start: 100 },
             device: SourceId::new(device),
             engine,
             utilization: Reading::Available(percent),
@@ -595,7 +598,7 @@ mod tests {
         let entry = ProcessNetwork {
             process: ProcessKey {
                 pid: 10,
-                started_at: 100,
+                start: 100,
             },
             rate: denied().into(),
             received: denied().into(),

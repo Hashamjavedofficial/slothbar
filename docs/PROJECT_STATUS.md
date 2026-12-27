@@ -2,7 +2,7 @@
 
 Updated: 27 December 2026. Version in development: 0.1.0.
 
-**Current phases:** 1 (identity and design) and 2 (public project, architecture and CI). Phase 3 has begun with a working baseline. The [feature matrix](FEATURE_MATRIX.md) is the full plan and was written before this code.
+**Current phases:** parts of phases 1 to 11 work, and none is complete. The main gaps are tests on real Windows and macOS computers and the first run of the automatic checks on GitHub. The [feature matrix](FEATURE_MATRIX.md) is the full plan.
 
 ## What works
 
@@ -34,18 +34,20 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Data plans, forecasts and alerts | Tested, real alert to a stand-in service | Windows alerts go through the tray icon: written, not run on Windows |
 | CSV, JSON and PDF reports | Tested, real files | Lint only until CI runs |
 | Command line tool | Real | CI sample only |
-| Basic window | Real, on a virtual display | Not opened yet |
+| Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
+| Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
-| Taskbar strip and floating widget | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
+| Taskbar strip | Missing | Windows: run on one Windows 11 computer with one display, other situations only under Wine. macOS: missing |
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
 | One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
-| Start at sign-in, without a switch in the interface yet | Tested | Written, not run |
+| Start at sign-in, with a switch in Settings | Tested | Written, not run |
 | [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
 ## What does not exist yet
 
-Settings screen, screens for usage, plans and reports, email reports, a button for speeds per application, and releases.
+Email reports, a button for speeds per application, and releases. Usage totals, data plans, reports, speed tests and the public address have no screen yet.
 
 ## Next
 
@@ -53,7 +55,7 @@ Settings screen, screens for usage, plans and reports, email reports, a button f
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Try the strip and tray icon on that computer, with several displays and scales.
+5. Try the strip on that computer with an Explorer restart, a taskbar that hides itself, several displays and scales.
 6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

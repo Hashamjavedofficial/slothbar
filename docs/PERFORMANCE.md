@@ -43,6 +43,17 @@ The first frame of a list with 500 processes takes about 3 ms to lay out, and la
 
 **Not measured:** startup, overlay latency on Windows, disk writes, wakeups, battery use, and anything on Windows or macOS.
 
+### 27 December 2026, dashboard and floating widget
+
+Release build on the same kind of virtual machine (4 logical processors) with software drawing and one-second sampling. Two sessions with one run of 12 seconds each. The dashboard was measured first.
+
+| Situation | CPU | Resident memory | Of which private | Threads |
+|---|---|---|---|---|
+| Overview and floating widget open | 1.19% and 1.23% | 125 MB | 40 MB | 26 |
+| Only the floating widget, after an overlay was opened and the main window closed | 0.17% in both | 136 MB | 54 MB | 26 |
+
+**How to read this:** the open dashboard is over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. Runs this short cannot tell memory kept for reuse from a leak, so this needs a longer test.
+
 ### 27 December 2026, hardware collectors
 
 Release build on a similar virtual machine (4 logical processors at 2.6 GHz, about 90 processes). One run of 30 seconds each after a 5-second warm-up, two at a time.
@@ -97,6 +108,24 @@ Release build on the same virtual machine, with `cargo run --release -p slothbar
 A simulated year, measured shortly before graphics processors had their own history, was as large as 60 days were then: 30 MB. The size stays level because old detail moves to coarser levels. Opening the database takes part of the startup budget, and a slow disk will need longer.
 
 The release window ran for 40 seconds with history, a plan and the process list on: 120 MB resident with the same software renderer, and 23 threads. This is one short run.
+
+### 27 December 2026, first runs on real Windows
+
+Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200, 12 logical processors, one 1920 × 1080 display, 53-pixel taskbar) with one-second sampling. The laptop was in normal use, with other programs busy. Three runs, with samples of 10 to 40 seconds. Processor time comes from Windows' own count for the process.
+
+| State | CPU | Private memory | Private working set | Working set |
+|---|---|---|---|---|
+| Strip and tray icon, no window | 0.11%, 0.11%, 0.10% | 28, 27, 29 MB | 24 MB (one run) | 58 MB (one run) |
+| CPU overlay open | 0.30%, 0.40%, 0.27% | 122, 121, 122 MB | 100 MB (one run) | 176 MB (one run) |
+| 1 to 17 seconds after closing it | 1.73%, 0.12%, 0.14% | 46, 47, 45 MB | Not reliable | 89 MB (one run) |
+
+The overlay window appeared 501, 251 and 304 ms after the click. That is the window, not the first useful frame.
+
+**How to read this:** the background state is within the processor budget. For memory it depends on the count: private memory and the private working set are within 35 MB, and the whole working set, which includes system libraries shared with other programs, is not. An open overlay is over its memory budget of 75 MB, and it opens more slowly than the budget of 100 ms.
+
+**Not explained:** in the second run, processor use rose to 3.05% for about 20 seconds, starting 11 to 21 seconds after the overlay was closed. In that time the drawing thread was busy and memory was as high as with an open overlay, so an overlay was probably open and in use. The script did not record the windows. The 1.73% in the first run may have the same cause.
+
+**Found:** the invisible parent window of the overlays was not destroyed after they closed. It is now. How much of the 17 MB that stay after closing belonged to it has to be measured again.
 
 ## Rules
 

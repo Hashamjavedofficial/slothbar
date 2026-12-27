@@ -9,6 +9,8 @@ use slothbar_theme::Mode;
 
 use super::*;
 
+mod states;
+
 struct Series(History<f64>);
 
 impl HistorySource for Series {
@@ -347,11 +349,11 @@ fn the_floating_widget_is_a_solid_panel_in_every_arrangement() {
         Arrangement::Vertical,
         Arrangement::Compact,
     ] {
-        let layout = Layout {
-            arrangement,
+        let mut layout = Layout {
             background_opacity: 0,
             ..Layout::default()
         };
+        layout.floating.arrangement = arrangement;
         let style = StripStyle::floating(&layout, *Mode::Dark.palette(), 1.5);
         let drawing = renderer.draw(&cells, Detail::Graphs, &style, Interaction::default());
         assert!(drawing.pixels.chunks(4).all(|pixel| pixel[3] == 255));
@@ -364,6 +366,11 @@ fn the_floating_widget_is_a_solid_panel_in_every_arrangement() {
             assert!(*x > 0 && *y > 4);
             assert!(x + width < drawing.width && y + height < drawing.height);
         }
+        layout.floating.opacity = 40;
+        let style = StripStyle::floating(&layout, *Mode::Dark.palette(), 1.5);
+        let faint = renderer.draw(&cells, Detail::Graphs, &style, Interaction::default());
+        let opacity = faint.pixels.chunks(4).map(|pixel| pixel[3]);
+        assert_eq!(opacity.min(), Some(102));
     }
 }
 

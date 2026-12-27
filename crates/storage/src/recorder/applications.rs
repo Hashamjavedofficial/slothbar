@@ -150,6 +150,7 @@ impl ApplicationMinute {
             .values()
             .map(|totals| ActivityRow {
                 process: totals.latest.process,
+                started_at: totals.latest.started_at,
                 parent_pid: totals.latest.parent_pid,
                 name: totals.latest.name.clone(),
                 cpu: totals.cpu.over(seconds).map(|value| value as f32),

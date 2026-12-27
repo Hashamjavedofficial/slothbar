@@ -9,7 +9,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slothbar_core::{Reading, Unavailable};
-use ureq::config::IpFamily;
 use ureq::http::Uri;
 use ureq::{Agent, SendBody};
 
@@ -82,7 +81,7 @@ fn measure(
     warm_up: Duration,
 ) -> Result<Measured, Unavailable> {
     let latency = ping(server, control)?;
-    let agent = http::agent(length + Duration::from_secs(5), IpFamily::Any);
+    let agent = http::agent_for(&server.empty(), length + Duration::from_secs(5));
     let transfer = |direction, work: &(dyn Fn(&AtomicBool) -> bool + Sync)| {
         transfer(control, direction, length, warm_up, work)
     };
@@ -103,7 +102,7 @@ fn measure(
 
 /// Times small requests on one connection, and returns the median in milliseconds.
 fn ping(server: &Server, control: &Control) -> Result<Option<f64>, Unavailable> {
-    let agent = http::agent(Duration::from_secs(10), IpFamily::Any);
+    let agent = http::agent_for(&server.empty(), Duration::from_secs(10));
     let mut times = Vec::with_capacity(PINGS);
     for _ in 0..PINGS {
         if control.is_cancelled() {

@@ -69,10 +69,10 @@ impl Window {
         opening_size: Vec2,
         position: Option<Pos2>,
         demand: Vec<DemandGuard>,
-        serial: u64,
+        id: ViewportId,
     ) -> Self {
         Self {
-            id: ViewportId::from_hash_of(("slothbar-overlay", serial)),
+            id,
             kind,
             pinned: false,
             table: TableState::new(preferences.sort, preferences.descending),

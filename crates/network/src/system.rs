@@ -239,10 +239,15 @@ impl Owners {
         );
         pids.iter()
             .filter_map(|pid| {
-                let process = system.process(*pid)?;
+                #[cfg(target_os = "linux")]
+                let key = ProcessKey::from_proc_stat(
+                    pid.as_u32(),
+                    &std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?,
+                )?;
+                #[cfg(not(target_os = "linux"))]
                 let key = ProcessKey {
                     pid: pid.as_u32(),
-                    started_at: process.start_time(),
+                    start: system.process(*pid)?.start_time(),
                 };
                 Some((key.pid, key))
             })

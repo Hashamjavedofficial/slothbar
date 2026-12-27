@@ -378,7 +378,11 @@ fn header(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Shared<'_>)
 }
 
 fn subtitle(app: &Application, inspector: &Inspector, now: Timestamp) -> String {
-    let started = i64::try_from(app.root.started_at).unwrap_or(0) * 1000;
+    let started = app
+        .started_at
+        .and_then(|seconds| i64::try_from(seconds).ok())
+        .unwrap_or(0)
+        * 1000;
     let lasted = |until: Timestamp| {
         let millis = u64::try_from(until.unix_millis - started).ok()?;
         (started > 0).then(|| duration_text(Duration::from_millis(millis)))
@@ -415,7 +419,7 @@ fn closed_notice(
         .all_devices
         .iter()
         .filter(|other| other.name == app.name)
-        .max_by_key(|other| other.root.started_at);
+        .max_by_key(|other| other.root.start);
     let center = canvas.y + 10.0;
     let mut row = Canvas {
         ui: &mut *canvas.ui,
@@ -707,6 +711,7 @@ fn processes(
                 .iter()
                 .map(|member| Application {
                     root: member.key,
+                    started_at: member.started_at,
                     name: member_name(app, member).into(),
                     usage: member.usage.clone(),
                     members: Vec::new(),

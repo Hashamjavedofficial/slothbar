@@ -5,11 +5,17 @@ use std::cell::OnceCell;
 use slothbar_collectors::SystemAppCatalog;
 use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
+use slothbar_core::overlay::{OverlayKind, OverlaySettings};
+use slothbar_core::sample::ProcessKey;
 use slothbar_platform::geometry::place_overlay;
 use slothbar_theme::{Density, Mode};
+use slothbar_ui::Page;
+use slothbar_ui::dashboard::Tab;
 use slothbar_ui::overlay::{Action, Inputs, Overlays, Series};
+use slothbar_ui::window::Section;
 use slothbar_usage::UsageService;
 
+use crate::app::Destination;
 use crate::background::Background;
 use crate::recorded::{Recorded, data_usage};
 use crate::tray::Anchor;
@@ -35,20 +41,26 @@ impl Surfaces {
         }
     }
 
-    /// Opens or closes the overlay of `metric`, beside `anchor` if the metric was clicked on the
-    /// taskbar. Returns whether it has one.
+    /// Opens or closes the overlay of `metric`. Returns whether it has one. `place` finds a place
+    /// for an overlay of a given size. The tray does not say where it is on the screen, so without
+    /// one the desktop chooses.
     pub fn activate(
         &mut self,
         metric: Metric,
-        anchor: Option<Anchor>,
         background: &Background,
+        place: impl FnOnce(egui::Vec2) -> Option<egui::Rect>,
     ) -> bool {
-        let place = anchor.map(|anchor| beside(&anchor, self.overlays.size(metric)));
+        let place = place(self.overlays.size(metric));
         let has_one = self
             .overlays
             .activate(metric, place, background.clock.now());
         self.mark_open(background);
         has_one
+    }
+
+    /// Opens the inspector on the application that contains `process`.
+    pub fn inspect(&mut self, process: ProcessKey) {
+        self.overlays.inspect(process);
     }
 
     /// Shows on the strip which metric has its overlay open.
@@ -76,8 +88,7 @@ impl Surfaces {
 
     fn save(&mut self, background: &mut Background) {
         if let Some(overlays) = self.overlays.take_changes() {
-            background.settings.overlays = overlays;
-            background.save_settings();
+            remember(background, overlays);
         }
     }
 
@@ -90,15 +101,15 @@ impl Surfaces {
         self.overlays.keep_painting(context);
     }
 
-    /// Draws every open overlay, and handles what needs no other window. Returns whether the
-    /// user asked for something that the main window shows.
+    /// Draws every open overlay, and handles what needs no other window. Returns what the user
+    /// asked for that the main window shows.
     pub fn show(
         &mut self,
         context: &egui::Context,
         background: &mut Background,
         mode: Mode,
         density: Density,
-    ) -> bool {
+    ) -> Option<Destination> {
         let snapshot = background.engine.snapshot();
         let now = background.clock.now();
         if self.overlays.is_open()
@@ -146,16 +157,16 @@ impl Surfaces {
             self.catalog.take();
         }
         self.mark_open(background);
-        let mut open_window = false;
+        let mut destination = None;
         for action in actions {
             match action {
                 Action::SavePreferences(overlays) => {
-                    background.settings.overlays = overlays;
-                    background.save_settings();
+                    remember(background, overlays);
                 }
                 Action::SetPrivacyMode(on) => {
-                    background.settings.privacy_mode = on;
-                    background.save_settings();
+                    let mut settings = background.settings.clone();
+                    settings.privacy_mode = on;
+                    background.change(settings);
                 }
                 // Focus returns by itself where no taskbar strip had it.
                 Action::ReturnFocus => {
@@ -163,16 +174,40 @@ impl Surfaces {
                         strip.return_focus();
                     }
                 }
-                Action::OpenDashboard(_)
+                Action::OpenDashboard(kind) => destination = Some(about(kind)),
+                Action::ChooseAdapter => {
+                    destination = Some(Page::Settings(Section::Network).into());
+                }
+                Action::OpenHistorySettings => {
+                    destination = Some(Page::Settings(Section::Privacy).into());
+                }
+                // Totals, limits and speed tests will be on this page.
+                Action::OpenConnections
                 | Action::OpenUsageHistory
-                | Action::ChooseAdapter
-                | Action::OpenSpeedTest
-                | Action::OpenConnections
                 | Action::OpenQuota
-                | Action::OpenHistorySettings => open_window = true,
+                | Action::OpenSpeedTest => {
+                    destination = Some(Page::Dashboard(Tab::Network).into());
+                }
             }
         }
-        open_window
+        destination
+    }
+}
+
+fn remember(background: &mut Background, overlays: OverlaySettings) {
+    let mut settings = background.settings.clone();
+    settings.overlays = overlays;
+    background.change(settings);
+}
+
+/// The page of the dashboard about the subject of an overlay.
+fn about(kind: OverlayKind) -> Destination {
+    match kind {
+        OverlayKind::Cpu => Destination::metric(Metric::Cpu),
+        OverlayKind::Gpu => Destination::metric(Metric::Gpu),
+        OverlayKind::Memory => Destination::metric(Metric::Memory),
+        OverlayKind::Network => Page::Dashboard(Tab::Network).into(),
+        OverlayKind::Inspector => Page::Dashboard(Tab::Applications).into(),
     }
 }
 
@@ -180,7 +215,7 @@ impl Surfaces {
 const GAP: f32 = 8.0;
 
 /// The place for an overlay of `size` points beside a clicked metric, in points.
-fn beside(anchor: &Anchor, size: egui::Vec2) -> egui::Rect {
+pub fn beside(anchor: &Anchor, size: egui::Vec2) -> egui::Rect {
     let scale = anchor.scale;
     let pixels = |points: f32| (points * scale).round() as i32;
     let place = place_overlay(
