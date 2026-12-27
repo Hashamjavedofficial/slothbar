@@ -165,8 +165,6 @@ struct Shared<'a> {
 pub struct Overlays {
     demand: Demand,
     windows: Vec<Window>,
-    /// How many windows were opened so far. Two pinned inspectors need different identities.
-    opened: u64,
     preferences: OverlaySettings,
     saved: OverlaySettings,
     apps: Apps,
@@ -184,7 +182,6 @@ impl Overlays {
         Self {
             demand,
             windows: Vec::new(),
-            opened: 0,
             saved: preferences.clone(),
             preferences,
             apps: Apps::default(),
@@ -251,9 +248,8 @@ impl Overlays {
             place.map_or_else(|| self.size_of(kind), |place| place.size()),
             place.map(|place| place.min),
             guards(&self.demand, kind),
-            self.opened,
+            self.free_id(kind),
         );
-        self.opened += 1;
         if let Some(column) = column {
             window.table.sort_by(column);
         }
@@ -292,11 +288,25 @@ impl Overlays {
             size,
             position,
             guards(&self.demand, kind),
-            self.opened,
+            self.free_id(kind),
         );
-        self.opened += 1;
         window.inspect(process, cursor);
         self.windows.push(window);
+    }
+
+    /// An identity that no open window has, because there can be several pinned inspectors.
+    ///
+    /// egui remembers something about every widget of every identity it has seen, so identities
+    /// are used again instead of counted up.
+    fn free_id(&self, kind: OverlayKind) -> ViewportId {
+        let mut number = 0;
+        loop {
+            let id = ViewportId::from_hash_of(("slothbar-overlay", kind, number));
+            if self.windows.iter().all(|window| window.id != id) {
+                return id;
+            }
+            number += 1;
+        }
     }
 
     /// Whether anything is open.

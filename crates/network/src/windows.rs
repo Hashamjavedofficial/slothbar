@@ -307,7 +307,7 @@ impl Owners {
                     entry.pid,
                     ProcessKey {
                         pid: entry.pid,
-                        started_at: entry.started_at(),
+                        start: entry.created,
                     },
                 );
             }

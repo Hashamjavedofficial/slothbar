@@ -407,8 +407,9 @@ fn write_activity(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?;
     let mut process = transaction.prepare_cached(
-        "INSERT INTO process (pid, started_at, name, parent_pid) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (pid, started_at, name) DO UPDATE SET parent_pid = excluded.parent_pid
+        "INSERT INTO process (pid, start, started_at, name, parent_pid)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (pid, start, started_at, name) DO UPDATE SET parent_pid = excluded.parent_pid
          RETURNING id",
     )?;
     let mut insert = transaction.prepare_cached(
@@ -433,7 +434,8 @@ fn write_activity(
             let id: i64 = process.query_row(
                 params![
                     row.process.pid,
-                    integer(row.process.started_at)?,
+                    integer(row.process.start)?,
+                    integer(row.started_at.unwrap_or(0))?,
                     &*row.name,
                     row.parent_pid
                 ],

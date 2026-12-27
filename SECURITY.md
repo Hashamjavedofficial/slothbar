@@ -11,6 +11,7 @@ Only the latest code on `main` is supported until the first release.
 | Data | Where | Contents |
 |---|---|---|
 | Settings | `settings.toml` | Your choices. No secrets |
+| Unreadable settings | A copy next to `settings.toml` | Your earlier file, kept when SlothBar could not read it and you replaced it |
 | Traffic history | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
 | Reading history | `history.db` | Average and highest value per minute of the readings that were being measured, such as processor use, and when the computer was asleep or off. `usage.record_metrics = false` turns the readings off |
 | Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
@@ -19,7 +20,7 @@ Only the latest code on `main` is supported until the first release.
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
 | Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-These files are in a [folder on your computer](README.md#settings-and-data). By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Deleting history from SlothBar also deletes its backups and copies, but not reports. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
 Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history. Two more things are read, used at once and not kept with a process:
 
@@ -36,7 +37,7 @@ SlothBar contacts nobody until you turn on one of the three features below. All 
 
 ### Internet quality checks
 
-Turned on with `quality.enabled` in `settings.toml`, or for one run with `slothbar-cli quality`. Each round makes these connections:
+Turned on in Settings > Network, or for one run with `slothbar-cli quality`. Each round makes these connections:
 
 | Destination | What is sent | Purpose |
 |---|---|---|

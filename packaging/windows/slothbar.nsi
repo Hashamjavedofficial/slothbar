@@ -107,10 +107,18 @@ Section "Uninstall"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
   ${If} ${FileExists} "$LOCALAPPDATA\SlothBar\*.*"
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-      "Also delete SlothBar's settings, usage history and backups? This cannot be undone. Reports that SlothBar saved are kept." \
-      /SD IDNO IDNO keep
+    ; A silent run keeps the data, unless it was started with /DELETEDATA.
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/DELETEDATA" $1
+    ${If} ${Errors}
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
+        "Also delete SlothBar's settings, usage history and backups? This cannot be undone. Reports that SlothBar saved are kept." \
+        /SD IDNO IDNO keep
+    ${EndIf}
     Delete "$LOCALAPPDATA\SlothBar\settings.toml"
+    ; Files that SlothBar could not read, such as settings.unreadable-1.toml.
+    Delete "$LOCALAPPDATA\SlothBar\settings.*.toml"
     Delete "$LOCALAPPDATA\SlothBar\history.db"
     Delete "$LOCALAPPDATA\SlothBar\history.db-shm"
     Delete "$LOCALAPPDATA\SlothBar\history.db-wal"

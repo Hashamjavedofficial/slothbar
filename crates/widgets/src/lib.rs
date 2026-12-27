@@ -1,6 +1,7 @@
 //! Compact metric widgets.
 
 pub mod compact;
+pub mod presets;
 
 use slothbar_core::layout::{Layout, Metric, MetricItem, Placement};
 use slothbar_core::settings::Settings;

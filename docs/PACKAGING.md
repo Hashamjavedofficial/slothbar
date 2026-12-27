@@ -42,7 +42,7 @@ Do not tell users to turn these protections off. Give them the checksum.
 
 ## What stays after removal
 
-Settings and history stay in the [data folder](../README.md#settings-and-data), also after an upgrade. The Windows uninstaller offers to delete them and the backups, and keeps them when it runs silently. Saved reports always stay. It also removes SlothBar's own entry for starting at sign-in. On Linux and macOS that entry stays, so turn it off first. Linux desktops ignore it once the program is gone.
+Settings and history stay in the [data folder](../README.md#settings-and-data), also after an upgrade. The Windows uninstaller offers to delete them and the backups, and keeps them when it runs silently, unless it was started with `/S /DELETEDATA`. Saved reports always stay. It also removes SlothBar's own entry for starting at sign-in. On Linux and macOS that entry stays, so turn it off first. Linux desktops ignore it once the program is gone.
 
 The Windows installer never closes a running copy. It asks the user to quit SlothBar. A silent run stops with exit code 2 instead.
 

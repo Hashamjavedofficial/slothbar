@@ -82,9 +82,17 @@ def main():
         check("leaves other entries alone", reg("query", key, "/v", "SlothBarCheck"))
         reg("delete", key, "/v", "SlothBarCheck", "/f")
     check("keeps settings and history", (data / "settings.toml").is_file())
-    for path in (data / "settings.toml", program / "notes.txt"):
-        path.unlink()
-        path.parent.rmdir()
+    (program / "notes.txt").unlink()
+
+    run(installer, "/S")
+    ours = ["settings.toml", "history.db", "history.db-shm", "history.db-wal", "history.backup.db", "instance.lock"]
+    for name in [*ours, "report.csv"]:
+        (data / name).write_text("test")
+    check("removes itself and the data when told to", run(program / "uninstall.exe", "/S", "/DELETEDATA").returncode == 0)
+    check("removes its folder", wait_for(lambda: not program.exists()))
+    check("deletes everything but reports", wait_for(lambda: {path.name for path in data.iterdir()} == {"report.csv"}))
+    (data / "report.csv").unlink()
+    data.rmdir()
 
 
 if __name__ == "__main__":

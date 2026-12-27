@@ -824,6 +824,28 @@ mod tests {
         assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 
+    #[test]
+    fn a_view_that_opens_again_gets_a_new_value_soon() {
+        let runs = Arc::new(AtomicUsize::new(0));
+        let engine = Engine::builder()
+            .collector(Memory(Arc::clone(&runs)))
+            .sampling(SamplingPolicy {
+                mode: SamplingMode::Custom,
+                custom_millis: [(Topic::Memory, 60_000)].into(),
+                ..SamplingPolicy::default()
+            })
+            .start()
+            .expect("starts");
+        let guard = engine.request(Topic::Memory);
+        eventually("the first run", || runs.load(Ordering::SeqCst) == 1);
+        drop(guard);
+        thread::sleep(Duration::from_millis(50));
+        let _guard = engine.request(Topic::Memory);
+        eventually("a run after opening again", || {
+            runs.load(Ordering::SeqCst) == 2
+        });
+    }
+
     struct BadHooks(Arc<AtomicUsize>);
     impl Collector for BadHooks {
         fn topic(&self) -> Topic {

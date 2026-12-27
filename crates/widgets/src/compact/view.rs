@@ -25,6 +25,12 @@ struct Shown {
     texture: TextureHandle,
 }
 
+impl std::fmt::Debug for StripView {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("StripView").finish_non_exhaustive()
+    }
+}
+
 impl StripView {
     /// Shows `cells` and returns the metric that was clicked or activated by keyboard.
     ///
@@ -60,14 +66,17 @@ impl StripView {
             let corner = whole.min + Vec2::new(*x as f32, *y as f32) / points;
             let area =
                 Rect::from_min_size(corner, Vec2::new(*width as f32, *height as f32) / points);
-            let response = ui.interact(area, ui.scope_id().with(("strip", metric)), Sense::click());
+            let mut response =
+                ui.interact(area, ui.scope_id().with(("strip", metric)), Sense::click());
+            let cell = cells.iter().find(|cell| cell.item.metric == *metric);
             response.widget_info(|| {
-                let name = cells
-                    .iter()
-                    .find(|cell| cell.item.metric == *metric)
-                    .map_or("", |cell| cell.name.as_str());
+                let name =
+                    cell.map_or_else(String::new, |cell| format!("{}, open details", cell.name));
                 WidgetInfo::labeled(egui::Role::Button, true, name)
             });
+            if let Some(cell) = cell.filter(|cell| !cell.available) {
+                response = response.on_hover_text(&cell.name);
+            }
             if response.hovered() {
                 interaction.hovered = Some(*metric);
             }

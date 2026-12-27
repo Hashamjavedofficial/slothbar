@@ -175,6 +175,13 @@ fn speed_classes_at(devices: &Path) -> Option<Vec<u32>> {
     (!capacities.is_empty()).then_some(capacities)
 }
 
+/// How many processors the system uses. Unlike the standard library's answer, this does not shrink
+/// when this program may run on only some of them.
+pub(crate) fn online() -> Option<usize> {
+    let text = fs::read_to_string("/sys/devices/system/cpu/online").ok()?;
+    Some(parse_list(text.trim())?.len()).filter(|count| *count > 0)
+}
+
 /// Reads a list such as `0-3,8`.
 fn parse_list(text: &str) -> Option<Vec<usize>> {
     let mut found = Vec::new();

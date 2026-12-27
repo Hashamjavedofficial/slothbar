@@ -241,7 +241,13 @@ fn fetch<A: std::str::FromStr>(url: &str, family: IpFamily) -> Reading<A> {
             .with_recovery("Correct it in Settings")
             .into();
     }
-    let response = http::agent(LIMIT, family).get(url).call();
+    // The service may redirect, but not to an address without encryption.
+    let response = http::agent(LIMIT, family)
+        .get(url)
+        .config()
+        .https_only(true)
+        .build()
+        .call();
     let mut response = match response {
         Ok(response) => response,
         Err(_) if family == IpFamily::Ipv6Only => {

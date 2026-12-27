@@ -123,8 +123,8 @@ mod source {
 
     impl super::Lookup for Applications {
         fn find(&mut self, process: ProcessKey) -> Arc<AppDetails> {
-            let executable = Process::open(process.pid, process.started_at)
-                .and_then(|process| process.executable());
+            let executable =
+                Process::open(process.pid, process.start).and_then(|process| process.executable());
             let executable = match executable {
                 Ok(executable) => executable,
                 Err(error) => return Arc::new(unknown(&error)),
@@ -213,7 +213,7 @@ mod tests {
     }
 
     fn key(pid: u32) -> ProcessKey {
-        ProcessKey { pid, started_at: 1 }
+        ProcessKey { pid, start: 1 }
     }
 
     #[test]
