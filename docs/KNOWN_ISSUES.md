@@ -19,7 +19,11 @@
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
+| Closing the window quits on desktops without a tray | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| The Windows strip was tested only with a stand-in taskbar | It may look or behave differently on a real one | Tests on real Windows 11 |
+| A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
+| The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
+| No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
 | Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
@@ -30,7 +34,7 @@
 | Today's traffic, the period's traffic and the quota in the network overlay are missing | They read "Not reported" | Connect them to recorded history (phase 9) |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays open where the desktop puts them | They are not next to the clicked metric yet | Use the position that the taskbar strip reports |
+| Overlays open beside the metric only from the Windows strip | From the window, and on other systems, the desktop chooses the place | The same for the macOS menu bar and Linux panels where they report a position |
 | Pinned overlays blink when the main window closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 

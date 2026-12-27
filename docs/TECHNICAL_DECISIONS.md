@@ -8,7 +8,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** memory. The first measurement is above the 35 MB background budget, on a software renderer that inflates it. See [PERFORMANCE.md](PERFORMANCE.md).
 
-**Revisit:** before phase 4, by measuring an egui strip against a small native one on real Windows hardware. If egui is over budget, the strip becomes native and egui draws only overlays and the dashboard, created on demand. The engine does not depend on either.
+**Since then:** the Windows strip is drawn without egui, and egui draws only overlays and the dashboard, created on demand. See decision 16.
 
 ## 2. `sysinfo` as the baseline collector (2026-12-27)
 
@@ -72,7 +72,27 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** maintained, licensed under ISC, and the only library found that reads charge, power, capacity and cycles on all three systems. `sysinfo` has no batteries.
 
-## 15. Speed test servers (2026-12-27)
+## 15. The Windows strip is a set of independent windows over free taskbar space (2026-12-27, decision D1, provisional)
+
+**Why:** our own top-level windows change nothing in Explorer, so a fault or a hang stays in SlothBar. They receive `TaskbarCreated` directly, and Explorer's own window structure does not matter. Free space comes from UI Automation, which also knows the parts of the Windows 11 taskbar that have no window of their own.
+
+**Cost:** SlothBar must follow the taskbar itself. It listens to window events from outside Explorer, compares the taskbar's position every second and reads its content again at least every 5 seconds. A new application button can therefore stay covered for up to 5 seconds if Windows reports no event for it.
+
+**Not proven:** the comparison with a child window inside the taskbar (`SetParent`) was not made, because that needs real Windows. The choice rests on the documented risks in [PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md#options-for-the-strip).
+
+**Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
+
+## 16. The strip is drawn in software, without egui (2026-12-27, decision D3, provisional)
+
+**Why:** an open egui window took 49 MB more private memory than the strip in the first comparison, which is more than the whole background budget of 35 MB. The strip uses `vello_cpu` and `skrifa`, which egui already brings in for text, and draws only when something visible changed. Settings shows the same picture, so the preview cannot differ from the taskbar.
+
+**Not proven:** the comparison ran under Wine with software graphics. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-taskbar-strip-under-wine).
+
+## 17. Notifications go through the tray icon (2026-12-27)
+
+**Why:** Windows shows them as ordinary notifications without a package identity or a shortcut in the Start menu, which newer interfaces need. They have no buttons, which SlothBar does not need.
+
+## 18. Speed test servers (2026-12-27)
 
 **Choice:** Measurement Lab's ndt7 test or a LibreSpeed server that the user names. There is no default. The user decides after reading what each server learns.
 
@@ -86,7 +106,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so the first two seconds are left out, in which buffers fill and connections speed up. The plan is compared with the median of several complete tests.
 
-## 16. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
+## 19. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
 
 **Why:** they work without an async runtime ([decision 3](#3-one-thread-per-collector-no-async-runtime-2026-12-27)), and certificates are checked by the operating system, so company certificates and revocations are respected.
 

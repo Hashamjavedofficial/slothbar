@@ -116,13 +116,21 @@ pub fn data_strong(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name(DATA_STRONG.into()))
 }
 
+/// The bundled font files, for surfaces that draw text without egui.
+pub mod font_files {
+    pub static SANS: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf");
+    pub static SANS_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSans-Medium.ttf");
+    pub static CONDENSED: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSansCondensed-Regular.ttf");
+    pub static CONDENSED_SEMIBOLD: &[u8] = include_bytes!("../../../assets/fonts/IBMPlexSansCondensed-SemiBold.ttf");
+}
+
 pub fn install_fonts(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
-    let faces: [(&str, &'static [u8]); 4] = [
-        ("slothbar-ui", include_bytes!("../../../assets/fonts/IBMPlexSans-Regular.ttf")),
-        (MEDIUM, include_bytes!("../../../assets/fonts/IBMPlexSans-Medium.ttf")),
-        (DATA, include_bytes!("../../../assets/fonts/IBMPlexSansCondensed-Regular.ttf")),
-        (DATA_STRONG, include_bytes!("../../../assets/fonts/IBMPlexSansCondensed-SemiBold.ttf")),
+    let faces = [
+        ("slothbar-ui", font_files::SANS),
+        (MEDIUM, font_files::SANS_MEDIUM),
+        (DATA, font_files::CONDENSED),
+        (DATA_STRONG, font_files::CONDENSED_SEMIBOLD),
     ];
     for (name, bytes) in faces {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));

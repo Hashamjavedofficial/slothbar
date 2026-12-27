@@ -3349,9 +3349,14 @@ dependencies = [
 name = "slothbar-platform"
 version = "0.1.0-dev"
 dependencies = [
+ "accesskit",
+ "accesskit_windows",
+ "proptest",
  "serde",
  "slothbar-core",
  "thiserror 2.0.24",
+ "tracing",
+ "windows",
 ]
 
 [[package]]
@@ -3390,7 +3395,10 @@ name = "slothbar-widgets"
 version = "0.1.0-dev"
 dependencies = [
  "egui",
+ "skrifa",
  "slothbar-core",
+ "slothbar-theme",
+ "vello_cpu",
 ]
 
 [[package]]

@@ -75,4 +75,20 @@ If writing fails, up to a day of rows for ten adapters stays in memory and the w
 
 One per collector, one aggregator and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
 
-`Background` in `crates/application` owns the engine, history, settings and tray icon. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.
+`Background` in `crates/application` owns the engine, history, settings, tray icon and taskbar strip. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.
+
+## Windows taskbar
+
+Three parts keep the strip testable without a taskbar:
+
+| Part | Knows | Where |
+|---|---|---|
+| Placement | Which space is free, and which metrics go where or give up detail | `platform::strip`, on every system |
+| Picture | Values, graphs, colors and click areas | `widgets::compact`, on every system |
+| Window | Showing a picture, following Explorer, pointer, keyboard and screen readers | `platform::windows` |
+
+`application::strip` connects them to the engine through `platform::surface::StripContent`. It keeps only the visible metrics measured.
+
+Two threads belong to the shell. One owns the tray icon, the strip windows and a hidden window that receives broadcasts. The other asks Explorer what is on the taskbar, because that call can wait for Explorer.
+
+The strip never places a window inside Explorer and runs no code there. If there is no room, or the taskbar does not answer, metrics move to the floating widget.

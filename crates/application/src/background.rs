@@ -18,6 +18,7 @@ use slothbar_platform::tray::Wake;
 use slothbar_storage::{History, TrafficRecorder, load_settings};
 
 use crate::settings_file::SettingsFile;
+use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
 
 /// How long the tray may be missing before the window opens instead. A desktop takes a few seconds
@@ -40,6 +41,7 @@ struct WakerState {
 struct Pending {
     woken: bool,
     window: Option<egui::Context>,
+    strip: Option<Wake>,
 }
 
 impl Waker {
@@ -52,6 +54,19 @@ impl Waker {
         }
         drop(pending);
         self.shared.changed.notify_all();
+    }
+
+    /// Reports new measurements, which the strip on the taskbar shows too.
+    fn measured(&self) {
+        let strip = self.lock().strip.clone();
+        if let Some(refresh) = strip {
+            refresh();
+        }
+        self.wake();
+    }
+
+    fn set_strip(&self, refresh: Option<Wake>) {
+        self.lock().strip = refresh;
     }
 
     /// Sets the window that repaints on a change.
@@ -114,6 +129,7 @@ pub struct Background {
     /// Wakes the window or `main`.
     pub waker: Waker,
     tray: Option<TrayIcon>,
+    strip: Option<TaskbarStrip>,
     instance: Option<Box<dyn Instance>>,
     paused: bool,
     settings_file: Option<SettingsFile>,
@@ -168,7 +184,7 @@ impl Background {
             .collectors(slothbar_hardware::all())
             .collectors(slothbar_network::all(&network))
             .on_battery(slothbar_hardware::on_battery)
-            .on_change(move || on_change.wake());
+            .on_change(move || on_change.measured());
         if let Some(directory) = &directory {
             match open_history(directory) {
                 Ok(history) => {
@@ -207,6 +223,7 @@ impl Background {
             notice: (!notices.is_empty()).then(|| notices.join(" ")),
             waker,
             tray: None,
+            strip: None,
             instance: only,
             paused: false,
             _speed_tests: speed_tests,
@@ -224,6 +241,31 @@ impl Background {
         }
     }
 
+    /// Puts the readings on the taskbar, where the system allows it.
+    pub fn show_strip(&mut self) {
+        if self.strip.is_some() {
+            return;
+        }
+        match TaskbarStrip::new(
+            &self.engine,
+            Arc::clone(&self.clock),
+            &self.settings,
+            self.waker.as_wake(),
+        ) {
+            Ok(strip) => {
+                self.waker.set_strip(Some(strip.refresher()));
+                self.strip = Some(strip);
+            }
+            Err(error @ ShellError::Unsupported(_)) => tracing::info!(%error, "no taskbar strip"),
+            Err(error) => tracing::warn!(%error, "no taskbar strip"),
+        }
+    }
+
+    /// The readings on the taskbar, if the system has them.
+    pub fn strip(&self) -> Option<&TaskbarStrip> {
+        self.strip.as_ref()
+    }
+
     /// Whether the user can bring SlothBar back after its window closes.
     pub fn tray_available(&self) -> bool {
         self.tray.as_ref().is_some_and(TrayIcon::available)
@@ -236,6 +278,7 @@ impl Background {
         if let Some(tray) = &mut self.tray {
             requests = tray.poll();
         }
+        self.poll_strip(&mut requests);
         let was_paused = self.paused;
         requests.retain(|request| {
             let toggle = *request == Request::TogglePause;
@@ -245,6 +288,9 @@ impl Background {
         });
         if self.paused != was_paused {
             self.engine.set_paused(self.paused);
+            if let Some(strip) = &self.strip {
+                strip.set_paused(self.paused);
+            }
         }
         if let Some(instance) = &mut self.instance
             && instance.open_requested()
@@ -260,6 +306,21 @@ impl Background {
             );
         }
         requests
+    }
+
+    fn poll_strip(&mut self, requests: &mut Vec<Request>) {
+        let Some(strip) = &mut self.strip else {
+            return;
+        };
+        requests.append(&mut strip.poll());
+        let moved = strip.take_moved();
+        if let Some(position) = moved {
+            self.settings.layout.floating.position = Some(position);
+        }
+        strip.set_settings(&self.settings);
+        if moved.is_some() {
+            self.save_settings();
+        }
     }
 
     /// Waits without a window until the user asks for something other than pausing. Asks to open
@@ -296,6 +357,8 @@ impl Background {
 
     /// Stops measuring, saves what was counted and removes the tray icon.
     pub fn shutdown(self) {
+        self.waker.set_strip(None);
+        drop(self.strip);
         drop(self.tray);
         drop(self.settings_file);
         self.engine.shutdown(Duration::from_secs(2));

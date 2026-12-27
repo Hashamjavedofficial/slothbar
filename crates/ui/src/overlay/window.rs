@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use egui::{
-    CursorIcon, Key, Modifiers, Pos2, Rect, ResizeDirection, Sense, Ui, Vec2, ViewportClass,
-    ViewportCommand, ViewportId, pos2, vec2,
+    CursorIcon, Key, Modifiers, Pos2, Rangef, Rect, ResizeDirection, Sense, Ui, Vec2,
+    ViewportClass, ViewportCommand, ViewportId, pos2, vec2,
 };
 use slothbar_core::overlay::{HistoryRange, OverlayKind, OverlayPreferences, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
@@ -43,8 +43,8 @@ pub(crate) struct Window {
     pub reopened_size: Option<Vec2>,
     /// Where the window is, if the desktop tells.
     pub outer_rect: Option<Rect>,
-    /// The left edge of the window's display.
-    pub monitor_left: f32,
+    /// The left and right edge of the window's display.
+    pub monitor: Option<Rangef>,
     pub focused: bool,
     pub was_focused: bool,
     pub focus_requested: bool,
@@ -86,7 +86,7 @@ impl Window {
             size: None,
             reopened_size: None,
             outer_rect: None,
-            monitor_left: 0.0,
+            monitor: None,
             focused: false,
             was_focused: false,
             focus_requested: true,
@@ -191,7 +191,8 @@ impl Window {
                 && monitor.x > 0.0
             {
                 // Displays of one width side by side. Only used to choose a side for the inspector.
-                self.monitor_left = (outer.center().x / monitor.x).floor() * monitor.x;
+                let left = (outer.center().x / monitor.x).floor() * monitor.x;
+                self.monitor = Some(Rangef::new(left, left + monitor.x));
             }
             if viewport.close_requested() {
                 self.closing = true;

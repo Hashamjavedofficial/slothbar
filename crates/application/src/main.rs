@@ -4,9 +4,11 @@
 mod app;
 mod background;
 mod settings_file;
+mod strip;
 mod surfaces;
 mod tray;
 mod tray_image;
+mod tray_sloth;
 
 use std::cell::RefCell;
 use std::error::Error;
@@ -22,6 +24,7 @@ use crate::surfaces::Surfaces;
 use crate::tray::Request;
 
 fn main() -> ExitCode {
+    slothbar_platform::prepare_process();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_env("SLOTHBAR_LOG").unwrap_or_else(|_| EnvFilter::new("warn")),
@@ -53,6 +56,7 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
         run_window(&background, &surfaces, !in_background).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
+        background.borrow_mut().show_strip();
         run_windows(&background, &surfaces, in_background)
     };
     surfaces
@@ -71,6 +75,7 @@ fn run_windows(
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut main_window = !in_background;
     loop {
+        let mut closed_a_window = false;
         // Pinned overlays stay when the main window closes, and move to an event loop of their
         // own.
         while main_window || surfaces.borrow().is_open() {
@@ -78,21 +83,26 @@ fn run_windows(
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
+            closed_a_window = true;
             match ending {
                 Ending::Quit => return Ok(()),
                 Ending::Closed => main_window = false,
                 Ending::OpenMain => main_window = true,
             }
         }
-        if !background.borrow().tray_available() {
+        // At sign-in the tray can take a while to appear, and `wait` allows for that.
+        if closed_a_window && !background.borrow().tray_available() {
             return Ok(());
         }
         let requests = background.borrow_mut().wait();
         for request in requests {
             match request {
                 Request::Quit => return Ok(()),
-                Request::Overlay(metric) => {
-                    let opened = surfaces.borrow_mut().activate(metric, &background.borrow());
+                Request::Overlay(metric, place) => {
+                    let opened =
+                        surfaces
+                            .borrow_mut()
+                            .activate(metric, place, &background.borrow());
                     main_window |= !opened;
                 }
                 Request::Open | Request::Settings => main_window = true,
