@@ -38,7 +38,7 @@ If you change `assets/themes/tokens.json` or `scripts/brand/icons.py`, run `pyth
 - Nothing may contact the network unless the user turned it on. Add every connection to the list in [SECURITY.md](SECURITY.md).
 - The application must work without administrator rights.
 - No code may be injected into another process.
-- Unsafe code is denied by default. If a system API needs it, allow it for one small module, say why each block is sound, and point it out in the pull request.
+- Unsafe code is denied by default. Windows calls for measurements go in `crates/native`. If another system API needs unsafe code, allow it for one small module. Always say why each block is sound, and point it out in the pull request.
 - Leave host names, addresses, user names and local paths out of logs, tests, issues and screenshots.
 
 ## Dependencies

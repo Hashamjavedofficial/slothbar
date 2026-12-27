@@ -20,6 +20,7 @@ flowchart LR
 | `collectors` | CPU, memory, disk and process collectors | Know about views |
 | `network` | Adapter collection, classification and selection | |
 | `hardware` | GPU, sensor and battery providers | Write to hardware |
+| `native` | Safe wrappers over Windows calls. The only crate with unsafe code for measurements | Decide what a value means, or write to hardware |
 | `storage` | SQLite schema, traffic recorder, settings file | Decide what a total means |
 | `analytics` | Summaries, and later billing periods, quotas and forecasts | Read a clock, file or database |
 | `notifications` | Alert identity, deduplication and delivery contract | |
@@ -30,7 +31,7 @@ flowchart LR
 | `cli` | `slothbar-cli` | |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
-Dependencies point towards `core`. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`.
+Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`.
 
 System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
 
