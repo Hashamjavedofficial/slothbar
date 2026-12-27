@@ -123,6 +123,8 @@ Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubunt
 |---|---|---|
 | As it is, 5 runs | 1.30% to 1.43% | 286 to 306 |
 | Measuring at the same moment, 4 runs | 0.50% to 0.53% | 90 to 92 |
+| Repeated on a newer version (3f24fdc), as it is, 3 runs | 1.29% to 1.40% | 258 to 273 |
+| The same version, measuring at the same moment, 3 runs | 0.53% to 0.54% | 82 to 86 |
 
 **Start and overlays**
 
