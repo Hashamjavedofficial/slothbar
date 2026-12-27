@@ -65,6 +65,9 @@ The rules for deleting old history, checked again after their correction. Linux 
 
 - A cleanup of such a copy that was killed was never repeated, its journal stayed after deleting all history, and a few names stayed readable in unused parts of the file. The cleaned copy is now prepared in a file of its own. Killed 180 times, 177 of them halfway, and then left alone once, every copy was clean and whole.
 - The random calendars found one more case in a later run: if SlothBar was first used with a wrong date and that date came back, recent history was deleted. A new history now begins without a trusted date.
+- A restore that was killed left an unfinished copy with the names of programs. Such files are now deleted at the start.
+
+The tests of history, reports and periods also passed as Windows programs under Wine 9: 83 passed, 0 failed. Wine is not Windows, so a real computer has still to confirm it.
 
 **Not tested:** Windows, macOS and a real computer whose clock is changed.
 

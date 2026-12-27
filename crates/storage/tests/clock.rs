@@ -315,3 +315,27 @@ fn deleting_history_removes_the_journal_of_a_copy() {
     assert!(!copy.exists());
     assert!(!journal.exists(), "the journal stays");
 }
+
+/// A restore that is killed leaves the unfinished copy of the history, with everything in it.
+#[test]
+fn an_unfinished_copy_does_not_keep_application_history() {
+    let folder = tempfile::tempdir().expect("creates a directory");
+    let path = folder.path().join("history.db");
+    let recorder = record_applications(History::open(&path).expect("opens"));
+    recorder
+        .with_history(History::back_up)
+        .expect("makes a backup");
+    drop(recorder);
+    let unfinished = path.with_file_name("history.before-restore.db.new");
+    fs::copy(path.with_file_name("history.backup.db"), &unfinished).expect("copies");
+
+    let mut recorder = Recorder::new(History::open(&path).expect("opens"), SessionId(3));
+    let mut monotonic = 0;
+    run(&mut recorder, &mut monotonic, NOW + 8 * DAY, 200);
+    let mentions = fs::read(&unfinished).is_ok_and(|bytes| {
+        bytes
+            .windows("telling-name".len())
+            .any(|part| part == b"telling-name")
+    });
+    assert!(!mentions, "the unfinished copy keeps the names of programs");
+}

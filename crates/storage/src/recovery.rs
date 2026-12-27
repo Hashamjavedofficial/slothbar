@@ -285,6 +285,18 @@ pub(crate) fn copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(copies)
 }
 
+/// Removes copies that were never finished, because the program stopped while it wrote them. Call
+/// this before anything writes a copy.
+pub(crate) fn remove_unfinished_copies(database: &Path) -> Result<(), StorageError> {
+    for copy in copies(database)? {
+        let name = copy.to_string_lossy();
+        if name.ends_with(".new") || name.ends_with(".new-journal") {
+            remove_if_present(&copy)?;
+        }
+    }
+    Ok(())
+}
+
 /// The copies made before a restore or an update, which stay until the user deletes history.
 pub(crate) fn intact_copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut copies = copies(database)?;
