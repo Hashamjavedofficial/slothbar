@@ -12,7 +12,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 slothbar-core.workspace = true
+tungstenite.workspace = true
+ureq.workspace = true
 
 [target.'cfg(not(windows))'.dependencies]
 socket2.workspace = true

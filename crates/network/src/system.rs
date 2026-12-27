@@ -101,7 +101,7 @@ fn routed_interfaces() -> Option<Vec<String>> {
     None
 }
 
-pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
+pub(crate) fn read_details(_wifi_name: bool) -> Result<AdapterDetailsSample, CollectorError> {
     let networks = Networks::new_with_refreshed_list().map_err(classify)?;
     let mut adapters: Vec<_> = networks
         .iter()
@@ -137,6 +137,11 @@ pub(crate) fn read_details() -> Result<AdapterDetailsSample, CollectorError> {
             dns_servers().map(|servers| servers.iter().map(|server| server.ip()).collect()),
         ),
     })
+}
+
+/// Whether the connection is paid by volume, or `None` if unknown.
+pub(crate) fn metered() -> Option<bool> {
+    None
 }
 
 pub(crate) fn link_state() -> Result<LinkState, CollectorError> {

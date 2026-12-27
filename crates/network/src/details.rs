@@ -1,4 +1,6 @@
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use slothbar_core::{Collector, CollectorError, Payload, Timestamp, Topic};
 
@@ -8,7 +10,29 @@ use crate::system;
 ///
 /// These are personal data. They are read only while a view shows them and are never stored.
 #[derive(Debug, Default)]
-pub struct AdapterDetailsCollector(());
+pub struct AdapterDetailsCollector {
+    wifi_name: SharedWifiName,
+}
+
+/// Whether to read the name of the Wi-Fi network, shared so that a change applies to the next
+/// sample.
+#[derive(Clone, Debug, Default)]
+pub struct SharedWifiName(Arc<AtomicBool>);
+
+impl SharedWifiName {
+    /// Turns the name on or off.
+    pub fn set(&self, wanted: bool) {
+        self.0.store(wanted, Ordering::Relaxed);
+    }
+}
+
+impl AdapterDetailsCollector {
+    /// Creates a collector that follows the user's choice about the Wi-Fi name.
+    #[must_use]
+    pub fn new(wifi_name: SharedWifiName) -> Self {
+        Self { wifi_name }
+    }
+}
 
 impl Collector for AdapterDetailsCollector {
     fn topic(&self) -> Topic {
@@ -16,7 +40,7 @@ impl Collector for AdapterDetailsCollector {
     }
 
     fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
-        system::read_details().map(Payload::from)
+        system::read_details(self.wifi_name.0.load(Ordering::Relaxed)).map(Payload::from)
     }
 }
 
@@ -40,7 +64,7 @@ mod tests {
 
     #[test]
     fn details_and_counters_agree_on_identity_and_kind() {
-        let details = system::read_details().expect("lists adapters");
+        let details = system::read_details(true).expect("lists adapters");
         let counters = SystemInterfaces::default().read().expect("lists adapters");
         assert!(!counters.is_empty(), "every system has a loopback adapter");
         for interface in counters {

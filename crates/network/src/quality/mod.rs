@@ -22,6 +22,7 @@ use slothbar_core::{
 };
 
 use crate::details::LinkState;
+use crate::speed::TestRunning;
 use probe::{Outcome, Prober, SystemProber};
 use verdict::{Evidence, Gateway, Verdicts};
 
@@ -71,6 +72,8 @@ pub struct QualityCollector {
     /// Gateways through which a target has answered. `None` stands for an unknown one.
     open_gateways: HashSet<Option<IpAddr>>,
     verdicts: Verdicts,
+    test_running: TestRunning,
+    latest: Option<QualitySample>,
 }
 
 /// Recent results of one target.
@@ -96,14 +99,18 @@ struct Finding {
 }
 
 impl QualityCollector {
-    /// Creates a collector that probes the real network once `settings` allow it.
+    /// Creates a collector that probes the real network once `settings` allow it, except while a
+    /// speed test is running.
     #[must_use]
-    pub fn new(settings: SharedQuality) -> Self {
-        Self::with(
-            settings,
-            Arc::new(SystemProber),
-            Box::new(crate::system::link_state),
-        )
+    pub fn new(settings: SharedQuality, test_running: TestRunning) -> Self {
+        Self {
+            test_running,
+            ..Self::with(
+                settings,
+                Arc::new(SystemProber),
+                Box::new(crate::system::link_state),
+            )
+        }
     }
 
     fn with(settings: SharedQuality, prober: Arc<dyn Prober>, read_link: ReadLink) -> Self {
@@ -115,6 +122,8 @@ impl QualityCollector {
             responsive_gateways: HashSet::new(),
             open_gateways: HashSet::new(),
             verdicts: Verdicts::default(),
+            test_running: TestRunning::default(),
+            latest: None,
         }
     }
 
@@ -295,7 +304,18 @@ impl Collector for QualityCollector {
                     .to_owned(),
             ));
         }
-        Ok(self.sample(now, &settings).into())
+        // A speed test fills the connection, so probes would show delays and losses of its making.
+        if let (true, Some(latest)) = (self.test_running.get(), &self.latest) {
+            self.verdicts.skip(now);
+            return Ok(QualitySample {
+                explanation: "Checks are paused while a speed test runs".to_owned(),
+                ..latest.clone()
+            }
+            .into());
+        }
+        let sample = self.sample(now, &settings);
+        self.latest = Some(sample.clone());
+        Ok(sample.into())
     }
 
     /// Checks a failure again soon, so that a real outage is confirmed within seconds.
@@ -306,6 +326,7 @@ impl Collector for QualityCollector {
     fn suspend(&mut self) {
         self.verdicts.interrupt();
         self.windows.clear();
+        self.latest = None;
     }
 }
 

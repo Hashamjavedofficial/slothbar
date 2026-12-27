@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
-use slothbar_network::{SharedQuality, SharedSelection};
+use slothbar_network::{Shared, SpeedTester};
 use slothbar_platform::ShellError;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
@@ -112,8 +112,11 @@ pub struct Background {
     instance: Option<Box<dyn Instance>>,
     paused: bool,
     // Topics that do not depend on a window. The tray shows the transfer rate and history records
-    // it. Outages are found only while the quality checks run, if the user turned those on.
+    // it. Outages and address changes are found only while those checks run, if the user turned
+    // them on.
     _demand: Vec<DemandGuard>,
+    // Runs scheduled tests. The dashboard will start tests and show results through it.
+    _speed_tests: SpeedTester,
 }
 
 impl Background {
@@ -143,17 +146,15 @@ impl Background {
                 })
             });
 
-        let selection = SharedSelection::default();
-        selection.set(settings.network.clone());
-        let quality = SharedQuality::default();
-        quality.set(settings.quality.clone());
+        let network = Shared::default();
+        network.set(&settings);
         let on_change = waker.clone();
         let mut builder = Engine::builder()
             .clock(Arc::clone(&clock))
             .sampling(settings.sampling.clone())
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
-            .collectors(slothbar_network::all(selection, quality))
+            .collectors(slothbar_network::all(&network))
             .on_change(move || on_change.wake());
         if let Some(directory) = &directory {
             match open_history(directory) {
@@ -165,8 +166,18 @@ impl Background {
             }
         }
         let engine = builder.start()?;
+        let on_change = waker.clone();
+        let speed_tests = SpeedTester::new(
+            Arc::clone(&clock),
+            network.test_running.clone(),
+            &[],
+            move || on_change.wake(),
+            // Results stay in memory until the history has a place for them.
+            |_| {},
+        );
+        speed_tests.set(settings.speed_test.clone());
         let demand = std::iter::once(Topic::Network)
-            .chain(settings.quality.enabled.then_some(Topic::Quality))
+            .chain(Shared::background_topics(&settings))
             .map(|topic| engine.request(topic))
             .collect();
         Ok(Some(Self {
@@ -178,6 +189,7 @@ impl Background {
             tray: None,
             instance: only,
             paused: false,
+            _speed_tests: speed_tests,
             _demand: demand,
         }))
     }

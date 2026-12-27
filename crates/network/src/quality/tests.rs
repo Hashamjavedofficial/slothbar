@@ -310,3 +310,23 @@ fn the_number_of_targets_is_limited() {
     let sample = harness.round(Broken::default());
     assert_eq!(sample.targets.len(), QualitySettings::MAX_TARGETS);
 }
+
+#[test]
+fn checks_pause_during_a_speed_test_without_ending_the_uptime() {
+    let mut harness = Harness::new();
+    let before = harness.round(Broken::default());
+    let sent = harness.network.sent.load(Ordering::SeqCst);
+
+    harness.collector.test_running.set(true);
+    // Longer than the time after which missing rounds count as a gap in monitoring.
+    for _ in 0..12 {
+        let paused = harness.round(Broken::default());
+        assert!(paused.explanation.contains("speed test"));
+    }
+    assert_eq!(harness.network.sent.load(Ordering::SeqCst), sent);
+
+    harness.collector.test_running.set(false);
+    let after = harness.round(Broken::default());
+    assert_eq!(after.up_since, before.up_since);
+    assert!(!after.explanation.contains("speed test"));
+}
