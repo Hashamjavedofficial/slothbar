@@ -1,0 +1,625 @@
+//! Draws whole surfaces without a window and uses them through what assistive technology sees.
+
+use std::time::Duration;
+
+use egui::accesskit::Node;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use slothbar_core::activity::ActivityLog;
+use slothbar_core::layout::Metric;
+use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind, OverlaySettings};
+use slothbar_core::sample::ProcessKey;
+use slothbar_core::settings::Settings;
+use slothbar_core::{
+    Demand, ObservationSink, Payload, Reading, Snapshot, Timestamp, Topic, Update,
+};
+use slothbar_theme::{Density, Mode};
+
+use super::{Action, DataUsage, Inputs, Overlays, Series};
+
+#[path = "../../examples/sample/mod.rs"]
+mod sample;
+
+const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
+const CHROME: u32 = 8_832;
+
+fn chrome() -> ProcessKey {
+    sample::key(CHROME, 221)
+}
+
+/// A screen that shows the overlays and remembers what is on it.
+struct Screen {
+    ctx: egui::Context,
+    demand: Demand,
+    overlays: Overlays,
+    settings: Settings,
+    activity: Option<ActivityLog>,
+    snapshot: Snapshot,
+    now: Timestamp,
+    actions: Vec<Action>,
+    nodes: Vec<Node>,
+}
+
+impl Screen {
+    fn new() -> Self {
+        let ctx = egui::Context::default();
+        slothbar_theme::install_fonts(&ctx);
+        slothbar_theme::apply(&ctx, Mode::Light, Density::Compact, true);
+        ctx.enable_accesskit();
+        let demand = Demand::default();
+        let now = sample::at(Duration::ZERO);
+        Self {
+            ctx,
+            overlays: Overlays::new(demand.clone(), OverlaySettings::default()),
+            demand,
+            settings: Settings::default(),
+            activity: None,
+            snapshot: sample::snapshot(now),
+            now,
+            actions: Vec::new(),
+            nodes: Vec::new(),
+        }
+    }
+
+    fn open(metric: Metric) -> Self {
+        let mut screen = Self::new();
+        screen.click_metric(metric);
+        screen
+    }
+
+    fn inspecting(process: ProcessKey) -> Self {
+        let mut screen = Self::new();
+        screen.overlays.inspect(process);
+        screen.frame(Vec::new());
+        screen.frame(Vec::new());
+        screen
+    }
+
+    fn click_metric(&mut self, metric: Metric) {
+        assert!(self.overlays.activate(metric, None, self.now));
+        // The second frame has settled positions.
+        self.frame(Vec::new());
+        self.frame(Vec::new());
+    }
+
+    fn frame(&mut self, events: Vec<Event>) {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))),
+            time: Some(self.now.monotonic.as_secs_f64()),
+            events,
+            ..RawInput::default()
+        };
+        self.now.monotonic += Duration::from_millis(16);
+        let history = |series: &Series| {
+            (-600..0)
+                .map(|second| {
+                    let mut at = sample::at(Duration::ZERO);
+                    at.monotonic -= Duration::from_secs(-second as u64);
+                    let middle = match series {
+                        Series::Metric(Metric::Download | Metric::Upload) => 1_000_000.0,
+                        _ => 30.0,
+                    };
+                    (at, sample::wave(second as f64, middle, middle / 5.0, 0.0))
+                })
+                .collect()
+        };
+        let usage = DataUsage::default();
+        let inputs = Inputs {
+            snapshot: &self.snapshot,
+            now: self.now,
+            settings: &self.settings,
+            mode: Mode::Light,
+            density: Density::Compact,
+            history: &history,
+            activity: self.activity.as_ref(),
+            catalog: None,
+            usage: &usage,
+        };
+        let (overlays, actions) = (&mut self.overlays, &mut self.actions);
+        let mut output = self.ctx.run_ui(input, |ui| {
+            actions.extend(overlays.show(ui.ctx(), &inputs));
+        });
+        // Nothing here has a texture to update.
+        output.textures_delta.clear();
+        if let Some(update) = output.platform_output.accesskit_update {
+            self.nodes = update.nodes.into_iter().map(|(_, node)| node).collect();
+        }
+    }
+
+    /// Takes a new sample `seconds` later, changed by `change`.
+    fn advance(&mut self, seconds: u64, change: impl FnOnce(&mut Snapshot)) {
+        self.now.monotonic += Duration::from_secs(seconds);
+        self.now.unix_millis += seconds.cast_signed() * 1000;
+        self.snapshot = sample::snapshot(self.now);
+        change(&mut self.snapshot);
+        self.frame(Vec::new());
+    }
+
+    fn labels(&self) -> Vec<String> {
+        let text = |node: &Node| node.label().or(node.value()).map(str::to_owned);
+        self.nodes.iter().filter_map(text).collect()
+    }
+
+    fn shows(&self, part: &str) -> bool {
+        self.labels().iter().any(|label| label.contains(part))
+    }
+
+    #[track_caller]
+    fn place(&self, part: &str) -> Rect {
+        let named = |found: &dyn Fn(&str) -> bool| {
+            let node = self
+                .nodes
+                .iter()
+                .find(|node| node.label().is_some_and(found) && node.bounds().is_some());
+            node.and_then(Node::bounds)
+        };
+        let bounds = named(&|label| label == part).or_else(|| named(&|label| label.contains(part)));
+        let Some(bounds) = bounds else {
+            panic!("\"{part}\" is not among {:#?}", self.labels());
+        };
+        Rect::from_min_max(
+            pos2(bounds.x0 as f32, bounds.y0 as f32),
+            pos2(bounds.x1 as f32, bounds.y1 as f32),
+        )
+    }
+
+    #[track_caller]
+    fn click(&mut self, part: &str) {
+        self.click_at(self.place(part).center());
+    }
+
+    fn click_at(&mut self, pos: Pos2) {
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.frame(vec![Event::PointerMoved(pos)]);
+        self.frame(vec![button(true)]);
+        self.frame(vec![button(false)]);
+        self.frame(vec![Event::PointerGone]);
+    }
+
+    fn press(&mut self, key: Key, modifiers: Modifiers) {
+        let event = |pressed| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        self.frame(vec![event(true)]);
+        self.frame(vec![event(false)]);
+    }
+
+    /// Records the sample computer from `seconds` ago until now, as the engine would.
+    fn record_past(&mut self, seconds: u64, change: impl Fn(u64, &mut Snapshot)) {
+        let log = ActivityLog::default();
+        let mut recorder = log.recorder();
+        for ago in (0..=seconds).rev().step_by(2) {
+            let mut at = sample::at(Duration::ZERO);
+            at.monotonic -= Duration::from_secs(ago);
+            let mut snapshot = sample::snapshot(at);
+            change(ago, &mut snapshot);
+            let table = snapshot.processes.reading.value().cloned();
+            let update = Update {
+                topic: Topic::Processes,
+                at,
+                took: Duration::ZERO,
+                result: Ok(Payload::Processes(table.unwrap_or_default())),
+            };
+            assert!(recorder.observe(&update).is_ok());
+        }
+        self.activity = Some(log);
+        self.settings.application_history = true;
+    }
+}
+
+/// Removes every process that `gone` matches from the snapshot.
+fn remove(snapshot: &mut Snapshot, gone: impl Fn(&str) -> bool) {
+    let slot = &mut snapshot.slots.processes;
+    if let Some((at, table)) = slot.last_good.take() {
+        let mut table = (*table).clone();
+        table.processes.retain(|process| !gone(&process.name));
+        let table = std::sync::Arc::new(table);
+        slot.reading = Reading::Available(std::sync::Arc::clone(&table));
+        slot.last_good = Some((at, table));
+    }
+}
+
+#[test]
+fn every_overlay_opens_with_a_reading_and_an_application_list() {
+    for (metric, title, reading) in [
+        (Metric::Download, "Network", "Download 38.4 Mbps"),
+        (Metric::Cpu, "CPU, Example 16-thread CPU", "CPU 24 %"),
+        (Metric::Memory, "RAM, 16 GiB installed", "RAM 59 %"),
+        (Metric::Gpu, "GPU, Example Graphics 4060", "GPU 21 %"),
+    ] {
+        let screen = Screen::open(metric);
+        for part in [
+            title,
+            reading,
+            "Applications, ",
+            "Search",
+            "Updated ",
+            "Pin",
+            "Close",
+        ] {
+            assert!(
+                screen.shows(part),
+                "{metric:?} does not show \"{part}\": {:#?}",
+                screen.labels()
+            );
+        }
+    }
+}
+
+#[test]
+fn opening_and_closing_over_and_over_leaves_no_demand_behind() {
+    let mut screen = Screen::new();
+    for round in 0..40 {
+        let metric = METRICS[round % METRICS.len()];
+        screen.click_metric(metric);
+        assert!(screen.demand.consumers(Topic::Processes) > 0);
+        if round % 3 == 0 {
+            screen.overlays.inspect(chrome());
+            screen.frame(Vec::new());
+        }
+        screen.overlays.close_all();
+        screen.frame(Vec::new());
+        for topic in Topic::ALL.iter().copied() {
+            assert_eq!(screen.demand.consumers(topic), 0, "{topic:?} after {round}");
+        }
+    }
+    assert!(screen.overlays.apps.all.is_empty());
+}
+
+#[test]
+fn a_new_overlay_replaces_the_unpinned_one_and_keeps_pinned_ones() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.click_metric(Metric::Memory);
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Memory));
+    assert_eq!(screen.overlays.windows.len(), 1);
+
+    screen.press(Key::P, Modifiers::COMMAND);
+    assert!(screen.overlays.windows[0].pinned);
+    screen.click_metric(Metric::Gpu);
+    assert_eq!(screen.overlays.windows.len(), 2);
+    // Clicking the metric of a pinned overlay brings it forward and does not close it.
+    screen.click_metric(Metric::Memory);
+    assert_eq!(screen.overlays.windows.len(), 2);
+}
+
+#[test]
+fn losing_the_focus_closes_only_what_is_not_pinned() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.overlays.pin_all();
+    screen.click_metric(Metric::Gpu);
+    for window in &mut screen.overlays.windows {
+        window.was_focused = true;
+    }
+    // The inspector, or any other surface of SlothBar, has the focus.
+    screen.overlays.windows[0].focused = true;
+    screen.overlays.dismiss_unfocused(screen.now);
+    assert!(screen.overlays.windows.iter().all(|window| !window.closing));
+
+    screen.overlays.windows[0].focused = false;
+    screen.overlays.dismiss_unfocused(screen.now);
+    screen.frame(Vec::new());
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Cpu));
+
+    // The click that took the focus was on the same metric, so the overlay stays closed.
+    assert!(screen.overlays.activate(Metric::Gpu, None, screen.now));
+    assert_eq!(screen.overlays.windows.len(), 1);
+    // A later click opens it again.
+    screen.now.monotonic += Duration::from_secs(1);
+    screen.click_metric(Metric::Gpu);
+    assert_eq!(screen.overlays.windows.len(), 2);
+}
+
+#[test]
+fn download_and_upload_share_an_overlay_and_choose_its_order() {
+    let mut screen = Screen::open(Metric::Download);
+    assert_eq!(screen.overlays.windows[0].table.sort, AppColumn::Download);
+    screen.click_metric(Metric::Upload);
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Upload));
+    screen.click_metric(Metric::Upload);
+    assert!(!screen.overlays.is_open());
+}
+
+#[test]
+fn escape_goes_back_one_step_at_a_time() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.overlays.windows[0].table.search = "code".to_owned();
+    screen.click("History");
+    assert!(screen.overlays.windows[0].cursor.is_some());
+
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(screen.overlays.windows[0].table.search.is_empty());
+    assert!(screen.overlays.windows[0].cursor.is_some());
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(screen.overlays.windows[0].cursor.is_none());
+    assert!(!screen.actions.contains(&Action::ReturnFocus));
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(!screen.overlays.is_open());
+    assert!(screen.actions.contains(&Action::ReturnFocus));
+}
+
+#[test]
+fn the_close_button_and_choices_work_and_are_remembered() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.click("15 min");
+    screen.click("Memory");
+    screen.click("Close");
+    assert!(!screen.overlays.is_open());
+    let saved = screen.actions.iter().find_map(|action| match action {
+        Action::SavePreferences(preferences) => Some(preferences.view(OverlayKind::Cpu)),
+        _ => None,
+    });
+    assert!(
+        saved.is_some_and(|view| view.range == HistoryRange::FifteenMinutes
+            && view.sort == AppColumn::Memory
+            && view.descending
+            && view.size.is_none()),
+        "{saved:?}"
+    );
+}
+
+#[test]
+fn searching_and_the_keyboard_reach_the_inspector() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.click("Search applications");
+    screen.frame(vec![Event::Text("chro".to_owned())]);
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Applications, 1 rows"),
+        "{:#?}",
+        screen.labels()
+    );
+    screen.press(Key::ArrowDown, Modifiers::NONE);
+    screen.press(Key::ArrowDown, Modifiers::NONE);
+    assert!(screen.shows("row 1 of 1: chrome"), "{:#?}", screen.labels());
+    screen.press(Key::Enter, Modifiers::NONE);
+    screen.frame(Vec::new());
+    assert!(screen.shows("chrome, 5 child processes, up 3 h 41 min"));
+}
+
+#[test]
+fn the_same_application_opens_from_every_overlay() {
+    for metric in METRICS {
+        let mut screen = Screen::open(metric);
+        screen.click("chrome, ");
+        screen.frame(Vec::new());
+        assert!(
+            screen.shows("chrome, 5 child processes, up 3 h 41 min"),
+            "{metric:?}: {:#?}",
+            screen.labels()
+        );
+        for lane in [
+            "CPU 7",
+            "GPU 5",
+            "Memory 2",
+            "VRAM ",
+            "Disk read ",
+            "Upload 1",
+        ] {
+            assert!(screen.shows(lane), "{lane}: {:#?}", screen.labels());
+        }
+    }
+}
+
+#[test]
+fn a_selected_row_stays_with_its_application() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.press(Key::ArrowDown, Modifiers::NONE);
+    let window = &mut screen.overlays.windows[0];
+    window.table.selected = Some(super::table::RowId {
+        app: chrome(),
+        member: None,
+    });
+    for _ in 0..5 {
+        // The editor closes, so every row below it moves.
+        screen.advance(2, |snapshot| remove(snapshot, |name| name == "Code.exe"));
+        let selected = screen.overlays.windows[0].table.selected;
+        assert_eq!(selected.map(|row| row.app), Some(chrome()));
+    }
+    assert!(screen.shows("of 11: chrome"), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_past_moment_is_never_explained_with_current_applications() {
+    for log in [None, Some(ActivityLog::default())] {
+        let mut screen = Screen::open(Metric::Cpu);
+        screen.activity = log;
+        screen.click("History");
+        assert!(screen.shows("No application history for this time"));
+        assert!(!screen.shows("chrome"), "{:#?}", screen.labels());
+        screen.click("History settings");
+        assert!(screen.actions.contains(&Action::OpenHistorySettings));
+        screen.click("Back to now");
+        assert!(screen.shows("chrome"));
+    }
+}
+
+#[test]
+fn a_past_moment_lists_applications_that_have_closed_since() {
+    let mut screen = Screen::new();
+    // The browser closed 30 seconds ago.
+    screen.record_past(300, |ago, snapshot| {
+        if ago < 30 {
+            remove(snapshot, |name| name == "chrome.exe");
+        }
+    });
+    let gone = |snapshot: &mut Snapshot| remove(snapshot, |name| name == "chrome.exe");
+    gone(&mut screen.snapshot);
+    screen.click_metric(Metric::Cpu);
+    assert!(!screen.shows("chrome"));
+
+    screen
+        .overlays
+        .select(screen.now.monotonic - Duration::from_secs(125));
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    assert!(screen.shows("chrome, "), "{:#?}", screen.labels());
+
+    screen.click("chrome, ");
+    screen.frame(Vec::new());
+    assert!(screen.shows("Closed 3"), "{:#?}", screen.labels());
+    assert!(screen.shows("Ran for 3 h"), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_restarted_application_is_offered_and_never_swapped_in() {
+    let mut screen = Screen::inspecting(chrome());
+    screen.advance(2, |_| {});
+    let restarted = ProcessKey {
+        pid: 20_000,
+        started_at: chrome().started_at + 13_262,
+    };
+    for _ in 0..2 {
+        screen.advance(2, |snapshot| {
+            remove(snapshot, |name| name == "chrome.exe");
+            let slot = &mut snapshot.slots.processes;
+            let Some((at, table)) = slot.last_good.take() else {
+                return;
+            };
+            let mut table = (*table).clone();
+            let mut process = table.processes[0].clone();
+            (process.key, process.name) = (restarted, "chrome.exe".into());
+            table.processes.push(process);
+            let table = std::sync::Arc::new(table);
+            slot.reading = Reading::Available(std::sync::Arc::clone(&table));
+            slot.last_good = Some((at, table));
+        });
+    }
+    assert!(screen.shows("Closed "), "{:#?}", screen.labels());
+    assert!(screen.shows("Its processes have closed"));
+    screen.click("Show the running one");
+    screen.frame(Vec::new());
+    assert!(screen.shows("chrome, 1 process"), "{:#?}", screen.labels());
+    assert!(!screen.shows("Closed "));
+}
+
+#[test]
+fn the_inspector_moves_every_graph_with_one_cursor() {
+    let mut screen = Screen::new();
+    screen.record_past(300, |_, _| {});
+    screen.overlays.inspect(chrome());
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    screen
+        .overlays
+        .select(screen.now.monotonic - Duration::from_secs(125));
+    screen.frame(Vec::new());
+    let before = screen.overlays.windows[0].cursor;
+    // Values of the spike, and of memory, which was recorded without shared pages.
+    assert!(
+        screen.shows("Time, 2 min 5 s ago"),
+        "{:#?}",
+        screen.labels()
+    );
+    assert!(!screen.shows("CPU Not measured"));
+    assert!(!screen.shows("Memory Not measured"));
+
+    let area = screen.place("Time, ");
+    screen.click_at(area.center());
+    let clicked = screen.overlays.windows[0].cursor;
+    assert_ne!(clicked, before);
+    screen.press(Key::ArrowLeft, Modifiers::NONE);
+    let moved = screen.overlays.windows[0].cursor;
+    assert_eq!(
+        clicked.zip(moved).map(|(from, to)| (from - to).as_secs()),
+        Some(1)
+    );
+}
+
+#[test]
+fn missing_permissions_are_explained_and_hide_no_other_value() {
+    let mut screen = Screen::new();
+    screen.snapshot = sample::limited(screen.now);
+    screen.click_metric(Metric::Download);
+    assert!(screen.shows("Download 38.4 Mbps"));
+    assert!(screen.shows("Use per application needs a permission"));
+    assert!(
+        screen.shows("administrators only"),
+        "{:#?}",
+        screen.labels()
+    );
+
+    let mut screen = Screen::new();
+    screen.snapshot = sample::limited(screen.now);
+    screen.click_metric(Metric::Gpu);
+    assert!(
+        screen.shows("does not report how busy it is"),
+        "{:#?}",
+        screen.labels()
+    );
+    assert!(!screen.shows("GPU 0"));
+}
+
+#[test]
+fn privacy_mode_hides_addresses() {
+    let mut screen = Screen::open(Metric::Download);
+    assert!(screen.shows("192.0.2.14"));
+    screen.click("Hide addresses");
+    assert!(screen.actions.contains(&Action::SetPrivacyMode(true)));
+    screen.settings.privacy_mode = true;
+    screen.frame(Vec::new());
+    assert!(!screen.shows("192.0.2"), "{:#?}", screen.labels());
+}
+
+#[test]
+fn quick_actions_of_the_network_overlay_reach_the_application() {
+    for (name, action) in [
+        ("Usage history", Action::OpenUsageHistory),
+        ("Choose adapter", Action::ChooseAdapter),
+        ("Active connections", Action::OpenConnections),
+        ("Data limit", Action::OpenQuota),
+        ("Speed test", Action::OpenSpeedTest),
+    ] {
+        let mut screen = Screen::open(Metric::Download);
+        screen.click("More actions");
+        screen.frame(Vec::new());
+        screen.click(name);
+        assert!(screen.actions.contains(&action), "{name}");
+    }
+}
+
+#[test]
+fn a_graphics_processor_can_be_chosen() {
+    let mut screen = Screen::open(Metric::Gpu);
+    screen.click("Choose graphics processor");
+    screen.frame(Vec::new());
+    screen.click("Example Integrated Graphics");
+    screen.frame(Vec::new());
+    assert!(screen.shows("GPU, Example Integrated Graphics"));
+    assert!(screen.shows("GPU 2 %"));
+}
+
+#[test]
+fn every_surface_draws_at_every_size() {
+    let sizes = [
+        vec2(340.0, 320.0),
+        vec2(420.0, 440.0),
+        vec2(480.0, 520.0),
+        vec2(1000.0, 880.0),
+    ];
+    for size in sizes {
+        for metric in METRICS {
+            let mut screen = Screen::new();
+            let place = Rect::from_min_size(Pos2::ZERO, size);
+            screen.overlays.activate(metric, Some(place), screen.now);
+            screen.frame(Vec::new());
+            screen.frame(Vec::new());
+            assert!(screen.shows("Applications, "), "{metric:?} at {size:?}");
+            let table = screen.place("Applications, ");
+            assert!(table.height() >= 40.0, "{metric:?} at {size:?}: {table:?}");
+        }
+        let mut screen = Screen::new();
+        screen.overlays.inspect(chrome());
+        screen.overlays.windows[0].opening_size = size;
+        screen.frame(Vec::new());
+        screen.frame(Vec::new());
+        assert!(screen.shows("Upload 1"), "{size:?}");
+    }
+}

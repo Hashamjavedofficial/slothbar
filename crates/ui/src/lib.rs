@@ -2,6 +2,8 @@
 //!
 //! Views only read a snapshot. They never collect, query a database or block.
 
+pub mod overlay;
+
 use slothbar_core::layout::Metric;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Reading, Snapshot, Timestamp};

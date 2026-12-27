@@ -16,3 +16,6 @@ egui.workspace = true
 slothbar-core.workspace = true
 slothbar-theme.workspace = true
 slothbar-widgets.workspace = true
+
+[dev-dependencies]
+eframe.workspace = true

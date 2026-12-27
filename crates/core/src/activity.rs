@@ -36,6 +36,9 @@ pub struct ActivityRow {
     pub cpu: Option<f32>,
     /// Resident memory in bytes.
     pub memory: u64,
+    /// Memory in bytes that no other process shares.
+    #[serde(default)]
+    pub private_memory: Option<u64>,
     /// Bytes per second read from disk.
     pub disk_read_rate: Option<f64>,
     /// Bytes per second written to disk.
@@ -268,6 +271,7 @@ fn row(
         name: Arc::clone(&process.name),
         cpu: process.cpu.value().copied(),
         memory: process.memory,
+        private_memory: process.private_memory.value().copied(),
         disk_read_rate: process.disk_read_rate.value().copied(),
         disk_write_rate: process.disk_write_rate.value().copied(),
         gpu: engines
