@@ -9,6 +9,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::Layout;
+use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
 use crate::source::SourceId;
 use crate::units::UnitFormat;
@@ -46,6 +47,8 @@ pub struct Settings {
     pub quality: QualitySettings,
     /// The taskbar strip.
     pub layout: Layout,
+    /// How each overlay was left.
+    pub overlays: OverlaySettings,
     /// Saved profiles, by unique name.
     pub profiles: Vec<Profile>,
 }
@@ -55,6 +58,7 @@ impl Settings {
     pub fn normalize(&mut self) {
         self.units.precision = self.units.precision.min(3);
         self.layout.normalize();
+        self.overlays.normalize();
         let mut names: Vec<String> = Vec::new();
         self.profiles.retain_mut(|profile| {
             profile.name = profile.name.trim().to_owned();
@@ -104,6 +108,7 @@ impl Default for Settings {
             network: InterfaceSelection::default(),
             quality: QualitySettings::default(),
             layout: Layout::default(),
+            overlays: OverlaySettings::default(),
             profiles: Vec::new(),
         }
     }

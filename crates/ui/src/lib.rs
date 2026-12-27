@@ -96,7 +96,7 @@ fn processes(ui: &mut egui::Ui, snapshot: &Snapshot, settings: &Settings) {
                     Reading::Available(percent) => format!("{percent:.1}%"),
                     Reading::Unavailable(reason) => missing_text(reason.kind).to_owned(),
                 });
-                ui.monospace(settings.units.bytes(process.memory));
+                ui.monospace(settings.units.memory(process.memory));
                 ui.monospace(process.key.pid.to_string());
                 ui.end_row();
             }

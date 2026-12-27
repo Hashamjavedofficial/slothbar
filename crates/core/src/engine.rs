@@ -17,7 +17,7 @@ use crate::layout::Metric;
 use crate::reading::{Unavailable, UnavailableKind};
 use crate::sampling::SamplingPolicy;
 use crate::snapshot::Snapshot;
-use crate::source::SessionId;
+use crate::source::{SessionId, SourceId};
 
 /// Updates that may wait for the aggregator. Collectors block when it is full, so nothing is lost.
 const QUEUE_CAPACITY: usize = 32;
@@ -200,6 +200,7 @@ impl EngineBuilder {
 pub struct MetricHistory {
     capacity: usize,
     series: Vec<(Metric, History<f64>)>,
+    gpus: Vec<(SourceId, History<f64>)>,
 }
 
 impl MetricHistory {
@@ -207,6 +208,7 @@ impl MetricHistory {
         Self {
             capacity,
             series: Vec::new(),
+            gpus: Vec::new(),
         }
     }
 
@@ -226,6 +228,16 @@ impl MetricHistory {
         self.series
             .iter()
             .find(|(key, _)| *key == metric)
+            .map(|(_, series)| series)
+    }
+
+    /// The utilization of one graphics processor, or `None` if it has never been measured. The
+    /// series for [`Metric::Gpu`] follows whichever device is busiest.
+    #[must_use]
+    pub fn gpu(&self, device: &SourceId) -> Option<&History<f64>> {
+        self.gpus
+            .iter()
+            .find(|(key, _)| key == device)
             .map(|(_, series)| series)
     }
 
@@ -265,6 +277,18 @@ impl MetricHistory {
                 }
             }
             Payload::Gpu(gpu) => {
+                for device in &gpu.devices {
+                    let Some(value) = device.utilization.value() else {
+                        continue;
+                    };
+                    let index = self.gpus.iter().position(|(key, _)| *key == device.id);
+                    let index = index.unwrap_or_else(|| {
+                        self.gpus
+                            .push((device.id.clone(), History::new(self.capacity)));
+                        self.gpus.len() - 1
+                    });
+                    self.gpus[index].1.push(update.at, f64::from(*value));
+                }
                 let busiest = gpu
                     .devices
                     .iter()
@@ -561,7 +585,6 @@ mod tests {
     use crate::reading::Reading;
     use crate::sample::{DiskActivity, DiskActivitySample, MemorySample, StorageCapacitySample};
     use crate::sampling::SamplingMode;
-    use crate::source::SourceId;
 
     fn memory(used: u64) -> MemorySample {
         MemorySample {

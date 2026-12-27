@@ -72,3 +72,5 @@ If writing fails, up to a day of rows for ten adapters stays in memory and the w
 ## Threads
 
 One per collector, one aggregator and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
+
+`Background` in `crates/application` owns the engine, history, settings and tray icon. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.

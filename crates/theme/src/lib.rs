@@ -4,6 +4,7 @@
 //! Paint readings with [`plot`], [`hang_line`], [`cursor`] and [`icon`] so every surface matches.
 
 mod icons;
+mod logo_shapes;
 pub mod tokens;
 
 use std::sync::Arc;
@@ -223,6 +224,61 @@ pub fn icon(painter: &Painter, icon: Icon, left_top: Pos2, size: f32, color: Col
     }
 }
 
+/// The SlothBar mark, centered in `rect`. Pass `awake: false` for paused and empty screens.
+///
+/// Use it at 48 points or more. Below that its lines blur together.
+pub fn logo(painter: &Painter, rect: Rect, p: &Palette, awake: bool) {
+    use logo_shapes as shape;
+
+    let side = rect.width().min(rect.height());
+    if side <= 0.0 {
+        return;
+    }
+    let k = side / 1024.0;
+    let origin = rect.center() - Vec2::splat(side / 2.0);
+    let at = |q: &[f32; 2]| origin + vec2(q[0], q[1]) * k;
+    let all = |points: &[[f32; 2]]| points.iter().map(at).collect::<Vec<Pos2>>();
+    let fill = |points: shape::Points, color: Color32| {
+        painter.add(Shape::convex_polygon(all(points), color, Stroke::NONE));
+    };
+    // egui lines end square, so a dot at each end rounds them off.
+    let line = |points: shape::Points, width: f32, color: Color32| {
+        painter.add(Shape::line(all(points), Stroke::new(width * k, color)));
+        for end in points.first().into_iter().chain(points.last()) {
+            painter.circle_filled(at(end), width * k / 2.0, color);
+        }
+    };
+
+    let dark_background = p.window.intensity() < 0.5;
+    let ink = shape::FOREST;
+    fill(shape::HEAD, if dark_background { shape::MOSS } else { shape::FOREST });
+    fill(shape::FACE, shape::IVORY);
+    for (points, triangles) in shape::STRIPES {
+        let mut mesh = Mesh::default();
+        for q in points {
+            mesh.colored_vertex(at(q), ink);
+        }
+        mesh.indices.extend_from_slice(triangles);
+        painter.add(Shape::mesh(mesh));
+        // Meshes have hard edges. A thin line in the same color smooths them.
+        painter.add(Shape::closed_line(all(points), Stroke::new(1.0, ink)));
+    }
+    if awake {
+        for (eye, color) in [shape::TEAL, shape::AMBER].into_iter().enumerate() {
+            line(shape::GAUGES[eye], shape::EYE_W, ink);
+            line(shape::FILLS[eye], shape::EYE_W, color);
+            line(shape::NEEDLES[eye], shape::NEEDLE, ink);
+            painter.circle_filled(at(&shape::HUBS[eye]), shape::HUB * k, ink);
+        }
+    } else {
+        for lid in shape::LIDS {
+            line(lid, shape::LID_W, ink);
+        }
+    }
+    fill(shape::NOSE, ink);
+    line(shape::SMILE, shape::SMILE_W, ink);
+}
+
 /// Line over a light wash, from zero to `max`. `None` is a missing sample and leaves a visible gap.
 pub fn plot(painter: &Painter, rect: Rect, samples: &[Option<f32>], max: f32, color: Color32) {
     if samples.len() < 2 || max <= 0.0 {
@@ -305,6 +361,56 @@ mod tests {
             assert!(!icon.strokes().is_empty());
             for q in icon.strokes().iter().flat_map(|s| s.iter()) {
                 assert!(q.iter().all(|v| (0.75..=15.25).contains(v)), "{icon:?} {q:?}");
+            }
+        }
+    }
+
+    fn cross(a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> f32 {
+        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    }
+
+    fn area(points: &[[f32; 2]]) -> f32 {
+        (1..points.len() - 1).map(|i| cross(points[0], points[i], points[i + 1])).sum::<f32>() / 2.0
+    }
+
+    #[test]
+    fn logo_outlines_can_be_filled() {
+        for points in [logo_shapes::HEAD, logo_shapes::FACE, logo_shapes::NOSE] {
+            let n = points.len();
+            let turn = area(points).signum();
+            for i in 0..n {
+                let bend = cross(points[i], points[(i + 1) % n], points[(i + 2) % n]);
+                assert!(bend * turn > -1.0, "outline bends inward at {i}: {bend}");
+            }
+        }
+        for (points, triangles) in logo_shapes::STRIPES {
+            let covered: f32 = triangles
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .map(|t| cross(points[t[0] as usize], points[t[1] as usize], points[t[2] as usize]).abs() / 2.0)
+                .sum();
+            let whole = area(points).abs();
+            assert!((covered - whole).abs() < whole * 0.001, "{covered} of {whole}");
+        }
+    }
+
+    #[test]
+    fn logo_paints_inside_its_rect_at_any_size() {
+        let ctx = Context::default();
+        for mode in [Mode::Light, Mode::Dark, Mode::HighContrast] {
+            for (awake, size) in [(true, 0.0), (true, 48.0), (false, 48.0), (false, 400.0)] {
+                let rect = Rect::from_min_size(pos2(20.0, 10.0), vec2(size * 1.5, size));
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    let painter = ui.painter().with_clip_rect(Rect::EVERYTHING);
+                    logo(&painter, rect, mode.palette(), awake);
+                });
+                out.textures_delta.clear();
+                assert_eq!(size == 0.0, out.shapes.is_empty());
+                for s in &out.shapes {
+                    let bounds = s.shape.visual_bounding_rect();
+                    assert!(rect.expand(1.0).contains_rect(bounds), "{mode:?} {size}: {bounds:?}");
+                }
             }
         }
     }

@@ -82,6 +82,17 @@ impl UnitFormat {
         self.scaled(bytes as f64, "B")
     }
 
+    /// Formats an amount of memory, such as `1.5 GiB`. Memory is made and sold in powers of 1024,
+    /// so it always uses binary steps: a computer with 16 GiB never shows as 17.2 GB.
+    #[must_use]
+    pub fn memory(self, bytes: u64) -> String {
+        Self {
+            base: UnitBase::Binary,
+            ..self
+        }
+        .bytes(bytes)
+    }
+
     /// Formats a transfer rate given in bytes per second, such as `32.0 Mbps`.
     #[must_use]
     pub fn rate(self, bytes_per_second: f64) -> String {
@@ -153,6 +164,7 @@ mod tests {
         assert_eq!(binary.bytes(1_572_864), "1.5 MiB");
         assert_eq!(decimal.rate(2_000.0), "2.0 kB/s");
         assert_eq!(decimal.bytes(0), "0 B");
+        assert_eq!(decimal.memory(16 << 30), "16.0 GiB");
     }
 
     #[test]

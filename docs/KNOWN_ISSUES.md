@@ -14,7 +14,7 @@
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Closing the window quits | No background monitoring | Tray icon in phase 4 |
+| Closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
 | Cached and compressed memory, core types and thread counts are "n/a" | Missing detail | Native collectors |
 
 ## Accepted advisory
