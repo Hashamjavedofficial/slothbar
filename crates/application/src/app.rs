@@ -97,6 +97,8 @@ pub struct App {
     full_size: Option<egui::Vec2>,
     /// Whether a benchmark still waits to hear about the first frame.
     reports_first_frame: bool,
+    /// Whether the window existed in an earlier frame, so that its content is on the screen.
+    drawn: bool,
 }
 
 impl App {
@@ -136,6 +138,7 @@ impl App {
             full_size: None,
             reports_first_frame: main_window.is_some()
                 && tracing::enabled!(target: TIMING, tracing::Level::DEBUG),
+            drawn: false,
         };
         if let Some(destination) = main_window {
             app.set_hidden(context, false);
@@ -370,11 +373,12 @@ impl App {
     /// Handles what happened since the last frame.
     fn handle(&mut self, context: &egui::Context) {
         if self.reports_first_frame {
-            // The first frame is on the screen once the second one begins.
-            if context.cumulative_frame_nr() > 0 {
+            if self.drawn {
                 self.reports_first_frame = false;
                 tracing::debug!(target: TIMING, "the first frame is shown");
             } else {
+                // The content is laid out once before the window exists.
+                self.drawn = context.input(|input| input.viewport().title.is_some());
                 context.request_repaint();
             }
         }
@@ -494,7 +498,7 @@ impl App {
     }
 }
 
-/// With the main window, which the graphics driver draws.
+/// On macOS, where one window stays for as long as SlothBar runs.
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
         self.handle(context);
@@ -514,7 +518,8 @@ impl eframe::App for App {
     }
 }
 
-/// Without the main window, only overlays and the floating widget.
+/// Everywhere else. Without the main window there are only overlays and the floating widget, and
+/// nobody sees `ui`.
 impl slothbar_window::Program for App {
     fn frame(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();

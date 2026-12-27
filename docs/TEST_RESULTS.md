@@ -95,6 +95,26 @@ Release builds of commit 6df7c1f6.
 
 **Not tested:** real Windows, with its transparency, focus, memory and opening time. Also Wayland, macOS, a second display and a screen reader.
 
+## 28 December 2026, main window without a graphics driver
+
+**Linux x64** (virtual machine, Xvfb and Openbox), by the author of the change.
+
+| Check | Result |
+|---|---|
+| Timeline, network, hardware, applications, reports and settings pages, light and dark, and the compact form | Drawn correctly, by eye |
+| Clicking, typing in a search field and scrolling | Worked |
+| Resizing 40 times in a row, maximizing, minimizing, and another window in front and gone again | The content was complete each time |
+| Closing with a data plan that was not saved | SlothBar asked, and stayed open until answered |
+| Overlays opened from the floating widget beside the open main window | Shown after 27 to 30 ms. The corners are clean with a compositor (xcompmgr), where OpenGL left them black, and black without one |
+| Main window opened and closed 30 times | Shown every time. Threads, open files and memory level |
+| At 200% on a 3840 × 2160 display | Sharp and complete |
+| Wayland (Weston 13) | Drawn correctly |
+| `scripts/smoke_window.sh` and all tests | Passed |
+
+**Windows build under Wine 9:** the main window opened from a second start, was drawn correctly and had SlothBar's icon. Without a built-in icon file, as in a build straight from the source, Windows chooses the icon.
+
+**Not tested:** real Windows, a screen reader, and a comparison with the OpenGL picture pixel by pixel.
+
 ## 27 December 2026, overlays without a graphics driver
 
 **Linux x64** (virtual machine, Openbox), by the author of the change. The independent check is [above](#27-december-2026-independent-check-of-overlays-without-a-graphics-driver).

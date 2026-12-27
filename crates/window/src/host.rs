@@ -7,14 +7,16 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use egui::epaint::ClippedShape;
 use egui::viewport::ViewportOutput;
 use egui::{
-    Context, FullOutput, ImmediateViewport, OrderedViewportIdMap, RawInput, Rect, TexturesDelta,
-    Ui, ViewportBuilder, ViewportCommand, ViewportEvent, ViewportId, ViewportInfo,
+    Color32, Context, FullOutput, ImmediateViewport, OrderedViewportIdMap, RawInput, Rect,
+    TexturesDelta, Ui, ViewportBuilder, ViewportCommand, ViewportEvent, ViewportId, ViewportInfo,
 };
 use egui_winit::accesskit_winit;
 use softbuffer::Surface;
 use winit::application::ApplicationHandler;
+use winit::dpi::PhysicalSize;
 use winit::error::EventLoopError;
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{
@@ -33,21 +35,37 @@ const LAST_WORDS: Duration = Duration::from_millis(500);
 
 /// What runs in [`run`].
 pub trait Program {
-    /// Runs one frame. `ui` belongs to no window and is never drawn. Show windows with
-    /// [`Context::show_viewport_immediate`], and end with [`ViewportCommand::Close`] for
-    /// [`ViewportId::ROOT`].
+    /// Runs one frame. `ui` fills the main window. Without one it is never drawn. Show further
+    /// windows with [`Context::show_viewport_immediate`], and end with [`ViewportCommand::Close`]
+    /// for [`ViewportId::ROOT`].
+    ///
+    /// When the user closes the main window, the program ends after the next frame, unless that
+    /// frame answers with [`ViewportCommand::CancelClose`].
     fn frame(&mut self, ui: &mut Ui);
 }
 
-/// Runs a program until it closes itself. The event loop can be used again afterwards.
+/// Why [`run`] ended early.
+#[derive(Debug, thiserror::Error)]
+pub enum RunError {
+    /// The system ended the connection to its windows.
+    #[error(transparent)]
+    EventLoop(#[from] EventLoopError),
+    /// There is no main window, so the user would see nothing.
+    #[error("the main window could not be created: {0}")]
+    MainWindow(String),
+}
+
+/// Runs a program until it closes itself, with a main window if there is a description of one. The
+/// event loop can be used again afterwards.
 ///
 /// # Errors
 ///
-/// Fails if the system ends the connection to its windows.
+/// Fails if the main window cannot be created, or if the system ends the connection to its windows.
 pub fn run<P: Program>(
     event_loop: &mut EventLoop<UserEvent>,
+    main_window: Option<ViewportBuilder>,
     start: impl FnOnce(&Context) -> P,
-) -> Result<(), EventLoopError> {
+) -> Result<(), RunError> {
     let context = Context::default();
     context.set_embed_viewports(false);
     if let Ok(passes) = 2.try_into() {
@@ -74,14 +92,17 @@ pub fn run<P: Program>(
     let mut host = Host {
         context,
         program,
+        main_window,
         windows,
         proxy: event_loop.create_proxy(),
         display: event_loop.owned_display_handle(),
         due: Some(Instant::now()),
         last: None,
         ending: None,
+        failure: None,
     };
-    event_loop.run_app_on_demand(&mut host)
+    event_loop.run_app_on_demand(&mut host)?;
+    host.failure.map_or(Ok(()), Err)
 }
 
 /// Creates a window that is never shown and closes it again, so that the system has loaded
@@ -133,6 +154,7 @@ struct Repaint(EventLoopProxy<UserEvent>);
 struct Host<P> {
     context: Context,
     program: P,
+    main_window: Option<ViewportBuilder>,
     windows: Rc<RefCell<Windows>>,
     proxy: EventLoopProxy<UserEvent>,
     display: OwnedDisplayHandle,
@@ -141,6 +163,7 @@ struct Host<P> {
     /// When the last frame ended.
     last: Option<Instant>,
     ending: Option<Ending>,
+    failure: Option<RunError>,
 }
 
 /// The windows that the system has not confirmed as gone.
@@ -159,6 +182,8 @@ struct Windows {
     closing: bool,
     /// Whether windows cannot be transparent.
     opaque: bool,
+    /// Counts the changes to `textures`.
+    images: u64,
 }
 
 /// A window, or the wish for one.
@@ -178,8 +203,20 @@ struct Frame {
     input: egui_winit::State,
     window: Arc<Window>,
     shown: bool,
+    /// What the window shows, unless the system may have lost it.
+    picture: Option<Picture>,
+}
+
+/// Everything that decides how a window looks.
+#[derive(Clone, PartialEq)]
+struct Picture {
+    shapes: Vec<ClippedShape>,
+    pixels_per_point: f32,
+    size: PhysicalSize<u32>,
     /// What shows through transparent pixels, if the system ignores transparency.
-    backdrop: egui::Color32,
+    backdrop: Color32,
+    /// The state of the images, as [`Windows::images`] counts it.
+    images: u64,
 }
 
 impl Windows {
@@ -192,6 +229,7 @@ impl Windows {
             started: Instant::now(),
             closing: false,
             opaque: false,
+            images: 0,
         }
     }
 
@@ -214,6 +252,14 @@ impl Windows {
             .collect();
     }
 
+    fn system_theme(&self) -> Option<egui::Theme> {
+        self.theme.map(|theme| match theme {
+            Theme::Light => egui::Theme::Light,
+            Theme::Dark => egui::Theme::Dark,
+        })
+    }
+
+    /// The input for a frame that has no main window.
     fn root_input(&self) -> RawInput {
         let mut input = RawInput {
             viewport_id: ViewportId::ROOT,
@@ -221,10 +267,7 @@ impl Windows {
                 egui::Pos2::ZERO,
                 egui::Vec2::splat(1.0),
             )),
-            system_theme: self.theme.map(|theme| match theme {
-                Theme::Light => egui::Theme::Light,
-                Theme::Dark => egui::Theme::Dark,
-            }),
+            system_theme: self.system_theme(),
             ..RawInput::default()
         };
         self.complete(&mut input);
@@ -263,6 +306,7 @@ impl Windows {
             RawInput {
                 viewport_id: id,
                 screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, size)),
+                system_theme: self.system_theme(),
                 ..RawInput::default()
             }
         };
@@ -279,18 +323,29 @@ impl Windows {
             pixels_per_point,
             viewport_output,
         } = output;
+        self.images += u64::from(!textures_delta.set.is_empty());
         self.textures.update(&mut textures_delta);
         if let Some(viewport) = self.open.get_mut(&id) {
+            if id == ViewportId::ROOT && viewport.info.close_requested() {
+                let commands = viewport_output.get(&id).map(|output| &output.commands);
+                self.closing |=
+                    !commands.is_some_and(|all| all.contains(&ViewportCommand::CancelClose));
+            }
             viewport.info.events.clear();
             if let Some(frame) = &mut viewport.frame {
-                let primitives = context.tessellate(shapes, pixels_per_point);
-                if self.opaque {
-                    frame.backdrop = context.global_style().visuals.panel_fill;
-                }
+                let picture = Picture {
+                    shapes,
+                    pixels_per_point,
+                    size: frame.window.inner_size(),
+                    backdrop: if self.opaque || id == ViewportId::ROOT {
+                        context.global_style().visuals.panel_fill
+                    } else {
+                        Color32::TRANSPARENT
+                    },
+                    images: self.images,
+                };
                 frame.show();
-                let drawn = frame.draw(|canvas| {
-                    canvas.draw(&primitives, &self.textures, pixels_per_point);
-                });
+                let drawn = frame.draw(context, picture, &self.textures);
                 let failed_before = std::mem::replace(&mut viewport.failed, drawn.is_err());
                 if let (Err(error), false) = (drawn, failed_before) {
                     tracing::warn!(%error, "a window could not be drawn");
@@ -314,7 +369,8 @@ impl Windows {
         for (id, output) in output {
             if id == ViewportId::ROOT {
                 self.closing |= output.commands.contains(&ViewportCommand::Close);
-            } else if let Some(viewport) = self.open.get_mut(&id) {
+            }
+            if let Some(viewport) = self.open.get_mut(&id) {
                 viewport.commands.extend(output.commands);
                 viewport.obey(context);
             }
@@ -348,27 +404,37 @@ impl Frame {
         }
     }
 
+    /// Draws a picture, unless the window shows it already. Most movements of the pointer change
+    /// nothing, and drawing a large window takes longer than everything else in a frame.
     fn draw(
         &mut self,
-        paint: impl FnOnce(&mut Canvas<'_>),
+        context: &Context,
+        picture: Picture,
+        textures: &Textures,
     ) -> Result<(), softbuffer::SoftBufferError> {
-        let size = self.window.inner_size();
+        if self.picture.as_ref() == Some(&picture) {
+            return Ok(());
+        }
+        self.picture = None;
+        let PhysicalSize { width, height } = picture.size;
         // A minimized window has no size.
-        let (Some(width), Some(height)) =
-            (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
-        else {
+        let (Some(columns), Some(rows)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else {
             return Ok(());
         };
-        self.surface.resize(width, height)?;
+        self.surface.resize(columns, rows)?;
         let mut pixels = self.surface.buffer_mut()?;
-        pixels.fill(packed(self.backdrop));
-        paint(&mut Canvas {
+        pixels.fill(packed(picture.backdrop));
+        let primitives = context.tessellate(picture.shapes.clone(), picture.pixels_per_point);
+        let mut canvas = Canvas {
             pixels: &mut pixels,
-            width: size.width as usize,
-            height: size.height as usize,
-        });
+            width: width as usize,
+            height: height as usize,
+        };
+        canvas.draw(&primitives, textures, picture.pixels_per_point);
         self.window.pre_present_notify();
-        pixels.present()
+        pixels.present()?;
+        self.picture = Some(picture);
+        Ok(())
     }
 }
 
@@ -405,7 +471,13 @@ impl<P: Program> Host<P> {
 
     fn passes(&mut self, event_loop: &ActiveEventLoop) {
         for _ in 0..2 {
-            let input = self.windows.borrow().root_input();
+            let input = {
+                let mut windows = self.windows.borrow_mut();
+                match self.main_window.clone() {
+                    Some(builder) => windows.input(&self.context, ViewportId::ROOT, builder),
+                    None => windows.root_input(),
+                }
+            };
             let output = self.context.run_ui(input, |ui| self.program.frame(ui));
             let mut windows = self.windows.borrow_mut();
             let still_open = output
@@ -413,23 +485,32 @@ impl<P: Program> Host<P> {
                 .keys()
                 .copied()
                 .collect::<HashSet<_>>();
-            let mut textures = output.textures_delta;
-            windows.textures.update(&mut textures);
-            windows.after(&self.context, textures, output.viewport_output);
+            windows.finish(&self.context, ViewportId::ROOT, output);
             windows.open.retain(|id, _| still_open.contains(id));
             if windows.closing {
                 drop(windows);
                 self.end(event_loop);
                 return;
             }
-            if !self.create_windows(&mut windows, event_loop) {
-                return;
+            match self.create_windows(&mut windows, event_loop) {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => {
+                    self.failure = Some(error);
+                    drop(windows);
+                    self.end(event_loop);
+                    return;
+                }
             }
         }
     }
 
     /// Creates windows for new viewports. Returns whether there were any.
-    fn create_windows(&self, windows: &mut Windows, event_loop: &ActiveEventLoop) -> bool {
+    fn create_windows(
+        &self,
+        windows: &mut Windows,
+        event_loop: &ActiveEventLoop,
+    ) -> Result<bool, RunError> {
         let theme = windows.theme;
         let mut any = false;
         let mut scale = windows.scale;
@@ -444,6 +525,9 @@ impl<P: Program> Host<P> {
                     viewport.failed = false;
                     any = true;
                 }
+                Err(error) if *id == ViewportId::ROOT => {
+                    return Err(RunError::MainWindow(error.to_string()));
+                }
                 Err(error) => {
                     if !std::mem::replace(&mut viewport.failed, true) {
                         tracing::error!(%error, "a window could not be created");
@@ -452,7 +536,7 @@ impl<P: Program> Host<P> {
             }
         }
         windows.scale = scale;
-        any
+        Ok(any)
     }
 
     fn create_window(
@@ -470,6 +554,10 @@ impl<P: Program> Host<P> {
             event_loop,
             &builder,
         )?);
+        #[cfg(windows)]
+        if id == ViewportId::ROOT {
+            show_icon(&window);
+        }
         step("the window exists");
         let display = softbuffer::Context::new(self.display.clone())?;
         let surface = Surface::new(&display, Arc::clone(&window))?;
@@ -489,7 +577,7 @@ impl<P: Program> Host<P> {
             input,
             window,
             shown: false,
-            backdrop: egui::Color32::TRANSPARENT,
+            picture: None,
         })
     }
 
@@ -591,7 +679,12 @@ impl<P: Program> ApplicationHandler<UserEvent> for Host<P> {
                 viewport.info.events.push(ViewportEvent::Close);
                 true
             }
-            WindowEvent::RedrawRequested => true,
+            WindowEvent::RedrawRequested => {
+                if let Some(frame) = &mut viewport.frame {
+                    frame.picture = None;
+                }
+                true
+            }
             _ => false,
         };
         if let Some(frame) = &mut viewport.frame {
@@ -639,4 +732,18 @@ fn is_wayland(event_loop: &ActiveEventLoop) -> bool {
 #[cfg(not(target_os = "linux"))]
 const fn is_wayland(_: &ActiveEventLoop) -> bool {
     false
+}
+
+/// Gives a window the icon of the program file. Windows shows a generic one otherwise.
+#[cfg(windows)]
+fn show_icon(window: &Window) {
+    use winit::platform::windows::{IconExtWindows, WindowExtWindows};
+    use winit::window::Icon;
+
+    // The first icon of the file, in the sizes for the title bar and the taskbar. A program that
+    // was built without one keeps the generic icon.
+    if let Ok(icon) = Icon::from_resource(1, None) {
+        window.set_window_icon(Some(icon.clone()));
+        window.set_taskbar_icon(Some(icon));
+    }
 }

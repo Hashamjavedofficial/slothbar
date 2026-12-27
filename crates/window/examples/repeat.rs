@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("prepared after {:?}", started.elapsed());
     for _ in 0..times {
         let asked = Instant::now();
-        slothbar_window::run(&mut event_loop, |_| Window {
+        slothbar_window::run(&mut event_loop, None, |_| Window {
             asked,
             drawn: None,
             exists: false,

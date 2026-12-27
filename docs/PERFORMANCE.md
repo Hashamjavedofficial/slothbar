@@ -18,10 +18,10 @@ As of 28 December 2026. Details and limits are in the sections below.
 | Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
 |---|---|---|
 | Background CPU, 0.3% | Met: 0.10% to 0.13% | Met: 0.04% without a window, 0.05% to 0.07% with the floating widget |
-| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). Not met after the main window was open once (124 MB) |
-| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.6% with the dashboard, [since all collectors keep one beat](#27-december-2026-repeated-runs-and-leak-checks) |
-| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay: 27 MB. Not met with the dashboard: 126 to 135 MB resident, of which 41 to 52 MB belongs to SlothBar alone |
-| Start, 1 second | Not measured | Met: 0.1 s |
+| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB), before that window was drawn without a graphics driver. Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). [Met after the main window was open](#28-december-2026-main-window-without-a-graphics-driver) (25 MB) |
+| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% with the dashboard |
+| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 MB) |
+| Start, 1 second | Not measured | Met: 0.04 s |
 | Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 and 153 ms), nor by the second on a busy computer (180 ms) | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
@@ -234,7 +234,7 @@ The release window ran for 40 seconds with history, a plan and the process list 
 
 ### 27 December 2026, overlays without a graphics driver
 
-Overlays and the floating widget are now drawn by the processor while the main window is closed ([decision 29](TECHNICAL_DECISIONS.md#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional)). Release builds before (1e922c75) and after the change, on the Ubuntu virtual machine with 4 processors, Xvfb and Openbox. One run each.
+Overlays and the floating widget are now drawn by the processor while the main window is closed ([decision 29](TECHNICAL_DECISIONS.md#29-windows-are-drawn-by-the-processor-2026-12-27-provisional)). Release builds before (1e922c75) and after the change, on the Ubuntu virtual machine with 4 processors, Xvfb and Openbox. One run each.
 
 | Real application, started with `--background` | Before | After |
 |---|---|---|
@@ -332,6 +332,33 @@ Release build of commit beec6c4, from before the preparation for the first overl
 The overlays were shown after 144, 180, 81, 84 and 71 ms, and beside the main window after 55 and 51 ms.
 
 **How to read this:** the main window leaves about 17 MB behind, and the Explorer restart adds nothing. The private working set stays within 35 MB, and private memory does not. On a busy computer the second overlay was over the budget of 100 ms too.
+
+### 28 December 2026, main window without a graphics driver
+
+The processor now draws the main window too ([decision 29](TECHNICAL_DECISIONS.md#29-windows-are-drawn-by-the-processor-2026-12-27-provisional)). Release builds on the Ubuntu virtual machine with 4 processors, Xvfb and Openbox, with the timeline page at 972 × 640. One run each, except where the text says otherwise.
+
+| Main window | OpenGL | Without |
+|---|---|---|
+| Resident memory, of its own | 123 MB, 39 MB | 28 MB, 4 MB |
+| Threads | 32 | 23 |
+| Processor time in 10 seconds without input | 150 ms | 90 ms |
+| Processor time for 100 pointer movements in about 2 seconds | 3080 ms | 150 ms |
+| After it was closed for the first time | 124 MB | 24 MB, 4 MB |
+| After it was opened and closed 30 times | 177 MB, 91 MB | 25 MB, 5 MB |
+
+The figures for OpenGL after closing are [from the day before](#27-december-2026-overlays-without-a-graphics-driver).
+
+| Size of the main window | Resident memory | 100 pointer movements | 120 steps of the mouse wheel |
+|---|---|---|---|
+| 972 × 640 | 28 MB | 150 ms | 910 ms |
+| 1910 × 1040 | 34 MB | 160 ms | 920 ms |
+| 3830 × 2100, at 200% | 59 MB | 180 ms | 1080 ms |
+
+Before pictures that did not change were skipped, 100 pointer movements took 330, 530 and 1120 ms. Drawing and showing one picture took 1.3 ms in the smallest window (middle value) and 4.5 ms in the largest, with a slowest one of 20 ms.
+
+`slothbar-bench`, 3 runs of the dashboard: 0.19% CPU (0.19 to 0.20), 28 MB resident, 5.4 MB of its own, 23 threads, 43 wakeups per second. The window was on the screen 41 ms after the start (37 to 47 ms, 10 runs).
+
+**How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The memory figures without it do not depend on that. The laptop still has to show memory with the main window open and after it.
 
 ## Rules
 
