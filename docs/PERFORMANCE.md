@@ -24,6 +24,8 @@ Release build, Ubuntu 24.04 virtual machine, 4 logical processors at 2.3 GHz, on
 
 The network collector alone, measured the same way after adapter types and routes were added: 0.01% CPU, 3.7 MB resident, 0.4 MB private. One sample took about 0.5 ms. Quality checks of two local addresses used no measurable CPU over 30 seconds.
 
+Encrypted connections for speed tests and the public address added 2.5 MB to the program file (15.9 to 18.4 MB on Linux). Without them turned on, they add one sleeping thread. The processor use of a running test was not measured.
+
 **How to read this:** the engine is far below the budget. The window is not, but the machine had no GPU, so drawing ran on a software renderer whose code and buffers count as memory here. This says nothing reliable about Windows with a real GPU. One short run also cannot show leaks or variation.
 
 **Not measured:** startup, overlay latency, disk writes, wakeups, battery use, and anything on Windows or macOS.

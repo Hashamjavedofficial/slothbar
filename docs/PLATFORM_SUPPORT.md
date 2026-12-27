@@ -87,7 +87,9 @@ The first option is the safest starting point because nothing privileged stays b
 - On Windows 11 24H2 and later, asking for the current Wi-Fi connection through `WlanQueryInterface` returns access denied without precise location consent, and the first call triggers a system prompt ([documented](https://learn.microsoft.com/windows/win32/nativewifi/wi-fi-access-location-changes)). Microsoft also asks applications to limit calls so that the location icon does not appear often.
 - Microsoft names `WlanConnectionProfileDetails.GetConnectedSsid` as a route for the network name alone.
 - On macOS, reading the network name needs Location Services ([observed](https://github.com/exelban/stats)).
-- SlothBar therefore asks only when the user turns on Wi-Fi details, never at first launch.
+- The same page lists `WlanQueryInterface` as restricted only for `wlan_intf_opcode_current_connection`. SlothBar reads the signal with `wlan_intf_opcode_rssi`.
+- SlothBar therefore never makes a call that is documented to ask for location access. The name stays off until the user turns it on, because it can reveal a place. Both need a check on a real computer.
+- `wlanapi.dll` is missing on Windows Server without its Wi-Fi feature, so it is loaded only when needed.
 
 ## Sensors and GPU
 

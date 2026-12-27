@@ -17,11 +17,15 @@ Both files are in a [folder on your computer](README.md#settings-and-data). Hist
 
 Process names, processor use and memory use are held in memory and never saved. Command lines, file paths and network contents are not read.
 
-Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. They are never saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details` or `connections`, so check its output before you share it.
+Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on (`wifi_name` in `settings.toml`), and your public address only after you turn that lookup on. None of these is ever saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
 
 ## Connections
 
-SlothBar contacts nobody unless you turn on the internet quality checks (`quality.enabled` in `settings.toml`, or `slothbar-cli quality`). They are off by default. While they are on, each round makes these connections:
+SlothBar contacts nobody until you turn on one of the three features below. All of them are off by default.
+
+### Internet quality checks
+
+Turned on with `quality.enabled` in `settings.toml`, or for one run with `slothbar-cli quality`. Each round makes these connections:
 
 | Destination | What is sent | Purpose |
 |---|---|---|
@@ -33,6 +37,29 @@ SlothBar contacts nobody unless you turn on the internet quality checks (`qualit
 A round runs every 10 seconds, or every 20 in Maximum efficiency mode, and three seconds after a failed one. With the default targets a round transfers about 1.5 KB in both directions, or roughly 13 MB a day. The checks also run while no window shows them, because an outage would otherwise go unnoticed.
 
 As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Results stay in memory.
+
+### Speed tests
+
+Off until you choose a server (`speed_test.server` in `settings.toml`, or `slothbar-cli speed-test`). There is no default server, because the choice decides who learns about the test.
+
+| Server | Connections | What the other side gets |
+|---|---|---|
+| Measurement Lab (`mlab`), a public research project | One request to `locate.measurementlab.net`, which names nearby servers. Then one encrypted connection per direction to a server of `measurement-lab.org` | Your public IP address, SlothBar's name and version, and the results. **Measurement Lab publishes these, including your IP address.** Read its [privacy policy](https://www.measurementlab.net/privacy/) before you choose it |
+| A [LibreSpeed](https://github.com/librespeed/speedtest) server whose address you enter | Requests to `backend/empty.php` and `backend/garbage.php` below that address | Your public IP address, SlothBar's name and version, and meaningless data. SlothBar does not send the results |
+
+A test takes about 20 seconds and transfers as much as your connection can carry in that time, up to `speed_test.limit_megabytes` for both directions together (500 by default). It stops at the limit, except for data that is already on its way. This data counts towards your allowance and appears in SlothBar's totals.
+
+You start every test yourself unless you set `speed_test.per_day`, which allows up to four automatic tests a day at random times. Automatic tests are skipped while Windows says that the connection is metered. Linux and macOS are not asked, so do not schedule tests on a connection that is paid by volume there.
+
+Results stay in memory for now. They contain the time, the speeds, the amount of data and the server's name, and no address of yours.
+
+### Public address
+
+Turned on with `public_address.enabled`, or for one lookup with `slothbar-cli public-address`. SlothBar then asks `api.ipify.org` and `api6.ipify.org` ([ipify](https://www.ipify.org), which says that it keeps no logs) for the address they see. It asks once when the network changes and every 30 minutes, or five minutes after a failure. The request contains SlothBar's name and version. You can enter another service. Only encrypted services are accepted.
+
+### For all three
+
+Encrypted connections are checked against the certificates that your system trusts. If the system has a proxy in the `HTTPS_PROXY` variable, requests use it, but the measuring connections to Measurement Lab do not.
 
 Any other connection that is added will be off until you turn it on, and will be listed here.
 
