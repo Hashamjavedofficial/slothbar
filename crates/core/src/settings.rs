@@ -9,6 +9,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 
 use crate::layout::Layout;
+use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
 use crate::source::SourceId;
 use crate::units::UnitFormat;
@@ -46,6 +47,8 @@ pub struct Settings {
     pub quality: QualitySettings,
     /// The taskbar strip.
     pub layout: Layout,
+    /// How each overlay was left.
+    pub overlays: OverlaySettings,
     /// Saved profiles, by unique name.
     pub profiles: Vec<Profile>,
 }
@@ -104,6 +107,7 @@ impl Default for Settings {
             network: InterfaceSelection::default(),
             quality: QualitySettings::default(),
             layout: Layout::default(),
+            overlays: OverlaySettings::default(),
             profiles: Vec::new(),
         }
     }

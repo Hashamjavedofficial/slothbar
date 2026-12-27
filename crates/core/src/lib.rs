@@ -5,6 +5,7 @@
 //! consumer (strip, overlays, dashboard, CLI, storage) reads the same snapshot.
 
 pub mod activity;
+pub mod applications;
 pub mod apps;
 pub mod clock;
 pub mod collector;
@@ -13,6 +14,7 @@ pub mod demand;
 pub mod engine;
 pub mod history;
 pub mod layout;
+pub mod overlay;
 pub mod reading;
 pub mod sample;
 pub mod sampling;
