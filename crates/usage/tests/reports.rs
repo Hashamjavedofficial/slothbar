@@ -215,3 +215,35 @@ fn only_so_many_missed_reports_are_written_and_the_user_is_told() {
     let problems = service.view().problems.clone();
     assert!(problems[0].contains("last 100 periods"), "{problems:?}");
 }
+
+/// The clock is a month ahead for a while around the end of a day.
+#[test]
+fn a_report_written_too_early_is_written_again() {
+    let mut computer = Computer::new("2027-01-10T12:00:00Z");
+    computer.settings.usage.reports.enabled = true;
+    computer.settings.usage.reports.cycle = Cycle::Day;
+    computer.settings.usage.reports.formats = vec![ReportFormat::Csv];
+    computer.write(&[row("lan", at("2027-01-10T10:00:00Z"), 1)]);
+    let service = computer.start("UTC");
+    settle(&service);
+    for (now, rows) in [
+        ("2027-01-12T12:00:00Z", vec![]),
+        // Corrected two days later. Traffic of 11 January was saved after its report.
+        ("2027-01-10T13:00:00Z", vec![]),
+        (
+            "2027-01-11T12:00:00Z",
+            vec![row("lan", at("2027-01-11T11:00:00Z"), 40)],
+        ),
+        ("2027-01-13T12:00:00Z", vec![]),
+    ] {
+        computer.write(&rows);
+        computer.clock.set_wall(at(now));
+        settle(&service);
+    }
+    let report = computer
+        .folder
+        .path()
+        .join("reports/slothbar-usage-2027-01-11-to-2027-01-11.csv");
+    let text = fs::read_to_string(report).expect("was written");
+    assert!(text.contains(",lan,lan,40,"), "{text}");
+}

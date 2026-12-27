@@ -216,6 +216,30 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 **Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
 
+## 27 December 2026, second check of the history
+
+**Linux x64** (virtual machine), the corrections on commit a7ba8d1. All faults of the [first check](#27-december-2026-independent-history-check) were looked for again, those of the running program with a release build.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 478 passed, 0 failed |
+| Recovery and restore, each killed at random moments up to three times and then started again, 5,430 times | The saved history and the damaged or replaced file were always still there |
+| The release window after a recovery that had stopped halfway, with a backup two days old | The history came back, and the backup kept its data |
+| The release window started on a full disk, with space free after 15 seconds | It recorded from the next attempt on |
+| A second copy without `instance.sock`, and SIGTERM | The second copy ended. The last minute was saved |
+| The release window for 11 minutes with a mistake in `settings.toml`, and with valid settings | All 40,938 old minutes stayed. With a valid retention of 35 days, 33,771 of them became hours as they should |
+| The release window while the computer moved to another time zone | A daily report that was due in the new zone came after about 6 minutes, without a restart |
+| The recorder killed at 665 random moments, a real full disk, 23,920 periods in all time zones, 25 random reports | As in the first check: nothing lost or doubled, and all equal |
+| An old date at each start, and a clock that is 12 years ahead for three hours every day | No recent history expired |
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| Doubts about one date count for another. After nearly a day of recording that follows a break, a clock that jumps years ahead is trusted at once | Recent history can expire, as before the correction, but only if both happen together |
+| A computer that is used for an hour once a week | Each use counts one cleanup, so nothing expires for about 24 weeks. That includes application history, which is meant to go after 7 days |
+| A scheduled report has the same name as one that the user exported into its folder for the same period | The scheduled report replaces the exported one |
+
 ## 27 December 2026, independent history check
 
 **Linux x64** (virtual machine), commit b070e7e. The checks try to lose, double or misdate saved data.
