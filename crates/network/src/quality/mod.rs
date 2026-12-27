@@ -11,7 +11,7 @@ mod verdict;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -30,8 +30,11 @@ use verdict::{Evidence, Gateway, Verdicts};
 const PROBES: usize = 3;
 /// Pause between probes of one target, so that a short burst of loss does not hit all of them.
 const SPACING: Duration = Duration::from_millis(100);
-/// A probe without an answer by then is lost.
+/// The least time that a probe waits. It waits for the rest of the round if that is longer, so
+/// that a slow connection does not look like a broken one.
 const TIMEOUT: Duration = Duration::from_millis(900);
+/// How long the system's name server may take before others are asked as well.
+const HEDGE: Duration = Duration::from_millis(600);
 /// Time for all probes of a round. It stays below the engine's shutdown limit.
 const ROUND: Duration = Duration::from_millis(1850);
 /// Rounds that packet loss covers.
@@ -84,6 +87,8 @@ struct Window {
 }
 
 struct Round {
+    /// Other targets answered when this one did not, so the connection was not the cause.
+    only_target: bool,
     sent: u32,
     lost: u32,
     /// Differences between consecutive round trips, in milliseconds.
@@ -285,7 +290,8 @@ impl QualityCollector {
             self.windows
                 .values()
                 .filter(|window| window.ever_answered)
-                .flat_map(|window| &window.rounds),
+                .flat_map(|window| &window.rounds)
+                .filter(|round| !round.only_target),
         )
     }
 }
@@ -334,14 +340,11 @@ impl Window {
     fn record(&mut self, finding: &Finding, others_answered: bool) {
         let answered = !finding.round_trips.is_empty();
         self.ever_answered |= answered;
-        if !answered && others_answered {
-            // Only this target failed. Its own state shows that.
-            return;
-        }
         if self.rounds.len() == LOSS_ROUNDS {
             self.rounds.pop_front();
         }
         self.rounds.push_back(Round {
+            only_target: !answered && others_answered,
             sent: finding.lost + finding.round_trips.len() as u32,
             lost: finding.lost,
             changes: finding
@@ -451,7 +454,7 @@ fn send(
 fn remaining(deadline: Instant) -> Duration {
     deadline
         .saturating_duration_since(Instant::now())
-        .clamp(Duration::from_millis(1), TIMEOUT)
+        .max(Duration::from_millis(1))
 }
 
 fn probe_target(prober: &Arc<dyn Prober>, target: &ProbeTarget, deadline: Instant) -> Finding {
@@ -462,7 +465,7 @@ fn probe_target(prober: &Arc<dyn Prober>, target: &ProbeTarget, deadline: Instan
     };
     let address = match target.host.parse::<IpAddr>() {
         Ok(address) => Some(address),
-        Err(_) => prober.look_up(&target.host, TIMEOUT),
+        Err(_) => prober.look_up(&target.host, remaining(deadline)),
     };
     let Some(address) = address else {
         // Whether names resolve is judged separately, so this is not a lost probe.
@@ -481,8 +484,8 @@ fn probe_target(prober: &Arc<dyn Prober>, target: &ProbeTarget, deadline: Instan
             }
         }
         let outcome = match target.port {
-            Some(_) => prober.connect(address, TIMEOUT),
-            None => prober.echo(address, TIMEOUT),
+            Some(_) => prober.connect(address, remaining(deadline)),
+            None => prober.echo(address, remaining(deadline)),
         };
         match outcome {
             Outcome::Answered(time) => finding.round_trips.push(time),
@@ -496,25 +499,43 @@ fn probe_target(prober: &Arc<dyn Prober>, target: &ProbeTarget, deadline: Instan
     finding
 }
 
-/// Times the system's own name server. If it does not answer, asks the system to look the name up,
-/// because the system may use an encrypted or a VPN's server that it does not list.
+/// Times the system's own name server. If it does not answer soon, asks a second one and the system
+/// itself, because the system may use an encrypted or a VPN's server that it does not list.
 fn resolve(
     prober: &Arc<dyn Prober>,
     servers: &[SocketAddr],
     name: &str,
     deadline: Instant,
 ) -> (Option<Outcome>, Option<bool>) {
-    let mut outcome = None;
-    for server in servers.iter().take(2) {
-        let result = prober.query(*server, name, remaining(deadline).min(ROUND / 3));
-        let answered = matches!(result, Outcome::Answered(_));
-        outcome = Some(result);
-        if answered {
-            return (outcome, Some(true));
+    let query = |server: SocketAddr| prober.query(server, name, remaining(deadline));
+    let answered = |outcome: &Option<Outcome>| matches!(outcome, Some(Outcome::Answered(_)));
+    thread::scope(|scope| {
+        let (sender, first) = mpsc::channel();
+        if let Some(server) = servers.first().copied() {
+            scope.spawn(move || sender.send(query(server)));
+        } else {
+            drop(sender);
         }
-    }
-    let resolves = prober.look_up(name, remaining(deadline)).is_some();
-    (outcome, Some(resolves))
+        let early = first.recv_timeout(HEDGE).ok();
+        if answered(&early) {
+            return (early, Some(true));
+        }
+        let second = servers
+            .get(1)
+            .copied()
+            .map(|server| scope.spawn(move || query(server)));
+        let resolves = prober.look_up(name, remaining(deadline)).is_some();
+        // The first server may still answer late.
+        let first = early.or_else(|| first.recv().ok());
+        let second = second.and_then(|query| query.join().ok());
+        let outcome = if answered(&first) {
+            first
+        } else {
+            second.or(first)
+        };
+        let resolves = resolves || answered(&outcome);
+        (outcome, Some(resolves))
+    })
 }
 
 #[cfg(test)]

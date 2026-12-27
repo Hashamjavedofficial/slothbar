@@ -2,6 +2,20 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, internet quality against known delay and loss
+
+**Linux x64**, addresses on a tunnel that answers after a fixed delay and drops a known share of the probes. The dropped probes were counted on the tunnel:
+
+| Case | Loss on the tunnel | Loss shown |
+|---|---|---|
+| Steady 40 ms, and 30 and 50 ms in turn | 0% | 0% |
+| Random loss, one address alone | 25.0% | 25.0% |
+| Loss in bursts next to a healthy address | 35.7% | 35.7% for that address, 0% for the connection |
+| An address that dies next to a healthy one | 45.5% | 45.5% for that address, 0% for the connection |
+| Answers after 700 and 950 ms | 0% | 0%, with the right latency |
+
+**Found and fixed by this test:** rounds in which only one address was silent were left out of that address's loss, and an answer after more than 900 ms counted as lost. `cargo test -p slothbar-network` then passed 68 of 68, with 1 ignored.
+
 ## 27 December 2026, overlays and inspector
 
 **Linux x64** (same virtual machine, virtual display, software drawing):
