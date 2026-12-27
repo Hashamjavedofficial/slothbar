@@ -126,6 +126,7 @@ impl TaskbarStrip {
                         scale: monitor.scale,
                     }),
                 )),
+                StripEvent::Approached => requests.push(Request::Prepare),
                 StripEvent::Moved(position) => self.moved = Some(position),
                 StripEvent::Displaced(placements) => {
                     self.displaced = Some(!placements.is_empty());

@@ -8,4 +8,4 @@ mod host;
 mod raster;
 
 pub use eframe::UserEvent;
-pub use host::{Program, run};
+pub use host::{Program, prepare, run};

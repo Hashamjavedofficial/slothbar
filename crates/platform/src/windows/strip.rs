@@ -228,6 +228,8 @@ pub(super) struct StripHost {
     foreground_hook: Hook,
     shell_hooks: Vec<Hook>,
     focus_before: HWND,
+    /// [`StripEvent::Approached`] was sent.
+    approached: bool,
     raised: Vec<QueuedEvents>,
 }
 
@@ -270,6 +272,7 @@ impl StripHost {
             foreground_hook: Hook::new(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, 0),
             shell_hooks: Vec::new(),
             focus_before: HWND::default(),
+            approached: false,
             raised: Vec::new(),
         };
         if host.foreground_hook.0.is_invalid() {
@@ -1306,7 +1309,13 @@ unsafe extern "system" fn procedure(
         WM_MOUSEMOVE => {
             let at = desktop::point(lparam);
             with_strip(&mut |strip| {
-                strip.change(window, |surface| surface.pointer_moved(at));
+                let on_metric = strip.change(window, |surface| {
+                    surface.pointer_moved(at);
+                    surface.pointing.hovered.is_some()
+                });
+                if on_metric == Some(true) && !std::mem::replace(&mut strip.approached, true) {
+                    strip.shared.push(StripEvent::Approached);
+                }
             });
             return LRESULT(0);
         }

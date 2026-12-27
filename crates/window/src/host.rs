@@ -70,6 +70,7 @@ pub fn run<P: Program>(
         show(&shared, context, viewport);
     });
     let program = start(&context);
+    step("the program is ready");
     let mut host = Host {
         context,
         program,
@@ -81,6 +82,50 @@ pub fn run<P: Program>(
         ending: None,
     };
     event_loop.run_app_on_demand(&mut host)
+}
+
+/// Creates a window that is never shown and closes it again, so that the system has loaded
+/// everything it needs when [`run`] shows the first one.
+///
+/// # Errors
+///
+/// Fails if the system ends the connection to its windows.
+pub fn prepare(event_loop: &mut EventLoop<UserEvent>) -> Result<(), EventLoopError> {
+    let proxy = event_loop.create_proxy();
+    event_loop.run_app_on_demand(&mut Preparation(proxy))
+}
+
+struct Preparation(EventLoopProxy<UserEvent>);
+
+impl ApplicationHandler<UserEvent> for Preparation {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let builder = ViewportBuilder::default()
+            .with_visible(false)
+            .with_active(false)
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_taskbar(false);
+        let context = Context::default();
+        match egui_winit::create_window(&context, event_loop, &builder) {
+            Ok(window) => {
+                let id = ViewportId::ROOT;
+                egui_winit::State::new(context, id, event_loop, None, None, None).init_accesskit(
+                    event_loop,
+                    &window,
+                    self.0.clone(),
+                );
+            }
+            Err(error) => tracing::warn!(%error, "no window to prepare with"),
+        }
+        event_loop.exit();
+    }
+
+    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+}
+
+/// Logs that a step of opening a window is done. The times of the log show how long each took.
+fn step(done: &str) {
+    tracing::trace!(target: "slothbar::timing", "{done}");
 }
 
 struct Repaint(EventLoopProxy<UserEvent>);
@@ -297,7 +342,9 @@ impl Frame {
     /// The window stays invisible until its first frame is ready.
     fn show(&mut self) {
         if !std::mem::replace(&mut self.shown, true) {
+            step("the window is about to be shown");
             self.window.set_visible(true);
+            step("the window is visible");
         }
     }
 
@@ -416,12 +463,14 @@ impl<P: Program> Host<P> {
         event_loop: &ActiveEventLoop,
     ) -> Result<Frame, Box<dyn std::error::Error>> {
         // Screen readers have to be connected before a window is visible.
+        step("the content is laid out");
         let builder = viewport.builder.clone().with_visible(false);
         let window = Arc::new(egui_winit::create_window(
             &self.context,
             event_loop,
             &builder,
         )?);
+        step("the window exists");
         let display = softbuffer::Context::new(self.display.clone())?;
         let surface = Surface::new(&display, Arc::clone(&window))?;
         let mut input = egui_winit::State::new(
@@ -433,6 +482,7 @@ impl<P: Program> Host<P> {
             None,
         );
         input.init_accesskit(event_loop, &window, self.proxy.clone());
+        step("screen readers are connected");
         egui_winit::update_viewport_info(&mut viewport.info, &self.context, &window, true);
         Ok(Frame {
             surface,
