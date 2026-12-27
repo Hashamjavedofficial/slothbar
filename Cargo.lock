@@ -3206,6 +3206,7 @@ dependencies = [
 name = "slothbar-network"
 version = "0.1.0-dev"
 dependencies = [
+ "proptest",
  "slothbar-core",
  "slothbar-native",
  "socket2",
