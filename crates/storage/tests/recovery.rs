@@ -283,8 +283,9 @@ fn nothing_expires_while_the_settings_are_unknown() {
         .expect("writes");
     let mut recorder = Recorder::new(history, SessionId(2));
     recorder.keep_everything(true);
+    // Three days, after which a date is trusted.
     let mut run = |from: u64| {
-        for hour in from..from + 3 {
+        for hour in from..from + 72 {
             let at = NOW + i64::try_from(hour).expect("fits") * 60 * MINUTE;
             recorder
                 .observe(&network(at, hour * 3600, 0))
@@ -294,7 +295,7 @@ fn nothing_expires_while_the_settings_are_unknown() {
         recorder.with_history(received)
     };
     assert_eq!(run(0), 500);
-    assert_eq!(run(3), 0);
+    assert_eq!(run(72), 0);
 }
 
 /// Copies under every name go away with the history, and nothing else does.

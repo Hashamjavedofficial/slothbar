@@ -143,6 +143,22 @@ fn a_clock_that_is_often_wrong_does_not_become_trusted() {
     }
 }
 
+/// SlothBar is used for the first time while the date is wrong, and the same date comes back.
+#[test]
+fn a_wrong_date_at_the_first_use_is_not_trusted() {
+    let mut recorder = Recorder::new(History::in_memory().expect("opens"), SessionId(2));
+    let mut monotonic = 0;
+    let wrong = NOW + 8000 * DAY;
+    run(&mut recorder, &mut monotonic, wrong, 70);
+    run(&mut recorder, &mut monotonic, NOW + 60 * MINUTE, 70);
+    let before = received(&recorder, "lan");
+    run(&mut recorder, &mut monotonic, wrong + 120 * MINUTE, 70);
+    assert!(
+        received(&recorder, "lan") >= before,
+        "recent history expired"
+    );
+}
+
 /// Records `history` for two minutes from [`NOW`] on, while a program with a telling name runs.
 fn record_applications(history: History) -> Recorder {
     let options = RecorderOptions {
