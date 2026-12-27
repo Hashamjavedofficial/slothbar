@@ -129,8 +129,10 @@ fn numbers_in_a_row_share_a_baseline_at_every_scale() {
             None,
         ),
     ];
+    let mut layout = Layout::default();
+    layout.floating.arrangement = Arrangement::Horizontal;
     for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
-        let style = StripStyle::floating(&Layout::default(), *Mode::Dark.palette(), scale);
+        let style = StripStyle::floating(&layout, *Mode::Dark.palette(), scale);
         let drawing = renderer.draw(&shown, Detail::Values, &style, Interaction::default());
         let lowest = |[x, y, width, height]: [i32; 4]| {
             (y..y + height)

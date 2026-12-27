@@ -63,7 +63,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 | The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
 | "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
 
-**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale. Changing "always on top" for the floating widget has an effect only after it was hidden.
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
 
 **Not tested:** Windows itself. That includes the first usable preview on a real taskbar, real transparency, several displays, mixed scaling, the high contrast mode of Windows, a screen reader, touch and Alt+Tab.
 
