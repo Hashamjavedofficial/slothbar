@@ -340,10 +340,10 @@ mod tests {
 
     pub(super) fn report(days: usize, names: &[&str]) -> Report {
         let zone = TimeZoneDatabase::bundled()
-            .get("Asia/Karachi")
+            .get("Asia/Tashkent")
             .expect("exists");
         let calendar = Calendar::new(zone, Weekday::Monday);
-        // 1 January 2027 in Karachi.
+        // 1 January 2027 in Tashkent.
         let start = 1_798_743_600_000;
         let period = calendar.period(&Cycle::Year, start);
         let coverage = |period: &Period, share: u32| {
@@ -428,7 +428,7 @@ mod tests {
 
         let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("parses");
         assert_eq!(json["period"]["total"]["total"], total.total());
-        assert_eq!(json["time_zone"], "Asia/Karachi");
+        assert_eq!(json["time_zone"], "Asia/Tashkent");
         assert_eq!(json["period"]["start_local"], "2027-01-01T00:00:00+05:00");
         assert_eq!(json["period"]["start_utc"], "2026-12-31T19:00:00Z");
         let parts: u64 = json["parts"]
@@ -446,7 +446,7 @@ mod tests {
         let csv = report.to_csv();
         let line = csv.lines().nth(2).expect("has three days");
         assert!(
-            line.contains("Asia/Karachi,,,,,,,,,,,,86400.000,0.000"),
+            line.contains("Asia/Tashkent,,,,,,,,,,,,86400.000,0.000"),
             "{line}"
         );
         let json: serde_json::Value = serde_json::from_str(&report.to_json()).expect("parses");

@@ -13,13 +13,10 @@ version = 2
 yanked = "deny"
 # Linux only: the accessibility bridge (accesskit_unix, through eframe) needs zbus 5, and no release
 # of it accepts the fixed zbus 6.9. Another program in the same desktop session could disconnect the
-# screen reader link. No measurement, file or permission is exposed. Remove these entries as soon as
+# screen reader link. No measurement, file or permission is exposed. Remove this entry as soon as
 # accesskit_unix moves to zbus 6.9 or later. See docs/KNOWN_ISSUES.md.
 ignore = [
   { id = "RUSTSEC-2026-0724", reason = "no compatible accesskit_unix release yet" },
-  { id = "RUSTSEC-2026-0370", reason = "zvariant 5 comes with zbus 5" },
-  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4 comes with zbus 5" },
-  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5 comes with zbus 5" },
 ]
 
 [licenses]

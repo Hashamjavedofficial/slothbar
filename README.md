@@ -56,7 +56,7 @@ A plan in `settings.toml` counts traffic against a limit and warns at 50, 75, 90
 application_history = false      # true saves which applications were busy
 
 [usage]
-time_zone = "Asia/Karachi"       # left out: the system's time zone
+time_zone = "Europe/Berlin"      # left out: the system's time zone
 
 [usage.reports]
 enabled = true
