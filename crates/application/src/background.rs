@@ -223,7 +223,8 @@ impl Background {
             .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
-        let mut recorder = None;
+        let mut recorder: Option<(PathBuf, Recorder)> = None;
+        let mut earlier_tests = Vec::new();
         if let Some(directory) = &directory {
             let path = directory.join("history.db");
             match History::open_or_recover(&path) {
@@ -237,6 +238,13 @@ impl Background {
                         };
                         problem(text.to_owned())
                     }));
+                    earlier_tests =
+                        history
+                            .speed_tests(i64::MIN, i64::MAX)
+                            .unwrap_or_else(|error| {
+                                tracing::warn!(%error, "earlier speed tests are missing");
+                                Vec::new()
+                            });
                     let session = SessionId(clock.now().unix_millis);
                     let options = RecorderOptions {
                         retention: settings.usage.retention,
@@ -253,13 +261,19 @@ impl Background {
         }
         let engine = builder.start()?;
         let on_change = waker.clone();
+        let results = recorder.as_ref().map(|(_, recorder)| recorder.clone());
         let speed_tests = SpeedTester::new(
             Arc::clone(&clock),
             network.test_running.clone(),
-            &[],
+            &earlier_tests,
             move || on_change.wake(),
-            // Results stay in memory until the history has a place for them.
-            |_| {},
+            move |result| {
+                if let Some(recorder) = &results
+                    && let Err(error) = recorder.save_speed_test(result)
+                {
+                    tracing::warn!(%error, "a speed test is not saved yet");
+                }
+            },
         );
         speed_tests.set(settings.speed_test.clone());
         let usage = recorder.and_then(|(path, recorder)| {
