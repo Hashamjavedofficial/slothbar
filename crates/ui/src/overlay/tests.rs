@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use egui::accesskit::Node;
 use egui::epaint::ClippedShape;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId, pos2, vec2};
+use egui::{
+    Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportCommand, ViewportId, pos2,
+    vec2,
+};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::apps::{AppCatalog, AppDetails, AppIcon};
 use slothbar_core::layout::Metric;
@@ -55,6 +58,8 @@ struct Screen {
     look_back: Option<Duration>,
     /// What the last frame painted.
     shapes: Vec<ClippedShape>,
+    /// Whether a drag began to move the window.
+    moved: bool,
 }
 
 impl Screen {
@@ -82,6 +87,7 @@ impl Screen {
             scale: 1.0,
             look_back: None,
             shapes: Vec::new(),
+            moved: false,
         }
     }
 
@@ -146,6 +152,10 @@ impl Screen {
         let mut output = self.ctx.run_ui(input, |ui| {
             actions.extend(overlays.show(ui.ctx(), &inputs));
         });
+        self.moved |= output
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.commands.contains(&ViewportCommand::StartDrag));
         // Nothing here has a texture to update.
         output.textures_delta.clear();
         self.shapes = output.shapes;
@@ -467,6 +477,54 @@ fn escape_goes_back_one_step_at_a_time() {
     screen.press(Key::Escape, Modifiers::NONE);
     assert!(!screen.overlays.is_open());
     assert!(screen.actions.contains(&Action::ReturnFocus));
+}
+
+#[test]
+fn escape_closes_an_open_menu_and_keeps_its_overlay() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.click("More actions");
+    assert!(screen.shows("Usage history"), "{:#?}", screen.labels());
+    screen.press(Key::Escape, Modifiers::NONE);
+    assert!(!screen.shows("Usage history"));
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Download));
+}
+
+#[test]
+fn only_a_drag_from_the_title_itself_moves_the_window() {
+    let drag = |from: &dyn Fn(&Screen) -> Pos2| {
+        let mut screen = Screen::open(Metric::Cpu);
+        let pos = from(&screen);
+        screen.frame(vec![Event::PointerMoved(pos)]);
+        screen.frame(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        }]);
+        let pressed = screen.moved;
+        for step in 1..=4 {
+            screen.frame(vec![Event::PointerMoved(
+                pos + vec2(0.0, 5.0 * step as f32),
+            )]);
+        }
+        (pressed, screen.moved)
+    };
+    let pin = |screen: &Screen| screen.place("Pin").center();
+    assert_eq!(drag(&pin), (false, false));
+    assert_eq!(
+        drag(&|screen| pin(screen) - vec2(120.0, 0.0)),
+        (false, true)
+    );
+}
+
+#[test]
+fn fast_typing_right_after_opening_loses_nothing() {
+    let mut screen = Screen::open(Metric::Cpu);
+    for letter in ["x", "v", "f", "b"] {
+        screen.frame(vec![Event::Text(letter.to_owned())]);
+    }
+    screen.frame(Vec::new());
+    assert_eq!(screen.overlays.windows[0].table.search, "xvfb");
 }
 
 #[test]
