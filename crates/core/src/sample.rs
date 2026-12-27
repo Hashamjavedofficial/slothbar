@@ -239,8 +239,8 @@ pub struct InterfaceSample {
     pub kind: InterfaceKind,
     /// Whether it is connected, where known.
     pub connected: Reading<bool>,
-    /// When SlothBar first saw the current connection, in milliseconds since the Unix epoch. The
-    /// connection is older if it was already up when monitoring began.
+    /// When SlothBar saw it connect, in milliseconds since the Unix epoch. Unavailable if it was
+    /// already connected when monitoring began.
     pub connected_since: Reading<i64>,
     /// Cumulative bytes received, as the operating system reports them.
     pub received_total: u64,

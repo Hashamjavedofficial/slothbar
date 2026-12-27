@@ -15,6 +15,7 @@
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
 | Networks that block pings and direct connections, such as some company networks | Internet quality says that it cannot tell | Enter an address inside the allowed network, with a port |
+| The time since an adapter connected is missing if it was connected before SlothBar started | Only the first connection after a start | By design. The systems do not report it in one common way |
 | An answer that takes longer than about 1.8 seconds counts as lost | A connection that is slower than that looks broken | By design. A round must end before SlothBar can quit |
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |

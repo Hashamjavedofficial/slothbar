@@ -63,7 +63,8 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | A selected past moment is shown together with current clock speed, temperature, use of today and similar values | Values of that moment, or a label |
 | Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
 | The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
-| "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
+
+**Found and corrected:** "Up" counted from when SlothBar first saw the adapter. It now appears only for a connection that SlothBar saw begin.
 
 **Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
 
