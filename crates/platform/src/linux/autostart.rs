@@ -13,6 +13,7 @@ use crate::unix::replace_file;
 /// The autostart entry of the current user.
 pub struct DesktopEntry {
     path: PathBuf,
+    program: String,
     command: String,
 }
 
@@ -33,6 +34,8 @@ impl DesktopEntry {
         Ok(Self {
             path: folder.join("slothbar.desktop"),
             command: format!("{} {BACKGROUND_ARGUMENT}", quote(program)?),
+            // `quote` has refused paths that are not text.
+            program: program.to_string_lossy().replace('\\', r"\\"),
         })
     }
 }
@@ -103,10 +106,12 @@ impl Autostart for DesktopEntry {
 
     fn set(&self, enabled: bool) -> Result<(), ShellError> {
         let result = if enabled {
+            // Desktops skip the entry when the program in `TryExec` was deleted.
             let entry = format!(
                 "[Desktop Entry]\nType=Application\nName=SlothBar\nComment=Desktop monitor\n\
-                 Exec={}\nIcon=slothbar\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
-                self.command
+                 TryExec={}\nExec={}\nIcon=slothbar\nTerminal=false\n\
+                 X-GNOME-Autostart-enabled=true\n",
+                self.program, self.command
             );
             replace_file(&self.path, &entry)
         } else {

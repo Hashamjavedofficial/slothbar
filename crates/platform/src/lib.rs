@@ -10,7 +10,7 @@ pub mod instance;
 pub mod tray;
 
 // Each module provides `shell`, `create_tray`, `autostart` and `claim_instance`.
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 mod launch_agent;
 #[cfg(windows)]
 #[path = "unsupported.rs"]

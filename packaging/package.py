@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 import urllib.request
 import zipfile
 
@@ -127,7 +126,9 @@ class Build:
     """What is being packaged, and from where."""
 
     def __init__(self, arguments):
-        self.version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+        # Python 3.10 on the oldest supported Ubuntu has no TOML reader.
+        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        self.version = re.search(r'^\[workspace\.package\]\n(?:[^\[].*\n)*?version = "([^"]+)"', manifest, re.M)[1]
         self.numbers = re.match(r"\d+\.\d+\.\d+", self.version)[0]
         self.targets = arguments.target or [re.search(r"host: (\S+)", output("rustc", "-vV"))[1]]
         self.icons = arguments.icons.resolve()

@@ -23,10 +23,10 @@ fn main() {
     }
     if let Err(error) = resource.compile() {
         // Checking the code for Windows on another system has no resource compiler.
-        assert!(
-            cfg!(not(windows)),
-            "the program's icon and version could not be added: {error}"
-        );
-        println!("cargo:warning=no icon or version information: {error}");
+        if cfg!(windows) {
+            println!("cargo:error=the icon and version could not be added: {error}");
+        } else {
+            println!("cargo:warning=no icon or version information: {error}");
+        }
     }
 }
