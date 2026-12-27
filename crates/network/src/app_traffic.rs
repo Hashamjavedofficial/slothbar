@@ -337,7 +337,7 @@ mod session {
         };
         match (error.raw_os_error(), error.kind()) {
             (Some(CANCELLED), _) => Unavailable::new(UnavailableKind::PermissionDenied)
-                .with_detail("You did not allow it. Connections are still counted")
+                .with_detail("Windows did not get your permission. Connections are still counted")
                 .with_recovery("Choose to show speeds again if you change your mind"),
             (Some(ALREADY_EXISTS), _) => {
                 failed("Another copy of SlothBar is measuring already".to_owned())

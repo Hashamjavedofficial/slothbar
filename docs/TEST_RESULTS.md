@@ -74,7 +74,9 @@ On the Windows 11 computer, UI Automation offered the settings sections and the 
 
 **Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views, a refusal, a pause, and reports that nobody collects.
 
-**Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
+**Windows 11 (build 26200), first run on 28 December 2026.** `slothbar-cli app-traffic` was started three times, and nobody answered the prompts. Windows closed each one after about two minutes. SlothBar then gave the reason, and no helper was left running. It said "You did not allow it", which is wrong for a prompt that nobody saw. The text now fits both cases.
+
+**Not tested:** real events, a prompt that is allowed or declined, other Windows accounts, and the effect on the processor during fast transfers.
 
 ## 27 December 2026, third check of the history
 
