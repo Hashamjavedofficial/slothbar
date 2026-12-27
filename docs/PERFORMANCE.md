@@ -65,6 +65,8 @@ Release build for Windows under Wine 9 on the first virtual machine, one-second 
 
 **How to read this:** a window drawn by egui adds far more than the strip needs. The absolute numbers say little about Windows, where the graphics driver, UI Automation and the system's own libraries differ. Wine also draws every frame in software, so the processor time of the window means nothing.
 
+This build came before the Windows graphics collector. With it, the same background state takes 78 MB of private and 148 MB of proportional memory under Wine, because asking for graphics devices loads Wine's software renderer. Whether real Windows loads anything comparable has to be measured there.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.
