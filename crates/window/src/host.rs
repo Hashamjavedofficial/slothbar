@@ -122,6 +122,9 @@ struct Viewport {
     info: ViewportInfo,
     commands: Vec<ViewportCommand>,
     frame: Option<Frame>,
+    /// The latest attempt to create or draw the window failed. Every frame tries again, but only
+    /// the first failure is logged.
+    failed: bool,
 }
 
 /// The fields are dropped in this order, and the window has to go last.
@@ -195,6 +198,7 @@ impl Windows {
             info: ViewportInfo::default(),
             commands: Vec::new(),
             frame: None,
+            failed: false,
         });
         let (changes, recreate) = viewport.builder.patch(builder);
         viewport.commands.extend(changes);
@@ -239,9 +243,11 @@ impl Windows {
                     frame.backdrop = context.global_style().visuals.panel_fill;
                 }
                 frame.show();
-                if let Err(error) = frame.draw(|canvas| {
+                let drawn = frame.draw(|canvas| {
                     canvas.draw(&primitives, &self.textures, pixels_per_point);
-                }) {
+                });
+                let failed_before = std::mem::replace(&mut viewport.failed, drawn.is_err());
+                if let (Err(error), false) = (drawn, failed_before) {
                     tracing::warn!(%error, "a window could not be drawn");
                 }
                 frame
@@ -388,9 +394,14 @@ impl<P: Program> Host<P> {
                 Ok(frame) => {
                     scale = frame.window.scale_factor() as f32;
                     viewport.frame = Some(frame);
+                    viewport.failed = false;
                     any = true;
                 }
-                Err(error) => tracing::error!(%error, "a window could not be created"),
+                Err(error) => {
+                    if !std::mem::replace(&mut viewport.failed, true) {
+                        tracing::error!(%error, "a window could not be created");
+                    }
+                }
             }
         }
         windows.scale = scale;

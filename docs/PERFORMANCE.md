@@ -241,7 +241,7 @@ Before, the driver and an invisible window were already loaded for the widget, s
 
 The first windows of a new process, which no other window prepared: a small test window (`cargo run --release -p slothbar-window --example repeat`) was shown after 19 to 20 ms every time, and memory stayed level. Under Wine 9 the same took 59 ms once and then 26 to 28 ms. Two overlays with sample data took 24 MB of its own there, against 67 MB with OpenGL.
 
-**How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The laptop has to show what the change saves there. Memory that the main window's driver took is still not given back when the main window closes: 124 MB resident afterwards.
+**How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The laptop has to show what the change saves there. Memory that the main window's driver took is still not given back when the main window closes: 124 MB resident afterwards. Opening and closing the main window 30 times brought it to 177 MB, 91 MB of its own. It grew by 47 MB of its own in the first 12 rounds, by 5 MB in the next 8, and by 2 MB in the last 10.
 
 ### 27 December 2026, first runs on real Windows
 
