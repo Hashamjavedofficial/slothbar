@@ -561,7 +561,11 @@ mod tests {
     #[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
     impl Watcher {
         fn register_status_notifier_item(&self, service: String) {
-            lock(&self.0).push(service);
+            // An icon that starts together with the panel may register twice. Panels ignore that.
+            let mut items = lock(&self.0);
+            if !items.contains(&service) {
+                items.push(service);
+            }
         }
 
         #[zbus(property)]

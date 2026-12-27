@@ -114,7 +114,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 ## 22. Desktop alerts (2026-12-27)
 
-**Choice:** Linux uses the desktop's notification service through the D-Bus library that the tray already needs, macOS uses `notify-rust`, and Windows uses the tray icon ([decision 17](#17-notifications-go-through-the-tray-icon-2026-12-27)).
+**Choice:** Linux uses the desktop's notification service through the D-Bus library that the tray already needs, macOS uses `notify-rust`, and Windows uses the tray icon ([decision 17](#17-on-windows-notifications-go-through-the-tray-icon-2026-12-27)).
 
 **Why:** a single library for all three would add a second D-Bus client on Linux, and Windows accepts its notifications only from an installed application.
 
