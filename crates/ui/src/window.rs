@@ -7,7 +7,10 @@ use slothbar_theme::tokens::{HIT_TARGET_MIN, space, stroke, text};
 use slothbar_theme::{Icon, focus_ring, icon, ui_font, ui_medium};
 
 use crate::compact::{self, Compact};
-use crate::controls::{button, choice, icon_button, primary_button, rule, segmented, toggle};
+use crate::controls::{
+    button, choice, describe_choice, describe_choices, icon_button, primary_button, rule,
+    segmented, toggle,
+};
 use crate::dashboard::{Dashboard, Tab};
 use crate::onboarding::{self, Onboarding};
 use crate::records::Question;
@@ -253,13 +256,16 @@ impl MainWindow {
                     let narrow = ui.available_width() < 500.0;
                     if narrow {
                         open = self.tab_list(ui, view);
-                    }
-                    let tabs = if narrow { &[][..] } else { &Tab::ALL[..] };
-                    for &tab in tabs {
-                        let selected = self.page == Page::Dashboard(tab);
-                        if tab_button(ui, view, tab.name(), selected).clicked() {
-                            open = Some(Page::Dashboard(tab));
-                        }
+                    } else {
+                        ui.horizontal(|ui| {
+                            describe_choices(ui, egui::Role::TabList, "Pages");
+                            for tab in Tab::ALL {
+                                let selected = self.page == Page::Dashboard(tab);
+                                if tab_button(ui, view, tab.name(), selected).clicked() {
+                                    open = Some(Page::Dashboard(tab));
+                                }
+                            }
+                        });
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let in_settings = matches!(self.page, Page::Settings(_));
@@ -363,7 +369,7 @@ fn tab_button(ui: &mut Ui, view: &View<'_>, name: &str, selected: bool) -> egui:
     let galley = ui.painter().layout_no_wrap(name.to_owned(), font, ink);
     let size = vec2(galley.size().x + space::XL, HIT_TARGET_MIN + space::LG);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, name));
+    describe_choice(&response, egui::Role::Tab, selected, name);
     if response.hovered() && !selected {
         ui.painter().rect_filled(rect, 0.0, palette.hover);
     }

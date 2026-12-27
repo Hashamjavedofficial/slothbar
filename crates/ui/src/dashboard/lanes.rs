@@ -390,7 +390,12 @@ fn draw(ui: &Ui, view: &View<'_>, timeline: &mut Timeline, lane: &Lane, window: 
                 Reading::Unavailable(_) => "no reading".to_owned(),
             };
             let name = value::name(metric);
-            WidgetInfo::selected(Role::Button, true, selected, format!("{name}, {reading}"))
+            WidgetInfo::selected(
+                Role::RadioButton,
+                true,
+                selected,
+                format!("{name}, {reading}"),
+            )
         });
         if response.clicked() {
             timeline.metric = metric;

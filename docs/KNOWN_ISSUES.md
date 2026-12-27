@@ -4,6 +4,7 @@
 
 | Issue | Effect | Plan |
 |---|---|---|
+| Rows of the application tables tell Windows that they are switches, not that they are selected | A screen reader can announce a selected row as "on" | The library behind it does not support selected table rows on Windows yet |
 | On macOS, adapter types are guessed from names, and gateways, link speed and connections per application are missing | Wi-Fi counts as Ethernet. Automatic selection cannot prefer the adapter that leads to the internet | Native macOS collectors |
 | Automatic selection uses the physical adapters with a default route. Behind a virtual switch or a VPN that removes the route, it adds up all connected physical adapters | A computer that forwards traffic between two adapters can then count it twice | Choose the adapter by hand |
 | No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |

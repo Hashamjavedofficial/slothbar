@@ -12,7 +12,7 @@ use slothbar_theme::{data_font, data_strong};
 
 use super::lanes::{self, Timeline};
 use super::network::unsupported;
-use crate::controls::{caption, explain, explanation, heading, list_entry};
+use crate::controls::{caption, describe_choices, explain, explanation, heading, list_entry};
 use crate::table::{self, Column, RowStyle, column};
 use crate::{View, value};
 
@@ -76,10 +76,12 @@ pub fn show(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, device: &mut 
         .resizable(false)
         .frame(egui::Frame::new().fill(view.palette.window))
         .show(ui, |ui| {
+            describe_choices(ui, Role::TabList, "Devices");
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.add_space(space::MD);
             for entry in Device::ALL {
-                if list_entry(ui, view.palette, entry.name(), *device == entry).clicked() {
+                if list_entry(ui, view.palette, Role::Tab, entry.name(), *device == entry).clicked()
+                {
                     *device = entry;
                 }
             }

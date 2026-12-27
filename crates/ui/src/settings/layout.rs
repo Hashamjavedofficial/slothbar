@@ -5,7 +5,7 @@
 
 use egui::{
     Align2, CursorIcon, DragAndDrop, EventFilter, Frame, Key, Margin, Panel, Rect, RichText, Role,
-    ScrollArea, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
+    ScrollArea, Sense, Stroke, Ui, pos2, vec2,
 };
 use slothbar_core::Topic;
 use slothbar_core::layout::{
@@ -21,8 +21,9 @@ use slothbar_widgets::presets::Preset;
 
 use crate::cells;
 use crate::controls::{
-    button, caption, choice, color, field, heading, label_at, link, list_entry, metric_color,
-    metric_icon, option_row, primary_button, rule, segmented, show_focus, slider, toggle,
+    button, caption, choice, color, describe_choice, describe_choices, field, heading, label_at,
+    link, list_entry, metric_color, metric_icon, option_row, primary_button, rule, segmented,
+    show_focus, slider, toggle,
 };
 use crate::table::row_height;
 use crate::{Action, View, value};
@@ -344,20 +345,35 @@ fn application_icons(ui: &mut Ui, palette: &Palette) {
 fn presets(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &mut Layout) {
     let current = Preset::of(draft);
     editor.preset = current.unwrap_or(editor.preset);
+    describe_choices(ui, Role::ListBox, "Presets");
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(space::MD);
     indented(ui, |ui| {
         ui.label(caption("Preset", view.palette));
     });
     for preset in Preset::ALL {
-        if list_entry(ui, view.palette, preset.name(), current == Some(preset)).clicked() {
+        if list_entry(
+            ui,
+            view.palette,
+            Role::ListBoxOption,
+            preset.name(),
+            current == Some(preset),
+        )
+        .clicked()
+        {
             *draft = preset.layout_on(draft);
             editor.preset = preset;
             editor.typed = None;
         }
     }
     // Any change makes a layout custom, so choosing the entry itself does nothing.
-    let _ = list_entry(ui, view.palette, "Custom", current.is_none());
+    let _ = list_entry(
+        ui,
+        view.palette,
+        Role::ListBoxOption,
+        "Custom",
+        current.is_none(),
+    );
     if current.is_some_and(|preset| preset.sampling().is_some()) {
         indented(ui, |ui| {
             let note = "Also measures less often, for a longer battery life.";
@@ -375,13 +391,22 @@ fn indented(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
 /// The list of metrics. Rows can be dragged, or moved with Alt and an arrow key.
 fn items(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &mut Layout) {
     let palette = view.palette;
+    describe_choices(ui, Role::ListBox, "What to change");
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(space::MD);
     for (subject, name) in [
         (Subject::Strip, "Whole strip"),
         (Subject::Floating, "Floating widget"),
     ] {
-        if list_entry(ui, palette, name, editor.subject == subject).clicked() {
+        if list_entry(
+            ui,
+            palette,
+            Role::ListBoxOption,
+            name,
+            editor.subject == subject,
+        )
+        .clicked()
+        {
             editor.subject = subject;
         }
     }
@@ -448,10 +473,8 @@ fn item_row(ui: &mut Ui, view: &View<'_>, item: &MetricItem, selected: bool) -> 
     let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let name = value::name(item.metric);
     let place = placement_name(item.placement);
-    response.widget_info(|| {
-        let label = format!("{name}, {place}. Alt with an arrow key moves it");
-        WidgetInfo::selected(Role::ListBoxOption, true, selected, label)
-    });
+    let label = format!("{name}, {place}. Alt with an arrow key moves it");
+    describe_choice(&response, Role::ListBoxOption, selected, &label);
     let painter = ui.painter();
     if selected {
         painter.rect_filled(rect, 0.0, palette.selected);

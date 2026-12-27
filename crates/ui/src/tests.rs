@@ -1,6 +1,6 @@
 //! Tests that use the window as a user would, through what a screen reader sees.
 
-use egui::accesskit::{Role, Toggled};
+use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -256,7 +256,7 @@ fn a_changed_preset_can_be_reset() {
     click(&mut harness, "Whole strip");
     click(&mut harness, "Arrangement: One line");
     let custom = harness.get_by_label("Custom");
-    assert_eq!(custom.accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(custom.accesskit_node().is_selected(), Some(true));
     click(&mut harness, "Reset to Developer");
     click(&mut harness, "Apply layout");
     let layout = &harness.state().settings.layout;
@@ -771,4 +771,60 @@ fn another_service_for_the_public_address_is_used_only_when_complete() {
     assert!(words(&harness).contains("SlothBar asks ip.example.com and api6.ipify.org"));
     click(&mut harness, "Use ipify again");
     assert_eq!(address(&harness), "https://api.ipify.org");
+}
+
+/// Windows offers a choice with a "toggled" state as a switch, and one with a "selected" state as
+/// an entry of a list that can be selected.
+#[test]
+fn tabs_and_list_entries_are_choices_and_not_switches() {
+    for (page, lists) in [
+        (Page::Dashboard(Tab::Timeline), 1),
+        (Page::Dashboard(Tab::Hardware), 2),
+        (Page::Settings(Section::General), 2),
+        (Page::Settings(Section::Layout), 4),
+    ] {
+        let harness = open(page);
+        let mut selected = Vec::new();
+        let mut found = std::collections::BTreeSet::new();
+        let mut nodes = vec![harness.root()];
+        while let Some(node) = nodes.pop() {
+            let access = node.accesskit_node();
+            if matches!(access.role(), Role::Tab | Role::ListBoxOption) {
+                let name = access.label();
+                assert_eq!(access.toggled(), None, "{name:?}");
+                let mut parent = access.parent();
+                while let Some(list) = parent
+                    && !matches!(list.role(), Role::TabList | Role::ListBox)
+                {
+                    parent = list.parent();
+                }
+                let list = parent.and_then(|list| list.label());
+                let list = list.unwrap_or_else(|| panic!("{name:?} belongs to no list"));
+                if access.is_selected().expect("says whether it is selected") {
+                    selected.push(list.clone());
+                }
+                found.insert(list);
+            }
+            nodes.extend(node.children());
+        }
+        assert_eq!(found.len(), lists, "{page:?}: {found:?}");
+        // The dashboard tabs have no active one while the settings are open.
+        let expected = lists - usize::from(matches!(page, Page::Settings(_)));
+        assert_eq!(selected.len(), expected, "{page:?}: {selected:?}");
+    }
+}
+
+#[test]
+fn a_screen_reader_can_choose_sections_and_presets() {
+    let mut harness = open(Page::Dashboard(Tab::Timeline));
+    for name in ["Settings", "Taskbar and widget", "Developer"] {
+        harness.get_by_label(name).click_accesskit();
+        harness.run();
+    }
+    assert_eq!(
+        harness.state().window.page(),
+        Page::Settings(Section::Layout)
+    );
+    let developer = harness.get_by_label("Developer");
+    assert_eq!(developer.accesskit_node().is_selected(), Some(true));
 }
