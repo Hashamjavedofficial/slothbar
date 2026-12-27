@@ -27,10 +27,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, EVENT_OBJECT_CREATE,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
-    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GetForegroundWindow, GetWindow,
-    GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IsWindow, LoadCursorW,
-    MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, ULW_ALPHA,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GWL_EXSTYLE, GetForegroundWindow,
+    GetWindow, GetWindowLongW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
+    IsWindow, LoadCursorW, MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, ULW_ALPHA,
     UpdateLayeredWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CAPTURECHANGED,
     WM_CONTEXTMENU, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETFOCUS,
@@ -639,7 +639,7 @@ impl StripHost {
     fn activate(&mut self, window: HWND, metric: Metric) {
         // SAFETY: the function has no requirements.
         let active = unsafe { GetForegroundWindow() };
-        if !self.surfaces.iter().any(|surface| surface.window == active) {
+        if !is_own_overlay(active) {
             self.focus_before = active;
         }
         let Some(surface) = self
@@ -780,6 +780,18 @@ fn slid_out(taskbar: Rect, monitor: Rect) -> bool {
     let width = overlap(taskbar.x, taskbar.right(), monitor.x, monitor.right());
     let height = overlap(taskbar.y, taskbar.bottom(), monitor.y, monitor.bottom());
     width * 2 >= taskbar.width && height * 2 >= taskbar.height
+}
+
+/// Whether a window is the strip or an overlay, which closes when another one opens. SlothBar's
+/// main window does not stay on top, so the focus can go back to it.
+fn is_own_overlay(window: HWND) -> bool {
+    let mut process = 0;
+    // SAFETY: `process` is writable. A closed window leaves it zero and has no style.
+    let style = unsafe {
+        GetWindowThreadProcessId(window, Some(&raw mut process));
+        GetWindowLongW(window, GWL_EXSTYLE)
+    };
+    process == std::process::id() && style.cast_unsigned() & WS_EX_TOPMOST.0 != 0
 }
 
 /// Whether `first` is in front of `second`.
