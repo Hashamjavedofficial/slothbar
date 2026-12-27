@@ -4,7 +4,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 ## 27 December 2026, overlays without a graphics driver
 
-**Linux x64** (virtual machine, Openbox), by the author of the change. Nobody else has checked it yet.
+**Linux x64** (virtual machine, Openbox), by the author of the change:
 
 | Check | Result |
 |---|---|
@@ -14,6 +14,8 @@ Only checks that were run are listed. A passing build proves that the code compi
 | A window opened and closed 30 times on one event loop | Shown every time. Threads and memory level |
 | An overlay with sample data under Wayland (Weston 13) | Drawn correctly. Its corners are square and light, because `softbuffer` does not pass on transparency there |
 | `scripts/smoke_window.sh` | Passed |
+
+**Repeated during the review** on another virtual machine without a window manager: the application started in the background with the floating widget, and the main window was opened and closed three times. The widget came back each time, 3 milliseconds after the main window was gone instead of about 30. As before the change, it shows only its first metric for about 15 milliseconds until its size is known. Resident memory was 24 MB before the main window opened, and 126, 142 and 152 MB after closing it.
 
 **Windows build under Wine 9**, with sample data: overlays, inspector, arrow keys, Enter and Escape worked. A window opened and closed 20 times appeared every time.
 
