@@ -16,6 +16,7 @@ pub struct Query {
     handle: PDH_HQUERY,
     buffer: Vec<u64>,
     name: String,
+    samples: u64,
 }
 
 /// One counter path in a [`Query`]. It is only valid for the query that made it.
@@ -52,6 +53,7 @@ impl Query {
             handle,
             buffer: Vec::new(),
             name: String::new(),
+            samples: 0,
         })
     }
 
@@ -80,9 +82,17 @@ impl Query {
     pub fn collect(&mut self) -> io::Result<()> {
         // SAFETY: the query is open.
         match unsafe { PdhCollectQueryData(self.handle) } {
-            PDH_NO_DATA => Ok(()),
-            status => check(status),
+            PDH_NO_DATA => {}
+            status => check(status)?,
         }
+        self.samples += 1;
+        Ok(())
+    }
+
+    /// How many samples were taken. Rates have values from the second one on.
+    #[must_use]
+    pub const fn samples(&self) -> u64 {
+        self.samples
     }
 
     /// Calls `each` with every instance that has a valid value. A counter without instances has one
