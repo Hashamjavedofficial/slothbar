@@ -855,6 +855,11 @@ fn a_shortcut_is_the_combination_that_the_user_presses() {
     assert!(words(&harness).contains("Hold at least two of Ctrl, Alt and Shift with it."));
     assert_eq!(shortcut(&harness, window), None);
     click(&mut harness, "Open SlothBar: Choose");
+    // The keys that are held arrive first, and do not end the recording.
+    for (held, key) in [(Modifiers::CTRL, Key::ControlLeft), (both, Key::AltLeft)] {
+        harness.key_down_modifiers(held, key);
+        harness.run();
+    }
     harness.key_press_modifiers(both, Key::S);
     harness.run();
     assert_eq!(shortcut(&harness, window).as_deref(), Some("Ctrl+Alt+S"));

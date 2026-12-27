@@ -2,6 +2,25 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, choosing keyboard shortcuts, and shortcuts on Linux
+
+**Linux x64** with X11 (virtual display, Openbox). The release build ran with real key events from `xdotool`:
+
+| Check | Result |
+|---|---|
+| The shortcut for the window, while the main window was closed and only the widget was open | The window opened, also with Num Lock on |
+| The shortcut for the CPU details | It opened the overlay, and closed it when pressed again |
+| The same keys held for 0.9 to 1.6 seconds, three times | They counted once each time |
+| A shortcut that the window manager uses | It was reported with the reason when SlothBar started |
+| Choosing a shortcut that belongs to another action | It did not act while it was being chosen. SlothBar said whom it belongs to and asked |
+| Choosing a new one | It was saved in the settings file |
+
+Automated tests cover refused combinations, Esc, removing, importing and a keyboard with digits on other keys.
+
+**Found and corrected:** the first version ended the choice as soon as Ctrl was pressed. The automated test had not sent the held keys by themselves, and does now.
+
+**Not tested:** the settings page on Windows, other window managers, other keyboard layouts on a real system, macOS and a screen reader.
+
 ## 28 December 2026, keyboard shortcuts for the strip
 
 By the author of the change. The settings page for shortcuts did not exist yet, so a private copy of the program read them from the settings file and passed them on.

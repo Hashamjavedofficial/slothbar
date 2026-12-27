@@ -56,6 +56,10 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, state: &mut State, shortcuts: &
         row(ui, state, shortcuts, strip);
     }
     row(ui, state, shortcuts, ShortcutAction::OpenWindow);
+    if shortcuts.iter().any(|(_, shortcut)| is_alt_gr(shortcut)) {
+        let note = "On many keyboards AltGr is the same as Ctrl+Alt. If you type a character such as \u{20ac} or @ with it, choose another combination for that key.";
+        ui.add(egui::Label::new(caption(note, palette)).wrap());
+    }
     section(ui, view, "Open the details of a metric");
     for metric in Metric::ALL {
         row(ui, state, shortcuts, ShortcutAction::OpenMetric(metric));
@@ -168,7 +172,7 @@ fn record(
                 pressed: true,
                 repeat: false,
                 modifiers,
-            } => Some((*key, *physical_key, *modifiers)),
+            } if !is_modifier(*key) => Some((*key, *physical_key, *modifiers)),
             _ => None,
         });
         if pressed.is_some() {
@@ -212,6 +216,32 @@ fn record(
         },
     };
     state.answer = Some((action, answer));
+}
+
+/// Whether the key only changes others, and so begins a combination.
+const fn is_modifier(key: egui::Key) -> bool {
+    use egui::Key::{
+        AltLeft, AltRight, ControlLeft, ControlRight, ShiftLeft, ShiftRight, SuperLeft, SuperRight,
+    };
+    matches!(
+        key,
+        AltLeft
+            | AltRight
+            | ControlLeft
+            | ControlRight
+            | ShiftLeft
+            | ShiftRight
+            | SuperLeft
+            | SuperRight
+    )
+}
+
+/// Whether Windows takes the shortcut for AltGr with a character, as in Ctrl+Alt+E for the euro
+/// sign on many keyboards.
+fn is_alt_gr(shortcut: Shortcut) -> bool {
+    let held = shortcut.modifiers();
+    let both = held.control && held.alt && !held.system;
+    cfg!(windows) && both && matches!(shortcut.key(), Key::Character(_))
 }
 
 fn key(key: egui::Key) -> Option<Key> {

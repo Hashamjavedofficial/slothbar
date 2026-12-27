@@ -134,6 +134,13 @@ impl Settings {
             wifi_name: current.wifi_name,
             speed_test: current.speed_test,
             public_address: current.public_address,
+            // A file must not change what the user's fingers know, but it can move shortcuts to a
+            // new computer.
+            shortcuts: if current.shortcuts.is_empty() {
+                imported.shortcuts
+            } else {
+                current.shortcuts
+            },
             privacy_mode: current.privacy_mode || imported.privacy_mode,
             application_history: current.application_history && imported.application_history,
             quality: QualitySettings {
@@ -527,6 +534,24 @@ mod tests {
         assert_eq!(other.layout, settings.layout);
         assert_eq!(other.sampling, settings.sampling);
         assert!(other.application_history && !other.privacy_mode);
+    }
+
+    #[test]
+    fn an_import_keeps_the_shortcuts_that_the_user_has() {
+        let with = |text: &str| {
+            let mut settings = Settings::default();
+            let shortcut = text.parse().expect("valid");
+            settings
+                .shortcuts
+                .set(ShortcutAction::OpenWindow, Some(shortcut));
+            settings
+        };
+        let (mut mine, theirs) = (with("Ctrl+Alt+S"), with("Ctrl+Alt+T"));
+        mine.import(theirs.portable());
+        assert_eq!(mine.shortcuts, with("Ctrl+Alt+S").shortcuts);
+        let mut new = Settings::default();
+        new.import(theirs.portable());
+        assert_eq!(new.shortcuts, theirs.shortcuts);
     }
 
     #[test]
