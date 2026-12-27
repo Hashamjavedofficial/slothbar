@@ -22,6 +22,22 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
 
+## 27 December 2026, overlay corrections after the independent check
+
+**Linux x64** (virtual machine, Openbox, sample data), by the author of the overlays. The independent check has not been repeated yet.
+
+| Check | Result |
+|---|---|
+| Move an unpinned overlay by its title row, and resize it at an edge and a corner, several times in a row | Stays open, and every drag takes effect |
+| Down twice and Enter right after opening | Opens the inspector of the second application |
+| Escape in the inspector, then again | Closes the inspector, then the overlay |
+| A click elsewhere | Closes an unpinned overlay |
+| Buttons in the title row, also right after moving the window | Work at the first click |
+| Painted text at every overlay size, theme and scale in the tests, also with busy GPU engines, 3 decimals and a past moment | No overlap, nothing under the minimum contrast |
+| Network overlay with a public address and a running speed test | Shown, with a button to stop. Real lookups and speed tests were not started from the overlay |
+
+**Not tested:** the corrected position on a second display with another scale, which needs such a computer, and all of this on Windows.
+
 ## 27 December 2026, independent check of the strip, tray, overlays and inspector
 
 The programs were built from commit 0d6c6f5, and the automatic tests ran on commit 2e06b0a.
@@ -52,7 +68,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 `cargo test --workspace`: 414 passed, 0 failed, 3 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
 
-**Found and not fixed yet:**
+**Found and corrected afterwards**, see the entry below, except for the connection time in the last row:
 
 | Fault | Expected |
 |---|---|
@@ -65,7 +81,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
 | "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
 
-**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale. The code was changed afterwards, still untried.
 
 **Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
 
