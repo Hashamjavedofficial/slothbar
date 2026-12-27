@@ -116,6 +116,12 @@ impl<T> Reading<T> {
     }
 }
 
+impl<T> Default for Reading<T> {
+    fn default() -> Self {
+        Self::pending()
+    }
+}
+
 impl<T> From<Unavailable> for Reading<T> {
     fn from(reason: Unavailable) -> Self {
         Self::Unavailable(reason)

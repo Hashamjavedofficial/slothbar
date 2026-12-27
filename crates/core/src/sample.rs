@@ -13,7 +13,7 @@ use crate::source::SourceId;
 use crate::units::bytes_per_second;
 
 /// Processor utilization and state.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CpuSample {
     /// The processor's marketing name.
     pub model: Reading<String>,
@@ -34,7 +34,7 @@ pub struct CpuSample {
 }
 
 /// One logical processor.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct LogicalCpu {
     /// Utilization of this processor.
     pub utilization: Reading<f32>,
@@ -55,8 +55,10 @@ pub enum CoreKind {
 }
 
 /// Physical memory and swap, in bytes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemorySample {
+    /// Memory fitted in the computer. More than `total` when firmware or a GPU reserves some.
+    pub installed: Reading<u64>,
     /// Memory visible to the operating system.
     pub total: u64,
     /// Total minus available.
@@ -71,6 +73,21 @@ pub struct MemorySample {
     pub swap_total: u64,
     /// Swap or page file in use.
     pub swap_used: u64,
+    /// How short of memory the operating system says it is.
+    pub pressure: Reading<MemoryPressure>,
+}
+
+/// The operating system's own judgement of memory shortage. It is not derived from the used
+/// percentage, because a full cache is not a shortage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MemoryPressure {
+    /// No shortage.
+    Normal,
+    /// Programs sometimes wait for memory. Windows does not report this level.
+    Elevated,
+    /// The system is short of memory.
+    High,
 }
 
 impl MemorySample {
@@ -304,6 +321,12 @@ pub struct DiskActivity {
     pub read_rate: Reading<f64>,
     /// Bytes per second written.
     pub write_rate: Reading<f64>,
+    /// Completed reads per second.
+    pub read_ops: Reading<f64>,
+    /// Completed writes per second.
+    pub write_ops: Reading<f64>,
+    /// Share of the interval in which the disk had work to do.
+    pub busy_percent: Reading<f32>,
 }
 
 /// Storage capacity per volume.
@@ -384,6 +407,14 @@ pub struct Battery {
     pub power_watts: Reading<f32>,
     /// Estimated seconds until empty, or until full while charging.
     pub remaining_seconds: Reading<u64>,
+    /// Full-charge capacity as a percentage of the design capacity.
+    pub health_percent: Reading<f32>,
+    /// Completed charge cycles.
+    pub cycles: Reading<u32>,
+    /// Energy the battery holds when full, in watt-hours.
+    pub full_capacity_wh: Reading<f32>,
+    /// Energy the battery was designed to hold, in watt-hours.
+    pub design_capacity_wh: Reading<f32>,
 }
 
 /// Running processes.
@@ -396,7 +427,9 @@ pub struct ProcessTable {
 /// Identifies one process for its whole life.
 ///
 /// The start time makes the identity safe when the operating system reuses a process id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize,
+)]
 pub struct ProcessKey {
     /// Operating system process id.
     pub pid: u32,
@@ -405,7 +438,7 @@ pub struct ProcessKey {
 }
 
 /// One process.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProcessSample {
     /// Identity.
     pub key: ProcessKey,
@@ -416,20 +449,53 @@ pub struct ProcessSample {
     /// Share of the whole machine's processor time, on the same scale as
     /// [`CpuSample::utilization`].
     pub cpu: Reading<f32>,
-    /// Resident memory in bytes. Shared pages are counted in every process that maps them.
+    /// Resident memory in bytes. Shared pages are counted in every process that maps them, so
+    /// adding up processes gives too much.
     pub memory: u64,
+    /// The part of `memory` that no other process shares. Adding this up counts nothing twice.
+    pub private_memory: Reading<u64>,
+    /// What the process does within a multi-process application.
+    pub role: Reading<ProcessRole>,
     /// Thread count.
     pub threads: Reading<u32>,
-    /// Bytes per second read from disk.
+    /// Bytes per second read. Windows counts every kind of file, including network files.
     pub disk_read_rate: Reading<f64>,
-    /// Bytes per second written to disk.
+    /// Bytes per second written, counted like `disk_read_rate`.
     pub disk_write_rate: Reading<f64>,
+}
+
+/// What a process does within a multi-process application such as a browser or code editor.
+///
+/// Collectors derive it from the arguments of applications known to label their processes, and keep
+/// nothing else of the command line. Every other process has no role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessRole {
+    /// The process that started the others.
+    Main,
+    /// Draws a page or window.
+    Renderer,
+    /// Talks to the graphics driver.
+    Gpu,
+    /// Runs browser extensions.
+    Extension,
+    /// A helper service, such as network or audio. Current Visual Studio Code versions also run
+    /// their extension host as one, without saying which.
+    Utility,
+    /// A language server started by an editor.
+    LanguageServer,
+    /// Waits to report a crash.
+    CrashHandler,
 }
 
 /// GPU use per process.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ProcessGpuTable {
-    /// One entry per process, device and engine.
+    /// One entry per process, device and engine in use. A process that only holds video memory has
+    /// one entry with an utilization of zero.
+    ///
+    /// Memory belongs to the process and device, so entries that differ only in their engine repeat
+    /// it. Count it once.
     pub entries: Vec<ProcessGpu>,
 }
 
@@ -459,12 +525,6 @@ pub struct ProcessNetworkTable {
     pub unattributed: Reading<TransferRate>,
     /// Events the operating system dropped since the previous sample.
     pub dropped_events: u64,
-}
-
-impl Default for Reading<TransferRate> {
-    fn default() -> Self {
-        Self::pending()
-    }
 }
 
 /// One process's network use.

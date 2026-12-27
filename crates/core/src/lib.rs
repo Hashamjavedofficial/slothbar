@@ -4,6 +4,7 @@
 //! Collectors produce [`Update`]s, the [`engine`] applies them to a [`Snapshot`], and every
 //! consumer (strip, overlays, dashboard, CLI, storage) reads the same snapshot.
 
+pub mod apps;
 pub mod clock;
 pub mod collector;
 pub mod counter;
