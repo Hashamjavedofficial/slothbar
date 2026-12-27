@@ -181,7 +181,9 @@ impl Source {
         };
         identity.seen = true;
 
-        let details = fs::read_to_string(format!("/proc/{}/status", key.pid)).unwrap_or_default();
+        // The name in it can be cut inside a letter.
+        let details = fs::read(format!("/proc/{}/status", key.pid)).unwrap_or_default();
+        let details = String::from_utf8_lossy(&details);
         // Kernel threads have no memory of their own.
         let memory = bytes(&details, "VmRSS:").unwrap_or(0);
         let private = bytes(&details, "RssAnon:")
@@ -249,15 +251,24 @@ impl Identity {
 /// Linux cuts process names after 15 bytes. The name of the executable completes such a name, if this
 /// user may see it.
 fn full_name(pid: u32, short: &Arc<str>) -> Arc<str> {
-    if short.len() == 15
+    let whole = whole_letters(short);
+    if (short.len() == 15 || whole.len() < short.len())
         && let Ok(path) = fs::read_link(format!("/proc/{pid}/exe"))
         && let Some(name) = path.file_name().and_then(|name| name.to_str())
-        && name.starts_with(&**short)
+        && name.starts_with(whole)
     {
         // The kernel marks a program that was updated while it runs.
         return Arc::from(name.trim_end_matches(" (deleted)"));
     }
-    Arc::clone(short)
+    Arc::from(whole)
+}
+
+/// Drops the sign that stands for half a letter at the end of a cut name.
+fn whole_letters(short: &str) -> &str {
+    match short.trim_end_matches(char::REPLACEMENT_CHARACTER) {
+        "" => short,
+        whole => whole,
+    }
 }
 
 /// Bytes read and written that really came from or went to a disk.
@@ -293,6 +304,14 @@ mod tests {
         assert_eq!((&*status.short, status.parent_pid), ("a) b (c", 44));
         assert_eq!(status.cpu, Duration::from_secs(3));
         assert!(Status::parse(812, "812 (cut) S 44").is_none());
+    }
+
+    #[test]
+    fn a_cut_letter_is_not_shown() {
+        let cut = String::from_utf8_lossy(&"программа".as_bytes()[..15]);
+        assert_eq!(whole_letters(&cut), "програм");
+        assert_eq!(whole_letters("firefox"), "firefox");
+        assert_eq!(whole_letters("\u{fffd}"), "\u{fffd}");
     }
 
     #[test]
