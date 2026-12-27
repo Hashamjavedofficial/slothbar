@@ -160,7 +160,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 |---|---|
 | Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
 | Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
-| `cargo deny check` | Passed. Three of the four exceptions no longer matched anything and are removed |
+| `cargo deny check` | Passed, with four [exceptions](KNOWN_ISSUES.md#accepted-advisory) |
 | System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
 | The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
 | No network at all, quality checks on | Keeps running and says that no network is connected |
