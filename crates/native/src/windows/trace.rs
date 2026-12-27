@@ -8,6 +8,7 @@ use std::ffi::c_void;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, ERROR_SUCCESS, ERROR_WMI_INSTANCE_NOT_FOUND, GetLastError, WIN32_ERROR,
@@ -51,7 +52,7 @@ impl NetworkTrace {
     ///
     /// Returns an error without administrator rights, or if another copy is tracing.
     pub fn start(handler: impl Fn(u16, &[u8]) + Send + Sync + 'static) -> io::Result<Self> {
-        let only = claim()?;
+        let only = claim(Duration::from_secs(3))?;
         // A helper that was ended by force leaves its session behind.
         match control(None, EVENT_TRACE_CONTROL_STOP) {
             Err(error)
@@ -230,8 +231,24 @@ fn control(
     Ok(properties.start)
 }
 
-/// Fails if another copy of the helper is running, because it uses the same session.
-fn claim() -> io::Result<OwnedHandle> {
+/// Fails if another copy of the helper keeps running, because it uses the same session. One that
+/// has just lost its SlothBar needs up to two seconds to notice.
+fn claim(patience: Duration) -> io::Result<OwnedHandle> {
+    let deadline = Instant::now() + patience;
+    loop {
+        match try_claim() {
+            Err(error)
+                if error.raw_os_error() == Some(ERROR_ALREADY_EXISTS.0.cast_signed())
+                    && Instant::now() < deadline =>
+            {
+                thread::sleep(Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
+fn try_claim() -> io::Result<OwnedHandle> {
     // SAFETY: the name is a constant.
     let (mutex, before) = unsafe {
         let mutex = CreateMutexW(None, false, w!("Global\\SlothBar.TrafficHelper"));
@@ -286,9 +303,25 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
 mod tests {
     use std::net::UdpSocket;
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn a_new_helper_waits_for_the_last_one_to_end() {
+        let first = claim(Duration::ZERO).expect("nothing else runs");
+        let error = claim(Duration::from_millis(100)).err().expect("is in use");
+        assert_eq!(
+            error.raw_os_error(),
+            Some(ERROR_ALREADY_EXISTS.0.cast_signed())
+        );
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(300));
+                drop(first);
+            });
+            claim(Duration::from_secs(10)).expect("the first one has ended");
+        });
+    }
 
     /// Sends a packet to an address that is reserved for documentation, so nobody receives it.
     #[test]
