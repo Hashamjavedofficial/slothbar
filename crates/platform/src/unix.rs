@@ -6,8 +6,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -21,8 +21,9 @@ use crate::tray::Wake;
 
 const OPEN: &[u8] = b"open";
 const OPENING: &[u8] = b"ok";
-/// How long to wait for another copy that is just starting or closing.
-const PATIENCE: Duration = Duration::from_secs(2);
+/// How long to wait for another copy that is just starting or closing. Closing can take two seconds,
+/// and the window cannot answer while it draws.
+const PATIENCE: Duration = Duration::from_secs(5);
 const ATTEMPT_DELAY: Duration = Duration::from_millis(100);
 const TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -128,13 +129,13 @@ fn claim_with(folder: &Path, socket: PathBuf, wake: Wake) -> Result<Claim, Shell
             Err(_) => thread::sleep(ATTEMPT_DELAY),
         }
     }
-    let requested = Arc::new(AtomicBool::new(false));
+    let requests = Requests::default();
     let stopped = Arc::new(AtomicBool::new(false));
-    let worker = listen(&socket, &requested, &stopped, wake)
+    let worker = listen(&socket, &requests, &stopped, wake)
         .map_err(|error| tracing::warn!(%error, "starting SlothBar again cannot open its window"))
         .ok();
     Ok(Claim::Only(Box::new(OnlyCopy {
-        requested,
+        requests,
         stopped,
         socket,
         worker,
@@ -142,9 +143,12 @@ fn claim_with(folder: &Path, socket: PathBuf, wake: Wake) -> Result<Claim, Shell
     })))
 }
 
+/// Copies that asked to open and wait for an answer.
+type Requests = Arc<Mutex<Vec<UnixStream>>>;
+
 fn listen(
     socket: &Path,
-    requested: &Arc<AtomicBool>,
+    requests: &Requests,
     stopped: &Arc<AtomicBool>,
     wake: Wake,
 ) -> io::Result<JoinHandle<()>> {
@@ -155,19 +159,20 @@ fn listen(
     let listener = UnixListener::bind(socket)?;
     fs::set_permissions(socket, Permissions::from_mode(0o600))?;
     thread::Builder::new().name("instance".to_owned()).spawn({
-        let (requested, stopped) = (Arc::clone(requested), Arc::clone(stopped));
+        let (requests, stopped) = (Arc::clone(requests), Arc::clone(stopped));
         move || {
             for stream in listener.incoming() {
                 if stopped.load(Ordering::Acquire) {
                     break;
                 }
-                if let Ok(mut stream) = stream
+                if let Ok(stream) = stream
                     && asks_to_open(&stream)
                 {
-                    requested.store(true, Ordering::Release);
+                    requests
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(stream);
                     wake();
-                    // The other copy ends once it reads this, so the request is kept first.
-                    let _ = stream.write_all(OPENING);
                 }
             }
         }
@@ -191,7 +196,7 @@ fn asks_to_open(mut stream: &UnixStream) -> bool {
 }
 
 struct OnlyCopy {
-    requested: Arc<AtomicBool>,
+    requests: Requests,
     stopped: Arc<AtomicBool>,
     socket: PathBuf,
     worker: Option<JoinHandle<()>>,
@@ -200,7 +205,14 @@ struct OnlyCopy {
 
 impl Instance for OnlyCopy {
     fn open_requested(&mut self) -> bool {
-        self.requested.swap(false, Ordering::AcqRel)
+        let mut requests = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
+        let requested = !requests.is_empty();
+        for mut stream in requests.drain(..) {
+            // Only here is it certain that the application still acts on requests. The other copy
+            // ends once it reads this. If it has given up waiting, it asks again.
+            let _ = stream.write_all(OPENING);
+        }
+        requested
     }
 }
 
@@ -224,28 +236,51 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_second_copy_asks_the_first_to_open() {
-        let folder = tempfile::tempdir().expect("creates a folder");
+    /// Starts a second copy, and answers it as the running application does.
+    fn second_copy_is_answered(folder: &Path, socket: &Path) {
         let (sender, woken) = channel();
         let wake: Wake = Arc::new(move || {
             let _ = sender.send(());
         });
-        let claim = || claim_instance(folder.path(), Arc::clone(&wake)).expect("claims");
-
-        let Claim::Only(mut first) = claim() else {
+        let claim = |wake| claim_with(folder, socket.to_owned(), wake).expect("claims");
+        let Claim::Only(mut first) = claim(wake) else {
             panic!("the first copy is the only one")
         };
         assert!(!first.open_requested());
-        assert!(matches!(claim(), Claim::AlreadyRunning));
-        woken
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the first copy wakes up");
-        assert!(first.open_requested());
+        let started = Instant::now();
+        thread::scope(|scope| {
+            let second = scope.spawn(|| matches!(claim(Arc::new(|| {})), Claim::AlreadyRunning));
+            woken
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the first copy wakes up");
+            assert!(first.open_requested());
+            assert!(second.join().expect("claims"));
+        });
+        assert!(started.elapsed() < PATIENCE, "the answer did not arrive");
         assert!(!first.open_requested());
+    }
 
-        drop(first);
-        assert!(matches!(claim(), Claim::Only(_)));
+    #[test]
+    fn a_second_copy_asks_the_first_to_open() {
+        let folder = tempfile::tempdir().expect("creates a folder");
+        second_copy_is_answered(folder.path(), &folder.path().join("instance.sock"));
+        let next = claim_instance(folder.path(), Arc::new(|| {})).expect("claims");
+        assert!(matches!(next, Claim::Only(_)));
+    }
+
+    #[test]
+    fn a_start_while_the_last_copy_still_saves_is_not_lost() {
+        let folder = tempfile::tempdir().expect("creates a folder");
+        let claim = || claim_instance(folder.path(), Arc::new(|| {})).expect("claims");
+        let closing = claim();
+        thread::scope(|scope| {
+            let next = scope.spawn(|| matches!(claim(), Claim::Only(_)));
+            // Its socket is still there, but nobody acts on the request any more.
+            thread::sleep(Duration::from_millis(300));
+            assert!(!next.is_finished());
+            drop(closing);
+            assert!(next.join().expect("claims"), "nothing would be running");
+        });
     }
 
     #[test]
@@ -297,14 +332,7 @@ mod tests {
         ));
         drop(first);
 
-        let Claim::Only(mut first) = claim(socket_path(&long, session.clone())) else {
-            panic!("the first copy has ended")
-        };
-        assert!(matches!(
-            claim(socket_path(&long, session)),
-            Claim::AlreadyRunning
-        ));
-        assert!(first.open_requested());
+        second_copy_is_answered(&long, &socket_path(&long, session));
     }
 
     #[test]

@@ -21,6 +21,7 @@ flowchart LR
 | `core` | Contracts, counters, units, settings, engine | Depend on an interface, a database or a system API |
 | `collectors` | CPU, memory, disk and process collectors | Know about views |
 | `network` | Adapters, their selection and details, connections per process, internet quality, speed tests, public address | Contact anyone before the user turns that feature on, or log an address |
+| `traffic-helper` | `slothbar-traffic-helper`: counts bytes per process on Windows with administrator rights. Its library part has the messages and the event format | Take commands, write files, contact anyone, or send addresses |
 | `hardware` | GPU, sensor and battery providers | Write to hardware |
 | `native` | Safe wrappers over Windows calls. The only crate with unsafe code for measurements | Decide what a value means, or write to hardware |
 | `storage` | SQLite schema, recorder, queries, retention, backup, settings file | Decide what a total means |
@@ -32,6 +33,7 @@ flowchart LR
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |
 | `cli` | `slothbar-cli` | |
+| `bench` | `slothbar-bench`: repeatable measurements and leak checks | Be part of a release |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
 Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.
@@ -41,7 +43,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 ## How a measurement travels
 
 1. A consumer calls `engine.request(topic)` and keeps the `DemandGuard`. A topic without a guard is not measured, and its worker sleeps without waking.
-2. The topic's worker calls `Collector::collect` at the interval set by `SamplingPolicy`. An error or a panic becomes a reading with a reason and does not affect other topics.
+2. The topic's worker calls `Collector::collect` at the interval set by `SamplingPolicy`. An error or a panic becomes a reading with a reason and does not affect other topics. All workers keep one common beat: each measures at the next multiple of its interval since the engine started. Their results then arrive together and need one new frame instead of several.
 3. The update enters a bounded queue. If the queue is full, the collector waits. Nothing is dropped.
 4. The aggregator gives the update to every `ObservationSink` before publishing it, so a slow or closed window cannot lose counted traffic.
 5. It then publishes a new immutable `Snapshot` and calls the change listener, which asks the window to repaint.
@@ -55,6 +57,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
+- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. Do not hold a view in the background.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.
@@ -83,7 +86,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Coverage.** Spans record when each adapter was measured and when the computer was asleep or off. The time in between is missing. A forecast needs at least 80% of the elapsed time to be known, and enough elapsed time. Otherwise it gives the reason that it is absent.
 
-**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place, also if the database is missing or empty. The copy is complete before anything is replaced, so a full disk changes nothing and the next start tries again. Deleting history also deletes its backups, so it does not come back. Backups are made daily.
+**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside under a name of its own and never deleted, unless the user deletes history. If the history cannot be opened at the start, for example because the disk is full, SlothBar tries again every minute and records from then on. While `settings.toml` cannot be read, nothing is moved or deleted, because the defaults may keep less than the user chose. The last backup takes its place, also if the database is missing or empty. The copy is complete before anything is replaced, so a full disk changes nothing and the next start tries again. Deleting history also deletes its backups, so it does not come back. Backups are made daily.
 
 **Outages.** The latest list of outages arrives with every internet quality sample. An outage is keyed by its start, so its end replaces the open entry. An end that nobody saw is stored as unknown, and the time after the last failed check does not count as down. Deleted outages do not return, although the collector still lists them.
 
@@ -117,6 +120,6 @@ Three parts keep the strip testable without a taskbar:
 
 Two threads belong to the shell. One owns the tray icon, the strip windows and a hidden window that receives broadcasts. The other asks Explorer what is on the taskbar, because that call can wait for Explorer.
 
-The strip never places a window inside Explorer and runs no code there. If there is no room, or the taskbar does not answer, metrics move to the floating widget.
+The strip never places a window inside Explorer and runs no code there. If there is no room, or the taskbar does not answer, metrics move to the floating widget. While Explorer starts, they wait up to 4 seconds for their taskbar first (`windows::recovery`).
 
 On Windows the strip draws the floating widget too, in a window without a graphics context. Other systems have no strip, so `application::widget` hosts it in an egui window. Both, and the preview in Settings, show the same picture.

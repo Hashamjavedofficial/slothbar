@@ -4,12 +4,13 @@
 
 | Issue | Effect | Plan |
 |---|---|---|
+| Rows of the application tables tell Windows that they are switches, not that they are selected | A screen reader can announce a selected row as "on" | The library behind it does not support selected table rows on Windows yet |
 | On macOS, adapter types are guessed from names, and gateways, link speed and connections per application are missing | Wi-Fi counts as Ethernet. Automatic selection cannot prefer the adapter that leads to the internet | Native macOS collectors |
 | Automatic selection uses the physical adapters with a default route. Behind a virtual switch or a VPN that removes the route, it adds up all connected physical adapters | A computer that forwards traffic between two adapters can then count it twice | Choose the adapter by hand |
-| No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |
+| Speeds per application exist only for Windows, have no button yet and were never run there | Connections are counted, and speeds show a reason instead of a number | `slothbar-cli app-traffic` measures them. The network overlay needs a button |
+| A program of your account could replace the helper for these speeds before you allow it | It would get administrator rights | [Explained in SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows). A signature and an installation for all users would help |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
-| The services that tell the public address can be changed only in `settings.toml` | The window shows which ones are used | A field in the settings |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
@@ -27,7 +28,7 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges, metrics on a second display and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 6.4 seconds. The fix for that ran only with a stand-in too | More tests on real Windows 11 |
 | An open overlay takes about 120 MB of private memory on Windows and needs 0.13 to 0.5 seconds to open. About 20 MB stay after it closes | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Find out what the graphics driver takes, and compare other ways to draw |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
@@ -36,6 +37,13 @@
 | A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
+| Traffic measured while the clock is wrong is saved under the wrong date | It counts towards the wrong day or billing period | There is no reliable way to find the right date later. Deleting all history removes it |
+| After a break of more than three days, old traffic and metrics are kept until the third day of use | They stay a little longer than chosen, and for good if every break is longer than 60 days | By design, so that a wrong clock deletes nothing. Application history goes on time |
+| A clock that is years ahead on three days of use in a row is trusted | Old history expires too early. Application history goes within an hour of recording | There is no reliable way to tell this from a real change |
+| A damaged history file that was set aside is never cleaned up | If application history was on, the file still contains it after its 7 days | By design, because a change could destroy what can still be rescued. Deleting history in SlothBar removes the file |
+| Application history recorded while the date was in the future stays until that date has passed | The names of programs from that time are kept for longer than chosen | Deleting application history removes it |
+| If SlothBar ends while the date is wrong and starts again after it was corrected, the time between can count as "computer off" | Gaps look known, and a forecast is not held back | The time asleep is certain only within one run |
+| At most 100 missed scheduled reports are written after a break | Older ones must be exported by hand. The window says so | By design, so that a wrong clock does not fill the folder |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
@@ -52,7 +60,7 @@
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
 | Pinned overlays, and the floating widget on macOS and Linux, blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
-| Closing the main window discards layout changes that were not applied | They have to be made again | Ask before closing |
+| Quitting from the menu of the tray icon, or signing out, discards layout and data plan changes that were not saved | They have to be made again. Closing the window asks first | Signing out must not wait for an answer. The tray could ask |
 | Overlay sizes and pins from an imported settings file apply after a restart | Until then the overlays keep their own | Pass them to the open overlays |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 
@@ -60,4 +68,4 @@
 
 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) (medium) affects `zbus` before 6.9, which the Linux accessibility bridge brings in. Another program in the same desktop session could disconnect SlothBar's link to a screen reader until SlothBar restarts. It does not expose data, and Windows and macOS builds do not contain it.
 
-No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. The exception is in `deny.toml` and must go as soon as an update is available.
+No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. The same bridge brings in `zvariant`, `zvariant_derive` and `zbus_names`, which have become a part of `zbus` 6 and get no updates of their own (RUSTSEC-2026-0370 to 0372). The four exceptions are in `deny.toml` and must go as soon as an update is available.

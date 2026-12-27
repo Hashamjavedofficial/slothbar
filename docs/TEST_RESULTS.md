@@ -2,6 +2,87 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, tabs and choices for screen readers
+
+On the Windows 11 computer, UI Automation offered the settings sections and the layout presets as switches. The cause was the state that SlothBar reported for them. Tabs, sections, devices, presets and the metrics of a layout now report that they are selected, and which list they belong to. An automated test checks that on four pages, and another one opens the settings, a section and a preset the way a screen reader does.
+
+**Not tested:** the corrected version with UI Automation on Windows, and any screen reader.
+
+## 27 December 2026, network speed per application
+
+**Windows code under Wine 9.** This is not a test on Windows. Wine cannot record events, so a temporary change to the helper made some up, about 100 times a second for two process IDs:
+
+| Check | Expected | Result |
+|---|---|---|
+| `slothbar-cli app-traffic` with two IDs, one of a running program | Its speed and total, the rest unattributed | 94 to 97 KB/s each way for both, close to the 100 KB/s that the loop aims at |
+| SlothBar ends, or is ended by force | The helper ends | Gone within two seconds |
+| SlothBar is frozen | The helper gives up | Gone after 8 to 12 seconds. The first version stayed, because the pipe's buffer hid the hang |
+| Measuring is paused while the speeds are open | The helper ends and stays away | Gone about two seconds later, with the reason shown |
+| The helper fails while SlothBar is frozen | The helper gives up | Gone after 4 to 5 seconds in three runs |
+| A second copy measures at the same time | A reason | "Another copy of SlothBar is measuring already" |
+| The helper is missing, or cannot record events | A reason | Correct for both |
+| Pipe: wrong process at the other end, silence, a second pipe of the same name | Refused, timeout, refused | Passed |
+
+**Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views, a refusal, a pause, and reports that nobody collects.
+
+**Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
+
+## 27 December 2026, third check of the history
+
+The rules for deleting old history, checked again after their correction. Linux x64, with simulated dates.
+
+| Check | Result |
+|---|---|
+| 336 random calendars of up to 39 starts with a correct clock and breaks of up to 59 days, starting the program again each time | Application history went at the first cleanup after it was due. Traffic went by the third day of use |
+| 336 random calendars in which the date is sometimes years off, at most twice in a row | No traffic was deleted before its time |
+| Six faults planted in the rules | All six were caught by the tests |
+| The recorder killed at 1,478 random moments | No saved byte lost or doubled |
+| A scheduled report for a period that was also exported into the same folder | Both files stay |
+
+`cargo test --workspace` with the new tests: 508 passed, 0 failed.
+
+**Found:** application history that was recorded while the date was in the future stays after its 7 days. It is in the [known issues](KNOWN_ISSUES.md).
+
+**Found and fixed since:** copies made before a restore or an update kept application history for good. A damaged file that was set aside still does.
+
+- A cleanup of such a copy that was killed was never repeated, its journal stayed after deleting all history, and a few names stayed readable in unused parts of the file. The cleaned copy is now prepared in a file of its own. Killed 180 times, 177 of them halfway, and then left alone once, every copy was clean and whole.
+- The random calendars found one more case in a later run: if SlothBar was first used with a wrong date and that date came back, recent history was deleted. A new history now begins without a trusted date.
+
+**Not tested:** Windows, macOS and a real computer whose clock is changed.
+
+## 27 December 2026, closing with unsaved changes
+
+Same Linux x64 virtual machine. In the release window, a changed layout was not applied and the window was closed with the keyboard. SlothBar asked first. After "Close without saving", the window closed and the floating widget stayed. Automated tests cover the same for data plans, staying in the window, and other services for the public address.
+
+**Not tested:** Windows and macOS.
+
+## 27 December 2026, second check of security and recovery
+
+Commit `3f24fdc`, debug build on Linux x64 with a virtual display. Each fault of the first check was repeated by hand.
+
+| Check | Result |
+|---|---|
+| `history.db` empty or missing, next to a two-day-old backup of 200,000 bytes | All 200,000 bytes were back, and the backup kept them |
+| Damaged `history.db` on a full disk, then a start with free space | The backup stayed untouched while the disk was full. All bytes were back afterwards |
+| Clock set back by 3 minutes and by 5 hours after 25 seconds, ended by force 95 seconds later | The time before and after the change was saved |
+| `SIGTERM` with and without a window, `SIGINT` | Exit code 0 within 0.1 seconds, traffic saved, socket removed |
+| New and existing default data folder | Mode 0700. Another user could not read the history |
+| Second start with a path of more than 100 characters, with and without `XDG_RUNTIME_DIR` | The second copy ended, the first kept running |
+
+**What is contacted**, from the system calls of the running program:
+
+| Situation | Internet connections |
+|---|---|
+| First start, without a choice | None |
+| First launch finished with its defaults, then every page, Settings and the network and CPU overlays | None |
+| Question about Measurement Lab opened and dismissed | None |
+| Address of a LibreSpeed server typed but not used | None |
+| Quality checks and public address on, Measurement Lab chosen but no test started | The chosen targets, the name server of the system and `api.ipify.org`. Nothing from Measurement Lab |
+
+**Found and corrected:** Settings > Privacy left out the router and the name servers of the system, which the quality checks contact too, and still said "Nothing else is contacted". Importing settings could replace the targets of the quality checks while they were on.
+
+**Not tested:** pings, because this machine does not allow them, a speed test against a real server, the Wi-Fi name on Windows, and everything on real Windows and macOS.
+
 ## 27 December 2026, speed tests and public address in the window
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):
@@ -60,6 +141,37 @@ The tests cover a restart, a speed that was not measured, a full disk, deletion 
 **Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+
+## 27 December 2026, second check of the overlays by hand
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display at 100% scaling), release builds of commits ce937f9 and 3f24fdc with live readings:
+
+| Check | Result |
+|---|---|
+| Escape in the inspector | Closes only the inspector. The overlay has the focus, and its list keeps the selected row |
+| Arrow keys and Enter right after opening | Select a row and open its inspector |
+| Moving and resizing an overlay that is not pinned, then clicking a button | It stays open, and the first click counts |
+| Pin and close buttons | Work at the first click |
+| Floating widget at mid-height, near the right and near the left edge | The overlay opens beside it and covers nothing of it |
+| A past moment in the CPU, RAM and network overlays | Current values are hidden, apart from the labelled "Now" |
+| CPU, RAM and network at 340 points | No overlapping text |
+| Usage history and data limit in the menu | Open the reports page and the data plan settings |
+| Public address from a service that does not answer | "Error", with the reason in the tooltip |
+| Speed test against a small server on the same computer that takes 50 Mbit/s | Progress, result and Stop work. 50.0 Mbit/s down, but see below for up |
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape while the menu of the network overlay is open closes the overlay too | Only the menu closes |
+| Typing fast right after opening loses the second letter, "xvfb" becomes "xfb" (12 ms between keys, not at 60 ms) | Every letter arrives |
+| The speed test shows 39.7 to 40.8 Mbit/s up, in three runs, while the server receives a steady 50 Mbit/s | About 50 Mbit/s |
+
+**The first two were corrected afterwards.** With real key presses under Openbox and sample data, Escape closed only the menu, and a word typed at 12 ms between keys arrived complete. A drag that starts on a title button no longer moves the window, which an automatic test checks. `cargo test --workspace`: 469 passed, 0 failed, 3 ignored.
+
+The independent tester repeated the check by hand under Openbox with a release build of commit 1defb98d. Escape closed only the menu, and a second Escape the overlay (2 of 2 tries). The word arrived complete at 5, 12 and 60 ms between keys (6 of 6). Dragging from the open, pin and close buttons left the window in place, dragging the title moved it, and plain clicks on pin and close worked.
+
+**Not tested:** Windows, a second display, the public address services on the internet, and pictures of the GPU overlay with a real GPU.
 
 ## 27 December 2026, overlay corrections after the independent check
 
@@ -133,7 +245,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 |---|---|
 | Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
 | Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
-| `cargo deny check` | Passed. Three of the four exceptions no longer matched anything and are removed |
+| `cargo deny check` | Passed, with four [exceptions](KNOWN_ISSUES.md#accepted-advisory) |
 | System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
 | The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
 | No network at all, quality checks on | Keeps running and says that no network is connected |
@@ -152,6 +264,24 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 **Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
 
+## 27 December 2026, second check of the history
+
+**Linux x64** (virtual machine), the corrections on commit a7ba8d1. All faults of the [first check](#27-december-2026-independent-history-check) were looked for again, those of the running program with a release build.
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 478 passed, 0 failed |
+| Recovery and restore, each killed at random moments up to three times and then started again, 5,430 times | The saved history and the damaged or replaced file were always still there |
+| The release window after a recovery that had stopped halfway, with a backup two days old | The history came back, and the backup kept its data |
+| The release window started on a full disk, with space free after 15 seconds | It recorded from the next attempt on |
+| A second copy without `instance.sock`, and SIGTERM | The second copy ended. The last minute was saved |
+| The release window for 11 minutes with a mistake in `settings.toml`, and with valid settings | All 40,938 old minutes stayed. With a valid retention of 35 days, 33,771 of them became hours as they should |
+| The release window while the computer moved to another time zone | A daily report that was due in the new zone came after about 6 minutes, without a restart |
+| The recorder killed at 665 random moments, a real full disk, 23,920 periods in all time zones, 25 random reports | As in the first check: nothing lost or doubled, and all equal |
+| An old date at each start, and a clock that is 12 years ahead for three hours every day | No recent history expired |
+
+**Found and fixed since:** doubts about one date counted for another, so a clock that jumped years ahead after a break could be trusted at once. On a computer used for an hour a week nothing expired for about 24 weeks, not even application history. A scheduled report replaced an exported one for the same period.
+
 ## 27 December 2026, independent history check
 
 **Linux x64** (virtual machine), commit b070e7e. The checks try to lose, double or misdate saved data.
@@ -167,23 +297,14 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:**
-
-| Fault | Effect |
-|---|---|
-| A clock at least ten years ahead for over ten minutes | All history is deleted |
-| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
-| A second damaged database | It replaces the first one that was set aside |
-| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
-| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
-| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
-| Restoring a backup from before an alert | The alert appears again |
-| Two reports on different plans for the same period and folder | The second overwrites the first |
-| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
-| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
-| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
-
 **Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup. Two copies could count the same traffic if `instance.sock` was missing. Signing out on Linux lost up to a minute.
+
+- **Wrong clocks:** a clock ten years ahead deleted all history after ten minutes. A corrected date counted as time without power. Deleting older history could make the rest look unmeasured after the clock was set back.
+- **Copies:** a second restore or a second damaged database replaced the copy of the first. Restoring an older backup repeated alerts.
+- **Start:** with a full disk nothing was recorded until the next start. With a mistake in `settings.toml`, the default retention was applied to history that the user wanted to keep.
+- **Reports:** a report on another plan overwrote one for the same period. After a long break only the latest 12 were written, without a message. A new time zone was used only after a restart.
+
+These corrections were checked with the tests that showed the faults, and in the release window with a file system that was really full.
 
 **Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
@@ -349,7 +470,7 @@ Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with on
 | Clicking it again | The overlay closes and the focus returns | As expected |
 | Windows that Alt+Tab would list | None | **Failed:** the overlay and its invisible parent. Fixed afterwards |
 | Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
-| Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
+| Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs. The third run below shows what this limit hid |
 
 The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
 
@@ -364,7 +485,30 @@ The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing 
 | Windows after the overlay has closed | Strip and tray only | As expected in all five |
 | Every window of SlothBar answers messages | Within 2 seconds | As expected, with and without an overlay |
 
-**Not tested on real Windows:** an Explorer restart, a taskbar that hides itself or sits on another edge, metrics on a second display, mixed scaling, changes in Settings while the strip is visible, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Third run, 28 December 2026,** commit 2ec79ed on the same laptop and displays, with RAM placed on a second display:
+
+| Check | Expected | Result |
+|---|---|---|
+| Strips on two taskbars | CPU and GPU at the left end and rates beside the notification area on the main one, RAM on the second | As expected. They covered none of the 46 items found on the three taskbars |
+| Names for screen readers | A toolbar with one button per metric | As expected, such as "Processor use 21%, open details". No screen reader was used |
+| Processor use over 10 seconds | The same as a counter of Windows | 43.4%. "% Processor Time" gave 43.0%, and "% Processor Utility", which counts clock speeds above the base speed, 101.2% |
+| Starting SlothBar again while it runs | The window of the running copy opens | Open after 0.22 seconds. The second copy ended by itself |
+| Another layout in Settings | The strip changes with "Apply layout" and not before | As expected, also on the second display |
+| Explorer restart | Everything is back within 5 seconds, once | **Failed:** 6.4 seconds after the new taskbar appeared. A floating widget showed for about 4.5 seconds. Nothing was there twice, nothing was covered afterwards, and there was one tray icon |
+| Starting SlothBar while the last copy ends | One copy runs in the end | As expected |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | **Failed:** the process took 4.1 seconds. It started to save only after 4 of the 5 seconds that Windows allows |
+
+Both faults are fixed, but the fixes have not run on real Windows yet. The new taskbar was visible before it could say what is on it, and SlothBar asked again only after 5 seconds. Now it asks twice a second, and metrics wait for their taskbar instead of moving to the floating widget and back. At sign-out, saving no longer waits for the thread that keeps Windows waiting.
+
+Under Wine 9 with a stand-in taskbar:
+
+| Situation | Result |
+|---|---|
+| The new taskbar is empty for 2 seconds, and then its buttons arrive one by one for 1.2 seconds | The strip was back 0.3 seconds after the last button, without a floating widget in between |
+| The new taskbar does not react for 3 seconds, and then fills in the same way | The strip was back at the first check after the last button. The tray icon was added as soon as the taskbar reacted |
+| The message that Windows sends at sign-out | Data was saved and the process had ended within 0.1 seconds |
+
+**Not tested on real Windows:** these two fixes, a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

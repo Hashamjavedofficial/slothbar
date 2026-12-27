@@ -19,10 +19,22 @@ struct State {
     on_battery: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Shared {
+    /// Where the common beat of all collectors begins.
+    epoch: Instant,
     state: Mutex<State>,
     changed: Condvar,
+}
+
+impl Default for Shared {
+    fn default() -> Self {
+        Self {
+            epoch: Instant::now(),
+            state: Mutex::default(),
+            changed: Condvar::default(),
+        }
+    }
 }
 
 /// Counts the consumers of each topic. Clones share the same counts.
@@ -94,7 +106,8 @@ impl Demand {
     ///
     /// `active` says whether the worker is running rather than already suspended, so that a
     /// suspended worker sleeps here without waking. `warm_up` shortens one interval. A worker that
-    /// resumes has nothing recent to show, so it waits only for [`RESUME_GAP`].
+    /// resumes has nothing recent to show, so it waits only for [`RESUME_GAP`]. Otherwise all
+    /// workers keep one beat, so that their results arrive together and are drawn together.
     pub(crate) fn wait(
         &self,
         topic: Topic,
@@ -124,7 +137,10 @@ impl Demand {
                 let interval = state.policy.interval(topic, state.on_battery);
                 let shorter = if active { warm_up } else { Some(RESUME_GAP) };
                 shorter
-                    .map_or(interval, |delay| delay.min(interval))
+                    .map_or_else(
+                        || until_next_beat(start.duration_since(self.shared.epoch), interval),
+                        |delay| delay.min(interval),
+                    )
                     .saturating_sub(start.elapsed())
             });
             if remaining.is_zero() {
@@ -147,6 +163,15 @@ impl Demand {
     }
 }
 
+/// The time from a measurement that began at `start` to the next multiple of `interval`, both
+/// counted from the same epoch. It is between half and one and a half intervals, so that a worker
+/// that woke a little early or late neither measures twice nor misses a beat.
+fn until_next_beat(start: Duration, interval: Duration) -> Duration {
+    let (start, interval) = (start.as_nanos(), interval.as_nanos().max(1));
+    let beat = (start + interval / 2) / interval + 1;
+    u64::try_from(beat * interval - start).map_or(Duration::MAX, Duration::from_nanos)
+}
+
 impl DemandGuard {
     /// The topic being kept alive.
     #[must_use]
@@ -167,6 +192,23 @@ impl Drop for DemandGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collectors_settle_on_one_beat() {
+        let millis = Duration::from_millis;
+        let second = millis(1000);
+        // On the beat, a little late and a little early all lead to the next beat.
+        assert_eq!(until_next_beat(millis(4000), second), millis(1000));
+        assert_eq!(until_next_beat(millis(4030), second), millis(970));
+        assert_eq!(until_next_beat(millis(3999), second), millis(1001));
+        // Two that began at different moments meet, also with different intervals.
+        for (start, interval) in [(4400, 1000), (4700, 1000), (4400, 2000), (5900, 2000)] {
+            let interval = millis(interval);
+            let wait = until_next_beat(millis(start), interval);
+            assert_eq!((millis(start) + wait).as_millis() % interval.as_millis(), 0);
+            assert!(wait >= interval / 2 && wait <= interval * 3 / 2, "{wait:?}");
+        }
+    }
 
     #[test]
     fn reopening_a_view_returns_consumer_counts_to_the_baseline() {

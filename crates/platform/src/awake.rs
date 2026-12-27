@@ -1,44 +1,60 @@
-//! How long the computer has been awake.
+//! How long the computer has been running and awake.
 #![allow(unsafe_code, reason = "each system offers this only as a C function")]
 
 use std::time::Duration;
 
-/// Time the computer has spent awake since it started, without sleep or hibernation. `None` if
-/// the system does not say.
+use slothbar_core::Uptime;
+
+/// Time since the computer started, with and without sleep or hibernation. `None` if the system
+/// does not say.
 ///
-/// Compared with the clock on the wall, it shows how long the computer was asleep or off between
-/// two moments. It costs well under a microsecond.
+/// It shows how long the computer was asleep between two moments, even if the clock was set in
+/// between. It costs well under a microsecond.
 #[must_use]
-pub fn awake_time() -> Option<Duration> {
+pub fn uptime() -> Option<Uptime> {
     system()
 }
 
 #[cfg(windows)]
-fn system() -> Option<Duration> {
+fn system() -> Option<Uptime> {
+    use windows::Win32::System::SystemInformation::GetTickCount64;
     use windows::Win32::System::WindowsProgramming::QueryUnbiasedInterruptTime;
 
     let mut ticks = 0;
     // SAFETY: the function writes one u64 to a pointer that is valid for the call.
-    unsafe { QueryUnbiasedInterruptTime(&raw mut ticks) }
-        .as_bool()
+    let known = unsafe { QueryUnbiasedInterruptTime(&raw mut ticks) }.as_bool();
+    // SAFETY: the function has no arguments and cannot fail.
+    let total = Duration::from_millis(unsafe { GetTickCount64() });
+    known.then(|| Uptime {
         // One tick is 100 nanoseconds.
-        .then(|| Duration::from_micros(ticks / 10))
+        awake: Duration::from_micros(ticks / 10),
+        total,
+    })
 }
 
 #[cfg(unix)]
-fn system() -> Option<Duration> {
-    // Linux stops this clock during sleep. The macOS clock of the same name keeps running.
+fn system() -> Option<Uptime> {
+    // The clock with the same name keeps running during sleep on macOS and stops on Linux.
     #[cfg(not(target_os = "macos"))]
-    const CLOCK: libc::clockid_t = libc::CLOCK_MONOTONIC;
+    const CLOCKS: [libc::clockid_t; 2] = [libc::CLOCK_MONOTONIC, libc::CLOCK_BOOTTIME];
     #[cfg(target_os = "macos")]
-    const CLOCK: libc::clockid_t = libc::CLOCK_UPTIME_RAW;
+    const CLOCKS: [libc::clockid_t; 2] = [libc::CLOCK_UPTIME_RAW, libc::CLOCK_MONOTONIC];
 
+    let [awake, total] = CLOCKS.map(read);
+    Some(Uptime {
+        awake: awake?,
+        total: total?,
+    })
+}
+
+#[cfg(unix)]
+fn read(clock: libc::clockid_t) -> Option<Duration> {
     let mut time = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
     };
     // SAFETY: the function writes one timespec to a pointer that is valid for the call.
-    let status = unsafe { libc::clock_gettime(CLOCK, &raw mut time) };
+    let status = unsafe { libc::clock_gettime(clock, &raw mut time) };
     if status != 0 {
         return None;
     }
@@ -52,11 +68,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_advances_with_real_time() {
-        let before = awake_time().expect("is supported");
+    fn both_advance_with_real_time() {
+        let before = uptime().expect("is supported");
         std::thread::sleep(Duration::from_millis(50));
-        let passed = awake_time().expect("is supported") - before;
-        assert!(passed >= Duration::from_millis(30), "{passed:?}");
-        assert!(passed < Duration::from_secs(30), "{passed:?}");
+        let after = uptime().expect("is supported");
+        for passed in [after.awake - before.awake, after.total - before.total] {
+            assert!(passed >= Duration::from_millis(30), "{passed:?}");
+            assert!(passed < Duration::from_secs(30), "{passed:?}");
+        }
     }
 }

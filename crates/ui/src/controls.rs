@@ -205,12 +205,35 @@ fn cell(ui: &mut Ui, palette: &Palette, label: &str, selected: bool) -> Response
     response
 }
 
-/// A full-width entry of a list on the left. The active one has a bar at its left edge.
-pub fn list_entry(ui: &mut Ui, palette: &Palette, label: &str, selected: bool) -> Response {
+/// Names a tab or list entry of which one is active. `WidgetInfo::selected` would describe a switch
+/// that can be turned off, and a screen reader would announce it as one.
+pub fn describe_choice(response: &Response, role: Role, selected: bool, name: &str) {
+    response.widget_info(|| WidgetInfo::labeled(role, response.enabled(), name));
+    let context = &response.ctx;
+    context.accesskit_node_builder(response.id, |node| node.set_selected(selected));
+}
+
+/// Makes `ui` the list or row of tabs that its choices belong to.
+pub fn describe_choices(ui: &Ui, role: Role, name: &str) {
+    ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+        node.set_role(role);
+        node.set_label(name);
+    });
+}
+
+/// A full-width entry of a list on the left. The active one has a bar at its left edge. `role` is
+/// a tab if the entry opens a page, and an option otherwise.
+pub fn list_entry(
+    ui: &mut Ui,
+    palette: &Palette,
+    role: Role,
+    label: &str,
+    selected: bool,
+) -> Response {
     let height = ui.spacing().interact_size.y.max(HIT_TARGET_MIN) + space::XS;
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(Role::Tab, ui.is_enabled(), selected, label));
+    describe_choice(&response, role, selected, label);
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if selected || response.hovered() {

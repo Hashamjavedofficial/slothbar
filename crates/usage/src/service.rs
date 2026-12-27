@@ -22,8 +22,11 @@ const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 /// The recorder writes just after each minute. Reading a little later sees the new rows.
 const AFTER_MINUTE: i64 = 5_000;
-/// Scheduled reports missed while `SlothBar` was not running are written for this many periods.
-const MAX_MISSED_REPORTS: usize = 12;
+/// Scheduled reports missed while `SlothBar` was not running are written for this many periods. The
+/// limit keeps a clock that is years ahead from filling the folder.
+const MAX_MISSED_REPORTS: usize = 100;
+/// Missed reports written at once. The rest follow a minute later.
+const REPORTS_AT_ONCE: usize = 12;
 
 type Task = Box<dyn FnOnce(&mut Worker) + Send>;
 type Wake = Arc<dyn Fn() + Send + Sync>;
@@ -36,8 +39,9 @@ pub struct ServiceConfig {
     pub recorder: Recorder,
     /// The clock.
     pub clock: Arc<dyn Clock>,
-    /// The computer's time zone, used unless the user chose another.
-    pub system_zone: TimeZone,
+    /// Reads the computer's time zone, used unless the user chose another. It is called once a
+    /// minute, because people travel. With `None` the last known one stays in use.
+    pub system_zone: Box<dyn Fn() -> Option<TimeZone> + Send>,
     /// Shows quota alerts.
     pub notifier: Box<dyn Notifier>,
     /// Keeps the topics measured that history needs.
@@ -110,12 +114,14 @@ impl UsageService {
             dispatcher: Dispatcher::new(config.notifier, config.recorder.clone()),
             recorder: config.recorder,
             clock: config.clock,
+            zone: (config.system_zone)().unwrap_or(TimeZone::UTC),
             system_zone: config.system_zone,
             demand: config.demand,
             guards: Vec::new(),
             settings: settings.clone(),
             setting_problems: Vec::new(),
             backup_failed_at: None,
+            skipped_reports: false,
             view: Arc::clone(&view),
             wake: Arc::clone(&wake),
         };
@@ -164,7 +170,8 @@ impl UsageService {
         })
     }
 
-    /// Writes a report on `period` into `folder` and returns the new file.
+    /// Writes a report on `period` into `folder` and returns the new file. An earlier one stays,
+    /// because it can be about other adapters.
     pub fn export(
         &self,
         title: String,
@@ -179,7 +186,9 @@ impl UsageService {
                 .queries
                 .report(&title, &scope, period, now)
                 .map_err(|error| error.to_string())?;
-            worker.save(&report, format, &folder)
+            let target = unused(&folder.join(report.export_name(format)));
+            worker.save(&report, format, &target)?;
+            Ok(target)
         })
     }
 
@@ -254,12 +263,15 @@ struct Worker {
     dispatcher: Dispatcher<Box<dyn Notifier>, Recorder>,
     recorder: Recorder,
     clock: Arc<dyn Clock>,
-    system_zone: TimeZone,
+    system_zone: Box<dyn Fn() -> Option<TimeZone> + Send>,
+    zone: TimeZone,
     demand: Demand,
     guards: Vec<DemandGuard>,
     settings: Settings,
     setting_problems: Vec<String>,
     backup_failed_at: Option<i64>,
+    /// Whether more reports were missed than can be made up for.
+    skipped_reports: bool,
     view: Arc<Mutex<Arc<UsageView>>>,
     wake: Wake,
 }
@@ -283,11 +295,6 @@ impl Worker {
     }
 
     fn apply(&mut self, settings: Settings) {
-        let (calendar, problem) =
-            Calendar::from_settings(&settings.usage, self.system_zone.clone());
-        self.queries.set_calendar(calendar);
-        self.setting_problems = settings.usage.problems();
-        self.setting_problems.extend(problem);
         self.recorder.set_options(RecorderOptions {
             retention: settings.usage.retention,
             applications: settings.application_history,
@@ -305,11 +312,24 @@ impl Worker {
             .map(|topic| self.demand.request(topic))
             .collect();
         self.settings = settings;
+        self.use_calendar();
+    }
+
+    fn use_calendar(&mut self) {
+        let usage = &self.settings.usage;
+        let (calendar, problem) = Calendar::from_settings(usage, self.zone.clone());
+        self.queries.set_calendar(calendar);
+        self.setting_problems = usage.problems();
+        self.setting_problems.extend(problem);
     }
 
     /// Renews the view, sends alerts, and writes due reports and backups.
     fn tick(&mut self) {
         let now = self.now();
+        if let Some(zone) = (self.system_zone)().filter(|zone| *zone != self.zone) {
+            self.zone = zone;
+            self.use_calendar();
+        }
         let mut problems = self.setting_problems.clone();
         let periods = self.queries.periods(now).unwrap_or_else(|error| {
             problems.push(format!("Usage could not be read: {error}."));
@@ -342,6 +362,12 @@ impl Worker {
         }
         if let Err(error) = self.write_due_reports(now) {
             problems.push(format!("A scheduled report could not be written: {error}."));
+        }
+        if self.skipped_reports {
+            problems.push(format!(
+                "Reports are written for the last {MAX_MISSED_REPORTS} periods at most, so older \
+                 ones are missing. You can still export them."
+            ));
         }
         if let Err(error) = self.back_up_daily(now) {
             problems.push(format!("History could not be backed up: {error}."));
@@ -378,7 +404,7 @@ impl Worker {
         result
     }
 
-    fn write_due_reports(&self, now: i64) -> Result<(), String> {
+    fn write_due_reports(&mut self, now: i64) -> Result<(), String> {
         let schedule = &self.settings.usage.reports;
         if !schedule.enabled {
             return Ok(());
@@ -404,17 +430,19 @@ impl Worker {
             }
             due.push(period);
         }
+        self.skipped_reports |= due.len() == MAX_MISSED_REPORTS
+            && calendar.previous(&schedule.cycle, &period).range.end() > done;
         let folder = schedule
             .folder
             .clone()
             .unwrap_or_else(|| self.path.with_file_name("reports"));
-        for period in due.into_iter().rev() {
+        for period in due.into_iter().rev().take(REPORTS_AT_ONCE) {
             let report = self
                 .queries
                 .report("All adapters", &PlanScope::Automatic, period, now)
                 .map_err(text)?;
             for format in &schedule.formats {
-                self.save(&report, *format, &folder)?;
+                self.save(&report, *format, &folder.join(report.file_name(*format)))?;
             }
             self.recorder
                 .set_reported_until(period.range.end())
@@ -424,19 +452,27 @@ impl Worker {
     }
 
     /// Writes a report so that the folder never holds half a file.
-    fn save(
-        &self,
-        report: &Report,
-        format: ReportFormat,
-        folder: &Path,
-    ) -> Result<PathBuf, String> {
+    fn save(&self, report: &Report, format: ReportFormat, target: &Path) -> Result<(), String> {
         let bytes = report.export(format, self.settings.units);
-        let target = folder.join(report.file_name(format));
         let temporary = target.with_extension("new");
-        fs::create_dir_all(folder)
+        target
+            .parent()
+            .map_or(Ok(()), fs::create_dir_all)
             .and_then(|()| fs::write(&temporary, bytes))
-            .and_then(|()| fs::rename(&temporary, &target))
-            .map_err(|error| error.to_string())?;
-        Ok(target)
+            .and_then(|()| fs::rename(&temporary, target))
+            .map_err(|error| error.to_string())
     }
+}
+
+/// `path`, or if it is taken, the first free one of `name-2.csv`, `name-3.csv` and so on.
+fn unused(path: &Path) -> PathBuf {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    let mut free = path.to_owned();
+    let mut number = 1_u32;
+    while free.exists() {
+        number += 1;
+        free = path.with_file_name(format!("{stem}-{number}.{extension}"));
+    }
+    free
 }

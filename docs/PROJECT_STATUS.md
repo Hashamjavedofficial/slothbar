@@ -25,6 +25,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
 | GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use shown on one computer, not compared. The rest was not looked at there. macOS: total use only |
+| Network speed per application | Missing | Windows: written, run under Wine with made-up events, not run on Windows. macOS: missing |
 | GPU use per application | Missing | Windows: written, not run on Windows. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
@@ -46,7 +47,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Email reports, speeds per application and releases.
+Email reports, a button for speeds per application, and releases.
 
 ## Next
 
@@ -54,7 +55,7 @@ Email reports, speeds per application and releases.
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Try the strip on that computer with an Explorer restart, a taskbar that hides itself, several displays and scales.
+5. Repeat the Explorer restart on that computer with the corrected strip, and try a taskbar that hides itself, other edges and mixed scales.
 6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

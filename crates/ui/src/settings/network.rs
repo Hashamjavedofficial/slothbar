@@ -32,6 +32,8 @@ pub(super) struct State {
     /// The address of the user's own speed test server. It is contacted only once it is used, and
     /// not while it is half typed.
     speed_server: Option<String>,
+    /// The services for the public address, IPv4 and IPv6, while they are edited.
+    address_services: Option<[String; 2]>,
     /// Whether to ask before results are published by Measurement Lab.
     publish: bool,
 }
@@ -113,6 +115,7 @@ pub(super) fn show(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &m
         );
         let on = &mut settings.public_address.enabled;
         option_row(ui, palette, "Look up my public address", &note, on);
+        choose_services(ui, view, state, &mut settings.public_address);
     }
     option_row(
         ui,
@@ -172,6 +175,66 @@ pub(super) fn address_services(settings: &PublicAddressSettings) -> String {
         .map(|url| host(url))
         .collect();
     hosts.join(" and ")
+}
+
+/// Lets the user name other services for the public address. They are used only after a click.
+fn choose_services(
+    ui: &mut Ui,
+    view: &View<'_>,
+    state: &mut State,
+    settings: &mut PublicAddressSettings,
+) {
+    let palette = view.palette;
+    let Some(typed) = &mut state.address_services else {
+        ui.horizontal_wrapped(|ui| {
+            if button(ui, palette, "Choose another service").clicked() {
+                let current = [&settings.v4_url, &settings.v6_url];
+                state.address_services = Some(current.map(Clone::clone));
+            }
+            let default = PublicAddressSettings {
+                enabled: settings.enabled,
+                ..PublicAddressSettings::default()
+            };
+            if *settings != default && button(ui, palette, "Use ipify again").clicked() {
+                *settings = default;
+            }
+        });
+        ui.add_space(space::MD);
+        return;
+    };
+    let note = "Each service must answer with the address and nothing else, over an encrypted connection. Leave IPv6 empty to skip it.";
+    ui.add(egui::Label::new(caption(note, palette)).wrap());
+    ui.add_space(space::SM);
+    for (name, address) in ["IPv4", "IPv6"].into_iter().zip(typed.iter_mut()) {
+        field(ui, palette, name, |ui| {
+            let edit = egui::TextEdit::singleline(address).desired_width(240.0);
+            let edit = ui.add(edit);
+            show_focus(ui, &edit, palette);
+            let _ = edit.accessible_name(format!("Service for the {name} address"));
+        });
+    }
+    let [v4, v6] = [&typed[0], &typed[1]].map(|address| address.trim().to_owned());
+    let valid = |address: &str| {
+        let host = address.strip_prefix("https://");
+        host.is_some_and(|host| !host.is_empty() && !host.starts_with('/') && !host.contains('@'))
+    };
+    let usable = valid(&v4) && (v6.is_empty() || valid(&v6));
+    ui.horizontal_wrapped(|ui| {
+        let use_them = ui.add_enabled_ui(usable, |ui| {
+            button(ui, palette, "Use these services").clicked()
+        });
+        let cancel = button(ui, palette, "Cancel").clicked();
+        if !usable {
+            ui.label(caption("Write the whole address, with https://", palette));
+        }
+        if use_them.inner {
+            (settings.v4_url, settings.v6_url) = (v4, v6);
+        }
+        if use_them.inner || cancel {
+            state.address_services = None;
+        }
+    });
+    ui.add_space(space::MD);
 }
 
 fn speed_test(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut SpeedTestSettings) {

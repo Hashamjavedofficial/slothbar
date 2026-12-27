@@ -112,7 +112,8 @@ impl Canvas<'_> {
     /// Paints the hover, focus and selected states, and names the button.
     pub fn button_base(&self, rect: Rect, name: &str, on: Option<bool>) -> Response {
         let id = self.ui.scope_id().with(("button", name));
-        let response = self.ui.interact(rect, id, Sense::click());
+        // Without sensing drags, a drag from a button in the title row would move the window.
+        let response = self.ui.interact(rect, id, Sense::click_and_drag());
         response.widget_info(|| match on {
             Some(on) => WidgetInfo::selected(Role::Button, true, on, name),
             None => WidgetInfo::labeled(Role::Button, true, name),

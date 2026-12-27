@@ -12,7 +12,8 @@ use slothbar_core::speed::SpeedTestResult;
 use slothbar_core::units::bytes_per_second;
 use slothbar_core::usage::Retention;
 use slothbar_core::{
-    CounterStep, ObservationSink, Payload, SessionId, SinkError, SourceId, Timestamp, Topic, Update,
+    CounterStep, ObservationSink, Payload, SessionId, SinkError, SourceId, Timestamp, Topic,
+    Update, Uptime,
 };
 use slothbar_notifications::{AlertKey, Ledger};
 
@@ -32,9 +33,20 @@ const MAX_PLAUSIBLE_RATE: f64 = 1e12;
 /// The delay keeps a clock that is briefly wrong after start from expiring everything.
 const MAINTENANCE_DELAY: Duration = Duration::from_secs(10 * 60);
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
+/// A clock this many milliseconds from the previous maintenance may be wrong. Traffic and metrics
+/// are not moved or deleted until it was seen there on several days, each at most
+/// [`PLAUSIBLE_BREAK`] days after the one before. Those are days of use and not hours, because some
+/// computers are used for an hour a week.
+const PLAUSIBLE_CLOCK_STEP: u64 = 3 * DAY_MILLIS.unsigned_abs();
+const PLAUSIBLE_BREAK: i64 = 60;
+const DAYS_UNTIL_TRUSTED: i64 = 3;
 
 const LAST_SEEN: &str = "last_seen";
 const LAST_AWAKE: &str = "last_awake";
+const TRUSTED_CLOCK: &str = "trusted_clock";
+const DOUBTED_CLOCK: &str = "doubted_clock";
+const DOUBTED_DAYS: &str = "doubted_days";
 
 /// What to record besides traffic totals, and for how long to keep it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -64,7 +76,7 @@ pub struct SessionTraffic {
     pub peak_transmitted: f64,
 }
 
-type Awake = Box<dyn Fn() -> Option<Duration> + Send>;
+type ReadUptime = Box<dyn Fn() -> Option<Uptime> + Send>;
 
 /// Records measurements in the history database, and writes once per minute.
 ///
@@ -88,7 +100,7 @@ pub(crate) struct State {
     pub(crate) history: History,
     options: RecorderOptions,
     session: SessionId,
-    awake: Awake,
+    uptime: ReadUptime,
 
     traffic: Rows<SourceId, TrafficMinute>,
     metrics: Rows<MetricKey, MetricMinute>,
@@ -113,6 +125,8 @@ pub(crate) struct State {
     closed_before: i64,
     first_update: Option<Duration>,
     maintained_at: Option<Duration>,
+    /// Whether old history stays as it is, because the user's choice is not known.
+    keeps_everything: bool,
     /// Why the latest write failed. Reported until one succeeds.
     failure: Option<String>,
 }
@@ -126,15 +140,15 @@ impl Recorder {
 
     /// Creates a recorder.
     ///
-    /// `awake` returns how long the computer has been awake since it started, without time spent
-    /// asleep, or `None` if that is unknown. It tells sleep apart from time when `SlothBar` was
-    /// not running. It is called about once a second and must return at once.
+    /// `uptime` returns how long the computer has been running, or `None` if that is unknown. It
+    /// tells sleep apart from time when `SlothBar` was not running. It is called about once a
+    /// second and must return at once.
     #[must_use]
     pub fn with_options(
         history: History,
         session: SessionId,
         options: RecorderOptions,
-        awake: impl Fn() -> Option<Duration> + Send + 'static,
+        uptime: impl Fn() -> Option<Uptime> + Send + 'static,
     ) -> Self {
         if let Err(error) = history.close_outages() {
             tracing::warn!(%error, "outages of an earlier run stay open");
@@ -145,12 +159,13 @@ impl Recorder {
             awake: number(LAST_AWAKE)
                 .and_then(|millis| u64::try_from(millis).ok())
                 .map(Duration::from_millis),
+            total: None,
         });
         Self(Arc::new(Mutex::new(State {
             history,
             options,
             session,
-            awake: Box::new(awake),
+            uptime: Box::new(uptime),
             traffic: BTreeMap::new(),
             metrics: BTreeMap::new(),
             activity: Vec::new(),
@@ -168,6 +183,7 @@ impl Recorder {
             closed_before: i64::MIN,
             first_update: None,
             maintained_at: None,
+            keeps_everything: false,
             failure: None,
         })))
     }
@@ -184,6 +200,13 @@ impl Recorder {
             state.applications = ApplicationMinute::new();
         }
         state.options = options;
+    }
+
+    /// Whether to leave old history as it is, whatever [`RecorderOptions::retention`] says. Use it
+    /// while the user's settings cannot be read, because the defaults may keep less than the user
+    /// wants.
+    pub fn keep_everything(&self, keep: bool) {
+        self.state().keeps_everything = keep;
     }
 
     /// Writes all pending rows, including the current minute.
@@ -267,7 +290,7 @@ impl Recorder {
     ///
     /// Returns an error when the write fails.
     pub fn set_reported_until(&self, until: i64) -> Result<(), StorageError> {
-        self.state().history.remember("reported_until", until)
+        self.state().history.set_reported_until(until)
     }
 
     /// The disk space in use.
@@ -402,15 +425,19 @@ impl State {
     /// Notes that traffic was measured, and whether the computer was off before.
     fn see(&mut self, now: Timestamp) {
         let at = now.unix_millis;
-        let awake = (self.awake)();
+        let uptime = (self.uptime)();
         if let Some(seen) = self.seen
             && at.saturating_sub(seen.at) > i64::try_from(MAX_GAP.as_millis()).unwrap_or(i64::MAX)
-            && let Some(off) = off_between(seen, now, awake)
+            && let Some(off) = off_between(seen, now, uptime)
         {
             self.traffic_spans.add(off);
         }
         self.traffic_spans.observe(SpanKind::Traffic, at);
-        self.seen = Some(Seen { at, awake });
+        self.seen = Some(Seen {
+            at,
+            awake: uptime.map(|uptime| uptime.awake),
+            total: uptime.map(|uptime| uptime.total),
+        });
     }
 
     fn add_traffic(&mut self, minute: i64, interface: &InterfaceSample) {
@@ -595,12 +622,44 @@ impl State {
             Some(passed) => passed >= MAINTENANCE_INTERVAL,
             None => since(self.first_update).is_some_and(|passed| passed >= MAINTENANCE_DELAY),
         };
-        if due {
+        if due && !self.keeps_everything {
             self.maintained_at = Some(now.monotonic);
+            // Which programs ran is private, so it goes on time even if the clock may be wrong.
             self.history
-                .maintain(now.unix_millis, self.options.retention)?;
+                .expire_applications(now.unix_millis, self.options.retention)?;
+            if self.trusts_clock(now.unix_millis)? {
+                self.history
+                    .maintain(now.unix_millis, self.options.retention)?;
+            }
         }
         Ok(())
+    }
+
+    /// Whether the clock is near the time of the previous maintenance, or was seen elsewhere on
+    /// enough days. A clock that is years ahead for an hour would otherwise expire all history.
+    fn trusts_clock(&self, now: i64) -> Result<bool, StorageError> {
+        // Nothing is known about the clock at first, so a new history begins with a doubt too.
+        let known = self.history.state(TRUSTED_CLOCK)?;
+        if known.is_none_or(|known| known.abs_diff(now) > PLAUSIBLE_CLOCK_STEP) {
+            let day = |millis: i64| millis.div_euclid(DAY_MILLIS);
+            let earlier = self
+                .history
+                .state(DOUBTED_CLOCK)?
+                .zip(self.history.state(DOUBTED_DAYS)?)
+                .filter(|(doubted, _)| (0..=PLAUSIBLE_BREAK).contains(&(day(now) - day(*doubted))));
+            let days = earlier.map_or(1, |(doubted, days)| {
+                days + i64::from(day(now) > day(doubted))
+            });
+            if days < DAYS_UNTIL_TRUSTED {
+                tracing::info!(days, "old history is kept while the clock may be wrong");
+                self.history.remember(DOUBTED_CLOCK, now)?;
+                self.history.remember(DOUBTED_DAYS, days)?;
+                return Ok(false);
+            }
+        }
+        self.history.remember(TRUSTED_CLOCK, now)?;
+        self.history.remember(DOUBTED_DAYS, 0)?;
+        Ok(true)
     }
 
     /// Drops deleted history from memory, so that the next write does not bring it back.

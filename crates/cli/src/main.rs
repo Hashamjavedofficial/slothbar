@@ -15,7 +15,7 @@ use slothbar_analytics::view::{StorageView, UsageView};
 use slothbar_core::settings::{ProbeTarget, Settings, SpeedTestServer};
 use slothbar_core::usage::{PlanScope, ReportFormat};
 use slothbar_core::{Clock, Engine, Reading, Snapshot, SystemClock, Topic, UnavailableKind};
-use slothbar_network::{Shared, SpeedTester};
+use slothbar_network::{AppTraffic, AppTrafficStatus, Shared, SpeedTester};
 use slothbar_storage::{History, data_directory, load_settings};
 use slothbar_usage::UsageQueries;
 
@@ -45,6 +45,13 @@ enum Command {
     SpeedTest(SpeedTestArguments),
     /// List open network connections and the processes that own them.
     Connections,
+    /// Show the network speed of each application. Windows asks for administrator rights, which
+    /// only a small helper gets, and only until this command ends.
+    AppTraffic {
+        /// Seconds to measure.
+        #[arg(long, default_value_t = 10, value_parser = clap::value_parser!(u64).range(1..))]
+        seconds: u64,
+    },
     /// Check the internet connection. This contacts the targets and your name server.
     Quality {
         /// An address to ping, or `address:port` for a TCP connection. Can be repeated.
@@ -368,6 +375,31 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
             let snapshot = wait(&BTreeSet::from([Topic::Connections]));
             print(&mut output, &snapshot.connections.reading)?;
         }
+        Command::AppTraffic { seconds } => {
+            if !AppTraffic::SUPPORTED {
+                return Err("this system has no helper that measures applications".into());
+            }
+            let _guards = [Topic::ProcessNetwork, Topic::Processes].map(|t| engine.request(t));
+            let _view = network.app_traffic.show();
+            let mut end = None;
+            loop {
+                let _ = changes.recv_timeout(Duration::from_millis(100));
+                match network.app_traffic.status() {
+                    AppTrafficStatus::Stopped(reason) => {
+                        return Err(reason.detail.unwrap_or_default().into());
+                    }
+                    AppTrafficStatus::Measuring => {
+                        let end = end
+                            .get_or_insert_with(|| Instant::now() + Duration::from_secs(seconds));
+                        if Instant::now() >= *end {
+                            break;
+                        }
+                    }
+                    AppTrafficStatus::Off | AppTrafficStatus::Asking => {}
+                }
+            }
+            print_app_traffic(&mut output, &engine.snapshot())?;
+        }
         Command::Quality { count, .. } => {
             let _guard = engine.request(Topic::Quality);
             let mut printed = 0;
@@ -445,6 +477,36 @@ fn speed_test(arguments: &SpeedTestArguments) -> Result<(), Box<dyn Error>> {
         }
         changes.recv()?;
     }
+}
+
+/// Prints a line per process that transferred something, with its name but no addresses.
+fn print_app_traffic(output: &mut impl Write, snapshot: &Snapshot) -> Result<(), Box<dyn Error>> {
+    let table = match &snapshot.process_network.reading {
+        Reading::Available(table) => table,
+        Reading::Unavailable(reason) => {
+            return Err(reason.detail.clone().unwrap_or_default().into());
+        }
+    };
+    for entry in &table.entries {
+        let total = |reading: &Reading<u64>| reading.value().copied().unwrap_or_default();
+        if total(&entry.received) + total(&entry.transmitted) == 0 {
+            continue;
+        }
+        let name = snapshot
+            .processes
+            .reading
+            .value()
+            .and_then(|list| list.processes.iter().find(|p| p.key == entry.process))
+            .map(|process| process.name.clone());
+        let line = serde_json::json!({ "name": name, "traffic": entry });
+        writeln!(output, "{line}")?;
+    }
+    let rest = serde_json::json!({
+        "unattributed": table.unattributed,
+        "dropped_events": table.dropped_events,
+    });
+    writeln!(output, "{rest}")?;
+    Ok(())
 }
 
 /// Prints a value, or fails with the reason why there is none.

@@ -11,6 +11,55 @@
 
 CPU is a share of the whole machine. Memory is resident set size on Linux. The equivalent for Windows and macOS will be chosen with their first measurements.
 
+## Where it stands
+
+As of 27 December 2026. Details and limits are in the sections below.
+
+| Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
+|---|---|---|
+| Background CPU, 0.3% | Met: 0.10% to 0.11% | Met: 0.04% without a window, 0.14% with the floating widget |
+| Background memory, 35 MB | Met by private memory (27 to 29 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident). Not met with the floating widget (120 MB) |
+| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Not met: 1.3% with the dashboard. [One change brings it to 0.5%](#27-december-2026-repeated-runs-and-leak-checks) |
+| Active memory, 75 MB | Not met: about 120 MB private with one overlay | Not met: 126 MB resident, of which 41 MB belongs to SlothBar alone |
+| Start, 1 second | Not measured | Met: 0.1 s |
+| Overlay, 100 ms | Not met: 251 to 501 ms until the window appears | Met: 10 to 20 ms while another SlothBar window is open |
+
+## How to measure
+
+`slothbar-bench` measures in the same way every time. It is not part of a release.
+
+```sh
+cargo build --release -p slothbar -p slothbar-bench
+cd target/release
+
+# Processor time, memory, threads, handles, wakeups and disk writes. Starts the program 3 times.
+./slothbar-bench usage --scenario background --save background.json -- ./slothbar --background
+./slothbar-bench usage --scenario dashboard --save dashboard.json -- ./slothbar
+./slothbar-bench usage --seconds 1800 --runs 1 --scenario soak -- ./slothbar
+
+# The time until the first frame is on the screen.
+./slothbar-bench startup --runs 10 -- ./slothbar
+
+# Without a window. `overlays` fails if threads, handles, topics or memory stay behind.
+./slothbar-bench overlays
+./slothbar-bench first-readings
+./slothbar-bench collectors
+./slothbar-bench history
+
+# Fails if the second report is clearly worse, by the limits under "Rules".
+./slothbar-bench compare before.json after.json
+```
+
+Each start uses an empty data folder, so the user's own history is never touched. `usage --pid` measures a program that is already running. To see how long real overlays take to open, start `slothbar` with `SLOTHBAR_LOG=slothbar::timing=debug`. On Windows, send its error output to a file, because it has no console.
+
+Which memory figure to use:
+
+- **Resident memory** (the working set on Windows) counts shared libraries in full. The budgets use it.
+- **Private memory** leaves out what other processes share. On Linux it drops when a second program uses the same libraries, so do not compare runs in which other windows were open.
+- **Memory of its own** (`anonymous_mb`, Linux only) is heaps, stacks and buffers. It does not depend on other programs, so growth is judged by it.
+
+Processor time on Linux is counted in steps of 10 ms. A run of 25 seconds on 4 processors therefore resolves 0.01%.
+
 ## Measurements
 
 ### 27 December 2026, first baseline
@@ -55,6 +104,62 @@ Release build on the same kind of virtual machine (4 logical processors) with so
 Later that day, with a day of saved history and in one run of 8 to 10 seconds per page, in percent of all processors: the timeline of 24 hours used 3.3%, of which about 2 points were software drawing, and the reports page 1.0%.
 
 **How to read this:** the open dashboard is over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. Runs this short cannot tell memory kept for reuse from a leak, so this needs a longer test.
+
+### 27 December 2026, repeated runs and leak checks
+
+Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubuntu 24.04 virtual machine, 4 logical processors (Intel Xeon at 2.1 GHz), 16 GB of memory, no battery or GPU, about 100 processes. Xvfb display with software drawing, one-second sampling, default settings. Three runs of 25 seconds after a 6-second warm-up, with the lowest and highest in brackets. Other tests ran on the machine at the same time.
+
+| Scenario | CPU | Resident memory | Of its own | Threads | Wakeups per second |
+|---|---|---|---|---|---|
+| Engine, history and drawing the strip, without showing it | 0.04% (0.03 to 0.05) | 10.8 MB | 1.4 MB | 16 | 10 |
+| `--background`, with the floating widget that Linux shows by default | 0.14% (0.13 to 0.16) | 120 MB | 39 MB | 33 | 174 |
+| Dashboard and floating widget | 1.32% (1.30 to 1.43) | 126 MB | 41 MB | 33 | 304 |
+
+**Most of the memory of a window is the graphics library.** An allocation trace of the earlier, simpler window found about 5 MB from SlothBar and egui in a heap of 49 MB. The program code of the software renderer adds about 64 MB of resident memory (54 MB LLVM, 10 MB Mesa). So making SlothBar's own data smaller cannot bring a window under the budget. Drawing in another way might. The real laptop has a graphics driver instead of this renderer, and its share was not measured.
+
+**The dashboard drew too often.** Each collector kept its own time, so their results arrived spread over the second and each one caused a new frame. In a trial build, collectors with the same interval measured at the same moment:
+
+| Dashboard, runs of 20 or 25 seconds | CPU | Wakeups per second |
+|---|---|---|
+| As it is, 5 runs | 1.30% to 1.43% | 286 to 306 |
+| Measuring at the same moment, 4 runs | 0.50% to 0.53% | 90 to 92 |
+| Repeated on a newer version (3f24fdc), as it is, 3 runs | 1.29% to 1.40% | 258 to 273 |
+| The same version, measuring at the same moment, 3 runs | 0.53% to 0.54% | 82 to 86 |
+
+All collectors now keep one beat. The final change, measured at the same time as the version just before it, on a similar machine with 3 runs of 20 seconds each: 0.40% to 0.43% instead of 0.88% to 1.13%, and 88 to 92 wakeups per second instead of 200 to 262. This is within the processor budget of 1%.
+
+**Start and overlays**
+
+| Measurement | Result |
+|---|---|
+| Start to the first frame, 10 runs with files in memory | 111 ms (92 to 126) |
+| The same after emptying the file cache, 5 runs. Libraries that other programs had open stayed in memory | 117 to 137 ms |
+| Overlay opened from the floating widget, 10 times, until its first frame is finished | 9 to 16 ms |
+| The same with the dashboard open, 12 times | 13 to 20 ms |
+| Fresh process list in a newly opened overlay | 10 to 25 ms |
+| Processor use per process in a newly opened overlay | 0.5 s, because it is the difference between two measurements |
+
+**Leaks**
+
+| Check | Result |
+|---|---|
+| 800 overlays opened and closed, without a window | Threads, handles and topics back to the start. 0.4 KB left per overlay |
+| The main window opened and closed 32 times | Threads and open files back to the start. Memory of its own rose from 40 to 86 MB in the first 8 times, then to 89, 90 and 90 MB. It levels off, but is not given back |
+| Earlier build (0d6c6f5), engine and strip for 30 minutes | 9.9 MB resident, 0.04% CPU. Growth of 6 KB a minute, which is the history of the last hour filling up. 26 KB a minute written to disk |
+
+**Found and fixed**
+
+| Problem | Before | After |
+|---|---|---|
+| The record of the busiest processes kept room for every process | 84.8 MB for an hour with 300 processes | 9.7 MB |
+| Every overlay left its widget state behind while another window stayed open | 10.5 KB per overlay | 0.4 KB |
+| An overlay opened again soon after closing waited for the rest of the interval | Process list after 1.4 s | 10 ms |
+
+**Time for one measurement**, 50 each: processes 2.2 ms (longest 12.4 ms), connections 2.7 ms, network use per process 2.6 ms, and every other collector under 0.7 ms at the middle. GPU, sensors and battery found nothing to read here.
+
+**The Windows program under Wine 9** (0d6c6f5, with one unsupported call removed from a private copy of `sysinfo`): overlays opened from the floating widget 24 times left threads and handles where they were. Memory of its own rose from 76 to 121 MB with the first overlays and then to 125 MB. While an overlay was open, the main thread woke up about 35,000 times a second and used half a processor. Wine reported a pending repaint that it never delivered. The laptop did not show this, so it is probably a fault of Wine.
+
+**Not measured:** runs of 2, 8 and 24 hours, GPU use, battery use, other sampling modes, heavy load, large transfers, VPNs, several displays, sleep and resume, start on real Windows, and anything on macOS.
 
 ### 27 December 2026, hardware collectors
 

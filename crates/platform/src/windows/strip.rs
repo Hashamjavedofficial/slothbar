@@ -39,6 +39,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use super::desktop::{self, Desktop, FoundTaskbar, Surveyor};
+use super::recovery::Recovery;
 use super::thread::{
     Command, MENU, SURVEYED, ShellThread, TIMER_REFRESH, TIMER_SURVEY, module, post, register,
     set_timer, with_state,
@@ -63,8 +64,6 @@ const REFRESH_DELAY: Duration = Duration::from_millis(50);
 const SURVEY_DELAY: Duration = Duration::from_millis(250);
 /// Looks at the taskbar this often even if nothing reported a change.
 const SURVEY_INTERVAL: Duration = Duration::from_secs(5);
-/// Explorer takes a moment to restart. The floating widget appears only after this.
-const SHELL_GRACE: Duration = Duration::from_secs(5);
 /// Space between groups, and around them, in points.
 const MARGIN: f32 = 4.0;
 /// Space between the floating widget and the corner of the work area, in points.
@@ -223,7 +222,7 @@ pub(super) struct StripHost {
     /// The corner after a drag, until the application has saved it.
     dragged_to: Option<[i32; 2]>,
     full_screen: Option<String>,
-    shell_missing_since: Option<Instant>,
+    recovery: Recovery,
     surveyed_at: Instant,
     scout: Sender<()>,
     foreground_hook: Hook,
@@ -262,7 +261,7 @@ impl StripHost {
             displaced: Vec::new(),
             dragged_to: None,
             full_screen: None,
-            shell_missing_since: None,
+            recovery: Recovery::default(),
             surveyed_at: Instant::now(),
             scout,
             foreground_hook: Hook::new(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, 0),
@@ -313,11 +312,11 @@ impl StripHost {
                 }
             }
         }
-        if desktop.taskbars.is_empty() {
-            self.shell_missing_since.get_or_insert_with(Instant::now);
-            set_timer(self.controller, TIMER_SURVEY, Duration::from_secs(1));
-        } else {
-            self.shell_missing_since = None;
+        let again = self
+            .recovery
+            .observe(Instant::now(), self.desktop.as_ref(), &desktop);
+        if let Some(delay) = again {
+            set_timer(self.controller, TIMER_SURVEY, delay);
         }
         let windows = |desktop: &Desktop| -> Vec<isize> {
             desktop.taskbars.iter().map(|found| found.window).collect()
@@ -333,8 +332,14 @@ impl StripHost {
         self.refresh();
     }
 
+    /// Explorer has made new taskbars.
+    pub(super) fn shell_restarted(&mut self) {
+        self.recovery.restarted(Instant::now());
+        self.watch_shell();
+    }
+
     /// Listens to changes on the taskbars. The hooks run in this process only.
-    pub(super) fn watch_shell(&mut self) {
+    fn watch_shell(&mut self) {
         self.shell_hooks.clear();
         let Some(desktop) = &self.desktop else { return };
         let mut watched = Vec::new();
@@ -458,17 +463,8 @@ impl StripHost {
             return;
         };
         let arrangement = self.content.update();
-        let waiting = self
-            .shell_missing_since
-            .is_some_and(|since| since.elapsed() < SHELL_GRACE);
-        if waiting {
-            for surface in &mut self.surfaces {
-                surface.show(false);
-            }
-        } else {
-            let wanted = self.wanted(&desktop, &arrangement);
-            self.reconcile(wanted, &arrangement);
-        }
+        let wanted = self.wanted(&desktop, &arrangement);
+        self.reconcile(wanted, &arrangement);
         self.desktop = Some(desktop);
     }
 
@@ -487,8 +483,11 @@ impl StripHost {
                 .iter()
                 .find(|found| found.taskbar.monitor == monitor.id)
         };
+        let now = Instant::now();
+        let held = |monitor: &Monitor| self.recovery.holds(now, &monitor.id);
+        let primary_held = held(primary_monitor);
         let primary = on(primary_monitor).or(desktop.taskbars.first());
-        let secondary = desktop
+        let secondary_monitor = desktop
             .monitors
             .iter()
             .filter(|monitor| !monitor.primary)
@@ -498,19 +497,32 @@ impl StripHost {
                     .as_ref()
                     .is_none_or(|chosen| *chosen == monitor.id)
             })
-            .find_map(on)
-            .filter(|found| found.mapped);
+            .find(|monitor| held(monitor) || on(monitor).is_some());
+        let secondary_held = secondary_monitor.is_some_and(held);
+        let secondary = secondary_monitor.and_then(on).filter(|found| found.mapped);
 
         let mut wanted = Vec::new();
         let mut floating = Vec::new();
-        for (found, is_secondary) in [(primary, false), (secondary, true)] {
+        for (found, is_held, is_secondary) in [
+            (primary, primary_held, false),
+            (secondary, secondary_held, true),
+        ] {
             let groups: Vec<usize> = (0..arrangement.groups.len())
                 .filter(|group| {
                     let elsewhere = arrangement.groups[*group] == Placement::SecondaryMonitor;
                     // Without that display, its metrics go to the primary one.
-                    (elsewhere && secondary.is_some()) == is_secondary
+                    (elsewhere && (secondary.is_some() || secondary_held)) == is_secondary
                 })
                 .collect();
+            if is_held {
+                // The floating widget does not need a taskbar.
+                floating.extend(
+                    groups
+                        .into_iter()
+                        .filter(|group| arrangement.groups[*group] == Placement::Floating),
+                );
+                continue;
+            }
             let monitor = found.and_then(|found| {
                 desktop
                     .monitors
@@ -554,7 +566,7 @@ impl StripHost {
             .map(|group| arrangement.groups[*group])
             .filter(|placement| *placement != Placement::Floating)
             .collect();
-        if displaced != self.displaced {
+        if displaced != self.displaced && !primary_held && !secondary_held {
             self.displaced.clone_from(&displaced);
             self.shared.push(StripEvent::Displaced(displaced.clone()));
         }

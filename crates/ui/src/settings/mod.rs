@@ -9,7 +9,9 @@ mod network;
 mod plans;
 mod profiles;
 
-use egui::{Frame, Margin, Panel, RichText, ScrollArea, Sense, Ui, Vec2};
+pub(crate) use profiles::confirm;
+
+use egui::{Frame, Margin, Panel, RichText, Role, ScrollArea, Sense, Ui, Vec2};
 use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::units::{RateUnit, TemperatureUnit, UnitBase};
 use slothbar_core::{Reading, Topic};
@@ -17,7 +19,8 @@ use slothbar_theme::tokens::{space, text};
 use slothbar_theme::ui_medium;
 
 use crate::controls::{
-    caption, choice, explain, explanation, field, heading, list_entry, option_row, rule, segmented,
+    caption, choice, describe_choices, explain, explanation, field, heading, list_entry,
+    option_row, rule, segmented,
 };
 use crate::records::{Forget, Question};
 use crate::window::Section;
@@ -46,6 +49,20 @@ impl SettingsPages {
     #[must_use]
     pub fn has_draft(&self, settings: &Settings) -> bool {
         self.editor.is_changed(settings)
+    }
+
+    /// What would be lost if the window closed now, as the end of "You have not saved ...".
+    #[must_use]
+    pub fn unsaved(&self, settings: &Settings) -> Option<&'static str> {
+        match (
+            self.has_draft(settings),
+            self.plans.has_draft(&settings.usage),
+        ) {
+            (true, true) => Some("the changes to your layout and your data plan"),
+            (true, false) => Some("the changes to your layout"),
+            (false, true) => Some("the changes to your data plan"),
+            (false, false) => None,
+        }
     }
 
     /// What a section wants to know from saved history.
@@ -96,10 +113,13 @@ pub fn show(
             .resizable(false)
             .frame(Frame::new().fill(palette.window))
             .show(ui, |ui| {
+                describe_choices(ui, Role::TabList, "Settings sections");
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add_space(space::MD);
                 for section in Section::ALL {
-                    if list_entry(ui, palette, section.name(), section == *current).clicked() {
+                    if list_entry(ui, palette, Role::Tab, section.name(), section == *current)
+                        .clicked()
+                    {
                         *current = section;
                     }
                 }

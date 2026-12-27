@@ -6,7 +6,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Backup, params};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction, backup::Backup, params};
 
 use crate::{History, StorageError, schema};
 
@@ -22,7 +22,8 @@ impl History {
     /// Opens the database like [`History::open`], and recovers if the file is damaged, or if it
     /// is missing or empty although there is a backup.
     ///
-    /// The damaged file is kept next to the database, and the last good backup takes its place.
+    /// The damaged file is kept next to the database under a name of its own, and the last good
+    /// backup takes its place.
     /// Deleting all history deletes the backups too, so it cannot come back this way.
     ///
     /// # Errors
@@ -61,14 +62,13 @@ impl History {
         } else {
             None
         };
-        // An empty file must not replace the copy of a damaged one from an earlier attempt.
-        let damaged = copy_path(path, "damaged");
+        let damaged = unused_copy_path(path, "damaged");
         for suffix in ["", "-wal", "-shm"] {
             let file = with_suffix(path, suffix);
             if lost {
                 remove_if_present(&file)?;
             } else {
-                replace_if_present(&file, &with_suffix(&damaged, suffix))?;
+                rename_if_present(&file, &with_suffix(&damaged, suffix))?;
             }
         }
         if restored_from.is_some() {
@@ -100,7 +100,9 @@ impl History {
     }
 
     /// Replaces all history with the last backup. The current history is kept in a separate copy
-    /// first.
+    /// first, and every copy has its own name.
+    ///
+    /// What was already shown or written stays known, so that no alert or report is repeated.
     pub(crate) fn restore(&mut self) -> Result<(), StorageError> {
         let path = self.path.clone().ok_or(StorageError::NoBackup)?;
         let backup = backup_path(&path);
@@ -108,7 +110,9 @@ impl History {
             return Err(StorageError::NoBackup);
         }
         verify(&backup)?;
-        back_up_to(&self.connection, &copy_path(&path, "before-restore"))?;
+        back_up_to(&self.connection, &unused_copy_path(&path, "before-restore"))?;
+        let alerts = self.alerts()?;
+        let reported_until = self.reported_until()?;
         let source = open_copy(&backup)?;
         // Copying everything in one step means that readers see the old history or the new one.
         Backup::new(&source, &mut self.connection)?.run_to_completion(
@@ -116,7 +120,12 @@ impl History {
             Duration::from_millis(50),
             None,
         )?;
-        schema::migrate(&mut self.connection)
+        schema::migrate(&mut self.connection)?;
+        self.remember_alerts(&alerts)?;
+        if let Some(until) = reported_until.max(self.reported_until()?) {
+            self.set_reported_until(until)?;
+        }
+        Ok(())
     }
 
     /// Checks the whole database for damage.
@@ -190,23 +199,9 @@ fn verify(path: &Path) -> Result<(), StorageError> {
 
 pub(crate) fn back_up_to(connection: &Connection, target: &Path) -> Result<(), StorageError> {
     let temporary = with_suffix(target, ".new");
-    remove_if_present(&temporary)?;
-    let written = (|| {
-        let name = temporary.to_str().ok_or_else(|| {
-            StorageError::Io(std::io::Error::new(
-                ErrorKind::InvalidInput,
-                "the folder name is not valid text",
-            ))
-        })?;
-        connection.execute("VACUUM INTO ?1", params![name])?;
-        verify(&temporary)?;
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&temporary)?
-            .sync_all()?;
-        fs::rename(&temporary, target)?;
-        Ok(())
-    })();
+    let written = copy_database(connection, &temporary)
+        .and_then(|()| verify(&temporary))
+        .and_then(|()| put_in_place(&temporary, target));
     if written.is_err() {
         // The error matters more than a leftover file, which the next backup removes.
         let _ = fs::remove_file(&temporary);
@@ -214,8 +209,28 @@ pub(crate) fn back_up_to(connection: &Connection, target: &Path) -> Result<(), S
     written
 }
 
-/// The names of copies other than those made before a migration.
-const COPIES: [&str; 3] = ["backup", "damaged", "before-restore"];
+/// Writes a compact copy of the database to `target`, in place of an unfinished earlier one.
+fn copy_database(connection: &Connection, target: &Path) -> Result<(), StorageError> {
+    remove_if_present(target)?;
+    remove_if_present(&with_suffix(target, "-journal"))?;
+    let name = target.to_str().ok_or_else(|| {
+        StorageError::Io(std::io::Error::new(
+            ErrorKind::InvalidInput,
+            "the folder name is not valid text",
+        ))
+    })?;
+    connection.execute("VACUUM INTO ?1", params![name])?;
+    Ok(())
+}
+
+/// Moves a finished file to `target` once it is on the disk.
+fn put_in_place(finished: &Path, target: &Path) -> Result<(), StorageError> {
+    fs::OpenOptions::new()
+        .write(true)
+        .open(finished)?
+        .sync_all()?;
+    Ok(fs::rename(finished, target)?)
+}
 
 pub(crate) fn backup_path(database: &Path) -> PathBuf {
     copy_path(database, "backup")
@@ -232,6 +247,22 @@ fn copy_path(database: &Path, what: &str) -> PathBuf {
     database.with_file_name(name)
 }
 
+/// A copy path that no file uses yet: `history.<what>.db`, `history.<what>-2.db` and so on.
+fn unused_copy_path(database: &Path, what: &str) -> PathBuf {
+    let used = |path: &PathBuf| {
+        ["", "-wal", "-shm"]
+            .iter()
+            .any(|suffix| with_suffix(path, suffix).exists())
+    };
+    let mut path = copy_path(database, what);
+    let mut number = 1_u32;
+    while used(&path) {
+        number += 1;
+        path = copy_path(database, &format!("{what}-{number}"));
+    }
+    path
+}
+
 pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = OsString::from(path);
     name.push(suffix);
@@ -239,19 +270,111 @@ pub(crate) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 
 /// Every copy that SlothBar made of `database` and that exists.
-pub(crate) fn copies(database: &Path) -> Vec<PathBuf> {
-    COPIES
-        .iter()
-        .map(|what| copy_path(database, what))
-        .chain((1..schema::supported()).map(|version| migration_backup(database, version)))
-        .flat_map(|path| ["", "-wal", "-shm", ".new"].map(|suffix| with_suffix(&path, suffix)))
-        .chain([with_suffix(database, ".new")])
-        .filter(|path| path.exists())
-        .collect()
+pub(crate) fn copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let folder = match database.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let mut copies = Vec::new();
+    for file in fs::read_dir(folder)? {
+        let path = file?.path();
+        if is_copy(database, &path) {
+            copies.push(path);
+        }
+    }
+    Ok(copies)
+}
+
+/// The copies made before a restore or an update, which stay until the user deletes history.
+pub(crate) fn intact_copies(database: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut copies = copies(database)?;
+    let (backup, damaged) = (backup_path(database), copy_path(database, "damaged"));
+    let damaged = damaged.with_extension("");
+    copies.retain(|copy| {
+        let is_damaged = copy
+            .to_string_lossy()
+            .starts_with(&*damaged.to_string_lossy());
+        copy.extension().is_some_and(|extension| extension == "db")
+            && *copy != backup
+            && !is_damaged
+    });
+    Ok(copies)
+}
+
+/// Whether `file` has a name that SlothBar gives to copies of `database`.
+fn is_copy(database: &Path, file: &Path) -> bool {
+    let name = |path: &Path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    };
+    let (Some(name), Some(database_name), Some(stem)) =
+        (name(file), name(database), database.file_stem())
+    else {
+        return false;
+    };
+    if name == format!("{database_name}.new") {
+        return true;
+    }
+    let Some(what) = name
+        .strip_prefix(&*stem.to_string_lossy())
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| {
+            ["", "-wal", "-shm", "-journal", ".new", ".new-journal"]
+                .iter()
+                .find_map(|suffix| rest.strip_suffix(suffix)?.strip_suffix(".db"))
+        })
+    else {
+        return false;
+    };
+    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    what == "backup"
+        || what.strip_prefix('v').is_some_and(is_number)
+        || ["damaged", "before-restore"].iter().any(|kind| {
+            what.strip_prefix(kind).is_some_and(|rest| {
+                rest.is_empty() || rest.strip_prefix('-').is_some_and(is_number)
+            })
+        })
+}
+
+/// Runs `change` on a copy and leaves nothing of the old content in the file, if `needed` says that
+/// there is something to do.
+///
+/// A new file is prepared and then takes the place of the copy. If the program stops halfway, the
+/// copy is as it was, and the next call starts again.
+pub(crate) fn change_copy(
+    copy: &Path,
+    needed: impl FnOnce(&Connection) -> Result<bool, StorageError>,
+    change: impl FnOnce(&Transaction<'_>) -> Result<(), StorageError>,
+) -> Result<(), StorageError> {
+    // An interrupted change of an earlier version can have left a journal. SQLite undoes that
+    // change when it may write, and otherwise refuses to read.
+    let connection = Connection::open_with_flags(copy, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    if !needed(&connection)? {
+        return Ok(());
+    }
+    let replacement = with_suffix(copy, ".new");
+    let prepared = (|| {
+        copy_database(&connection, &replacement)?;
+        drop(connection);
+        let mut new = Connection::open_with_flags(&replacement, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        // An unfinished file is thrown away, so nothing has to be written down to undo changes.
+        new.pragma_update(None, "journal_mode", "MEMORY")?;
+        let transaction = new.transaction()?;
+        change(&transaction)?;
+        transaction.commit()?;
+        new.execute_batch("VACUUM")?;
+        drop(new);
+        put_in_place(&replacement, copy)
+    })();
+    if prepared.is_err() {
+        // The error matters more than a leftover file, which the next attempt removes.
+        let _ = fs::remove_file(&replacement);
+    }
+    prepared
 }
 
 pub(crate) fn remove_copies(database: &Path) -> Result<(), StorageError> {
-    for copy in copies(database) {
+    for copy in copies(database)? {
         remove_if_present(&copy)?;
     }
     Ok(())
@@ -264,11 +387,10 @@ fn remove_if_present(path: &Path) -> Result<(), StorageError> {
     }
 }
 
-/// Moves `from` to `to`, or removes an outdated `to` if there is no `from`.
-fn replace_if_present(from: &Path, to: &Path) -> Result<(), StorageError> {
+fn rename_if_present(from: &Path, to: &Path) -> Result<(), StorageError> {
     match fs::rename(from, to) {
-        Err(error) if error.kind() == ErrorKind::NotFound => remove_if_present(to),
-        result => Ok(result?),
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+        _ => Ok(()),
     }
 }
 

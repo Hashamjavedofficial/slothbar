@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- A question before the window closes and changes to the layout or a data plan that were not saved are lost.
+- Other services for the public address can be chosen in the settings.
 - Speed tests on the network page, with the results of the last 90 days, a graph and the comparison with the internet plan. Before Measurement Lab is used, SlothBar explains that it publishes the results and asks.
 - The public address on the network page, and settings for it, the internet plan and the Wi-Fi name.
 - Measurement engine with one worker per collector, demand-driven sampling, bounded history and clean shutdown.
@@ -21,9 +23,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Speed tests, off until a server is chosen: Measurement Lab or a LibreSpeed server, by hand or up to four times a day, with a data limit and a comparison with the internet plan.
 - The public IP address and a notice when it changes, off by default.
 - Wi-Fi signal on Windows, and the Wi-Fi name if the user turns it on.
+- Network speed per application on Windows, measured on request by a small helper that Windows asks you to allow. There is no button for it yet, only `slothbar-cli app-traffic`.
 - Traffic accounting that handles counter resets, wraps, sleep, replaced adapters and VPN copies.
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
+- `slothbar-bench`, which measures processor time, memory, start time and overlays in a repeatable way. Not part of a release.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
 - A main window with an overview, pages for network, processor, memory, graphics, storage and sensors and applications, one time axis for every graph, and a compact form.
 - A first launch that asks what to show, how to measure and whether to start at sign-in.

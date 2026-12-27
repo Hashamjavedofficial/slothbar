@@ -189,6 +189,8 @@ pub enum Action {
     StartSpeedTest,
     /// End the running speed test without a result.
     StopSpeedTest,
+    /// Close the window although something in it was not saved. The user agreed to that.
+    CloseAnyway,
     /// Ask for a folder and save a report there.
     ExportReport {
         /// The heading of the report.

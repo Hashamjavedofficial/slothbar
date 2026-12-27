@@ -1,6 +1,6 @@
 //! Tests that use the window as a user would, through what a screen reader sees.
 
-use egui::accesskit::{Role, Toggled};
+use egui::accesskit::Role;
 use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -256,7 +256,7 @@ fn a_changed_preset_can_be_reset() {
     click(&mut harness, "Whole strip");
     click(&mut harness, "Arrangement: One line");
     let custom = harness.get_by_label("Custom");
-    assert_eq!(custom.accesskit_node().toggled(), Some(Toggled::True));
+    assert_eq!(custom.accesskit_node().is_selected(), Some(true));
     click(&mut harness, "Reset to Developer");
     click(&mut harness, "Apply layout");
     let layout = &harness.state().settings.layout;
@@ -707,4 +707,124 @@ fn every_server_that_is_contacted_is_listed_and_addresses_can_be_hidden() {
     harness.state_mut().settings.privacy_mode = true;
     harness.run();
     assert!(!words(&harness).contains("203.0.113.7"));
+}
+
+#[test]
+fn closing_asks_before_unsaved_changes_are_lost() {
+    let mut harness = open(Page::Settings(Section::Plans));
+    let may_close = |harness: &mut Harness<'_, Desk>| {
+        let desk = harness.state_mut();
+        let may = desk.window.may_close(&desk.settings);
+        harness.run();
+        may
+    };
+    assert!(may_close(&mut harness));
+    click(&mut harness, "Add a data plan");
+    // Opening the form is not a change yet.
+    assert!(may_close(&mut harness));
+    let name = harness.get_by_label("Plan name");
+    name.focus();
+    name.type_text("Travel");
+    harness.run();
+    // Another page does not lose it, but closing would.
+    harness.state_mut().window.open(Page::default());
+    assert!(!may_close(&mut harness));
+    assert!(words(&harness).contains("You have not saved the changes to your data plan"));
+    click(&mut harness, "Cancel");
+    assert!(harness.state().actions.is_empty());
+    assert!(!words(&harness).contains("Close this window?"));
+
+    assert!(!may_close(&mut harness));
+    click(&mut harness, "Close without saving");
+    assert_eq!(harness.state().actions, [Action::CloseAnyway]);
+}
+
+#[test]
+fn another_service_for_the_public_address_is_used_only_when_complete() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Settings(Section::Network));
+    let mut harness = desk.harness([972.0, 1700.0]);
+    harness.run();
+    click(&mut harness, "Choose another service");
+    let service = harness.get_by_label("Service for the IPv4 address");
+    service.focus();
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.run();
+    let service = harness.get_by_label("Service for the IPv4 address");
+    service.type_text("http://ip.example.com");
+    harness.run();
+    let button = harness.get_by_label("Use these services");
+    assert!(button.accesskit_node().is_disabled());
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.run();
+    let service = harness.get_by_label("Service for the IPv4 address");
+    service.type_text("https://ip.example.com");
+    harness.run();
+    let address = |harness: &Harness<'_, Desk>| {
+        let settings = &harness.state().settings.public_address;
+        assert!(!settings.enabled);
+        settings.v4_url.clone()
+    };
+    assert_eq!(address(&harness), "https://api.ipify.org");
+    click(&mut harness, "Use these services");
+    assert_eq!(address(&harness), "https://ip.example.com");
+    assert!(words(&harness).contains("SlothBar asks ip.example.com and api6.ipify.org"));
+    click(&mut harness, "Use ipify again");
+    assert_eq!(address(&harness), "https://api.ipify.org");
+}
+
+/// Windows offers a choice with a "toggled" state as a switch, and one with a "selected" state as
+/// an entry of a list that can be selected.
+#[test]
+fn tabs_and_list_entries_are_choices_and_not_switches() {
+    for (page, lists) in [
+        (Page::Dashboard(Tab::Timeline), 1),
+        (Page::Dashboard(Tab::Hardware), 2),
+        (Page::Settings(Section::General), 2),
+        (Page::Settings(Section::Layout), 4),
+    ] {
+        let harness = open(page);
+        let mut selected = Vec::new();
+        let mut found = std::collections::BTreeSet::new();
+        let mut nodes = vec![harness.root()];
+        while let Some(node) = nodes.pop() {
+            let access = node.accesskit_node();
+            if matches!(access.role(), Role::Tab | Role::ListBoxOption) {
+                let name = access.label();
+                assert_eq!(access.toggled(), None, "{name:?}");
+                let mut parent = access.parent();
+                while let Some(list) = parent
+                    && !matches!(list.role(), Role::TabList | Role::ListBox)
+                {
+                    parent = list.parent();
+                }
+                let list = parent.and_then(|list| list.label());
+                let list = list.unwrap_or_else(|| panic!("{name:?} belongs to no list"));
+                if access.is_selected().expect("says whether it is selected") {
+                    selected.push(list.clone());
+                }
+                found.insert(list);
+            }
+            nodes.extend(node.children());
+        }
+        assert_eq!(found.len(), lists, "{page:?}: {found:?}");
+        // The dashboard tabs have no active one while the settings are open.
+        let expected = lists - usize::from(matches!(page, Page::Settings(_)));
+        assert_eq!(selected.len(), expected, "{page:?}: {selected:?}");
+    }
+}
+
+#[test]
+fn a_screen_reader_can_choose_sections_and_presets() {
+    let mut harness = open(Page::Dashboard(Tab::Timeline));
+    for name in ["Settings", "Taskbar and widget", "Developer"] {
+        harness.get_by_label(name).click_accesskit();
+        harness.run();
+    }
+    assert_eq!(
+        harness.state().window.page(),
+        Page::Settings(Section::Layout)
+    );
+    let developer = harness.get_by_label("Developer");
+    assert_eq!(developer.accesskit_node().is_selected(), Some(true));
 }

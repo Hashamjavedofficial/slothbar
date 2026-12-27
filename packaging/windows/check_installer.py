@@ -17,7 +17,10 @@ EXPLORER = r"HKCU\Software\Microsoft\Windows\CurrentVersion"
 RUN = EXPLORER + r"\Run"
 APPROVED = EXPLORER + r"\Explorer\StartupApproved\Run"
 UNINSTALL = EXPLORER + r"\Uninstall\SlothBar"
-FILES = {"slothbar.exe", "slothbar-cli.exe", "LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "uninstall.exe"}
+FILES = {
+    "slothbar.exe", "slothbar-cli.exe", "slothbar-traffic-helper.exe",
+    "LICENSE.txt", "THIRD-PARTY-LICENSES.txt", "uninstall.exe",
+}
 
 
 def check(what, passed):

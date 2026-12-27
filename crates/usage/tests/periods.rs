@@ -85,7 +85,10 @@ impl Computer {
             path: self.path(),
             recorder: Recorder::new(history, SessionId(self.clock.now().unix_millis)),
             clock: Arc::clone(&self.clock) as Arc<dyn Clock>,
-            system_zone: zone(zone_name),
+            system_zone: {
+                let zone = zone(zone_name);
+                Box::new(move || Some(zone.clone()))
+            },
             notifier: Box::new(self.shown.clone()),
             demand: Demand::default(),
             on_change: Box::new(|| {}),

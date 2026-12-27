@@ -135,7 +135,7 @@ impl Settings {
             application_history: current.application_history && imported.application_history,
             quality: QualitySettings {
                 enabled: current.quality.enabled && imported.quality.enabled,
-                ..imported.quality
+                ..current.quality
             },
             usage: UsageSettings {
                 retention: current.usage.retention,
@@ -537,6 +537,14 @@ mod tests {
     }
 
     #[test]
+    fn normalizing_removes_targets_that_cannot_be_probed() {
+        let mut settings = Settings::default();
+        settings.quality.targets = vec!["[broken".to_owned(), "example.com".to_owned()];
+        settings.normalize();
+        assert_eq!(settings.quality.targets, ["example.com"]);
+    }
+
+    #[test]
     fn normalizing_removes_unusable_profiles() {
         let profile = |name| Settings::default().to_profile(name);
         let mut settings = Settings {
@@ -581,12 +589,14 @@ mod tests {
         theirs.usage.reports.enabled = true;
         theirs.usage.retention.minute_days = 2;
         theirs.usage.plans = vec![DataPlan::new("home", "At home")];
-        theirs.quality.targets = vec!["[broken".to_owned(), "example.com".to_owned()];
+        theirs.quality.targets = vec!["example.net".to_owned()];
+        theirs.quality.dns_name = "example.net".to_owned();
         let network = mine.network.clone();
         mine.import(theirs);
         assert_eq!(mine.theme, ThemeChoice::Dark);
         assert_eq!(mine.network, network);
-        assert_eq!(mine.quality.targets, ["example.com"]);
+        // Otherwise a file could decide who is contacted while the checks are on.
+        assert_eq!(mine.quality, QualitySettings::default());
         assert!(mine.privacy_mode && mine.onboarded);
         assert!(!mine.application_history && !mine.quality.enabled);
         assert!(!mine.public_address.enabled && !mine.wifi_name);

@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows and macOS nothing has run on a real computer, so nothing there is above "Implemented". [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
+Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, tray icon and overlays have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 13 | 13 | 17 | 63 | 0 | 5 | 1 |
+| Windows | 12 | 10 | 21 | 63 | 0 | 5 | 1 |
 | macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
-| Linux | 10 | 21 | 20 | 2 | 53 | 6 | 0 |
+| Linux | 9 | 21 | 21 | 2 | 53 | 6 | 0 |
 
 ## Reading the tables
 
@@ -76,12 +76,12 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| APP-01 | Measured download and upload rate per application | 6 | v0.2.0 | Researching | Researching | Researching | All | Needs extra permission on every platform reviewed | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-01 | Measured download and upload rate per application | 6 | v0.2.0 | In progress | Researching | Researching | All | Needs extra permission on every platform reviewed | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-02 | Active connection count per application | 6 | v0.2.0 | Implemented | Researching | Tested | All | Other users' processes may be hidden | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-03 | Connection list with endpoint, protocol and state | 10 | v0.6.0 | In progress | Researching | In progress | All | UDP has no connection state | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
-| APP-04 | Unattributed traffic and dropped events shown explicitly | 6 | v0.2.0 | Researching | Researching | Researching | All | None known | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-04 | Unattributed traffic and dropped events shown explicitly | 6 | v0.2.0 | In progress | Researching | Researching | All | None known | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-05 | Historical usage per application | 10 | v0.6.0 | Researching | Researching | Researching | All | Opt-in | — | — |
-| APP-06 | Optional permission flow with explanation, refusal and revocation | 6 | v0.2.0 | Researching | Researching | Researching | All | Any privileged helper needs owner review | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-06 | Optional permission flow with explanation, refusal and revocation | 6 | v0.2.0 | In progress | Researching | Researching | All | Any privileged helper needs owner review | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 
 ## Internet quality
 
@@ -192,8 +192,8 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | Planned | Planned | In progress | All | Hosted runners are too noisy for final figures | — | — |
-| PERF-02 | Regression checks and 30 min to 24 h trials | 12 | v0.9.0 | Planned | Planned | Planned | All | Needs controlled hardware | — | — |
+| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | In progress | Planned | In progress | All | Hosted runners are too noisy for final figures | [Measurements](PERFORMANCE.md) | — |
+| PERF-02 | Regression checks and 30 min to 24 h trials | 12 | v0.9.0 | Planned | Planned | In progress | All | Needs controlled hardware | [Tool](PERFORMANCE.md#how-to-measure) | — |
 | SEC-01 | No account, telemetry or unexpected connection, and a published connection list | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | None known | — | — |
 | SEC-02 | Core works without administrator rights | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | Some detail is unavailable | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | SEC-03 | Secrets kept in the operating system credential store | 10 | v0.4.0 | Planned | Planned | Planned | All | Linux needs a Secret Service provider | — | — |

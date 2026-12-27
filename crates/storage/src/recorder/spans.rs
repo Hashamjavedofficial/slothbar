@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use slothbar_core::Timestamp;
+use slothbar_core::{Timestamp, Uptime};
 
 use crate::{Span, SpanKind};
 
@@ -14,6 +14,8 @@ pub(super) struct Seen {
     pub at: i64,
     /// How long the computer had been awake since it started.
     pub awake: Option<Duration>,
+    /// The same with sleep, if this run of `SlothBar` measured it.
+    pub total: Option<Duration>,
 }
 
 /// Joins measurements into stretches of continuous recording.
@@ -79,11 +81,19 @@ fn is_real(span: &Span) -> bool {
 /// The computer's awake time grows only while it runs. Whatever part of the gap it does not
 /// account for was spent asleep or off. After a restart it begins at zero, which is recognized
 /// when it is less than before. `None` if there is no evidence or no such time.
-pub(super) fn off_between(before: Seen, now: Timestamp, awake: Option<Duration>) -> Option<Span> {
+///
+/// Within one run the gap comes from a clock that nobody can set. Otherwise a corrected date would
+/// look like years without power.
+pub(super) fn off_between(before: Seen, now: Timestamp, uptime: Option<Uptime>) -> Option<Span> {
+    let millis = |time: Duration| i64::try_from(time.as_millis()).ok();
     let gap = now.unix_millis.checked_sub(before.at)?;
-    let (was, is) = (before.awake?, awake?);
-    let ran = is.checked_sub(was).unwrap_or(is);
-    let off = gap - i64::try_from(ran.as_millis()).ok()?;
+    let (was, is) = (before.awake?, uptime?);
+    let ran = millis(is.awake.checked_sub(was).unwrap_or(is.awake))?;
+    let passed = match before.total {
+        Some(total) => millis(is.total.saturating_sub(total))?.min(gap),
+        None => gap,
+    };
+    let off = passed - ran;
     (off > MAX_GAP_MILLIS).then_some(Span {
         kind: SpanKind::Off,
         start: before.at,
@@ -108,8 +118,41 @@ mod tests {
         let before = Seen {
             at: 0,
             awake: awake(was),
+            total: None,
         };
-        off_between(before, now, awake(is)).map(|span| (span.end - span.start) / HOUR)
+        let uptime = awake(is).map(|awake| Uptime {
+            awake,
+            total: awake,
+        });
+        off_between(before, now, uptime).map(|span| (span.end - span.start) / HOUR)
+    }
+
+    #[test]
+    fn a_clock_that_was_set_does_not_change_how_long_the_computer_slept() {
+        let hours =
+            |hours: i64| Duration::from_secs(u64::try_from(hours).expect("positive") * 3600);
+        let before = Seen {
+            at: 0,
+            awake: Some(hours(5)),
+            total: Some(hours(6)),
+        };
+        let off = |wall: i64, awake, total| {
+            let now = Timestamp {
+                unix_millis: wall * HOUR,
+                monotonic: Duration::ZERO,
+            };
+            let uptime = Uptime {
+                awake: hours(awake),
+                total: hours(total),
+            };
+            off_between(before, now, Some(uptime)).map(|span| (span.end - span.start) / HOUR)
+        };
+        assert_eq!(off(8, 5, 14), Some(8));
+        // Set 20 years ahead, awake or after 8 hours of sleep.
+        assert_eq!(off(175_320, 6, 7), None);
+        assert_eq!(off(175_320, 5, 14), Some(8));
+        // Set back by 5 of the 8 hours, so only 3 are left in the calendar.
+        assert_eq!(off(3, 5, 14), Some(3));
     }
 
     #[test]

@@ -12,6 +12,7 @@ SlothBar is being built for one moment: your computer slows down, you click the 
 - **Honest readings.** A missing measurement says why. It is never shown as zero.
 - **Quiet.** Collectors run only while something needs them.
 - **Private.** Everything stays on your computer. No account, telemetry or advertising.
+- **No administrator rights.** The one exception is optional: on Windows, speeds per application need a small helper, and Windows asks you each time it starts. [What the helper can do](SECURITY.md#network-speed-per-application-on-windows).
 
 Windows 11 x64 comes first, followed by macOS and Linux. The [roadmap](ROADMAP.md) has the order of work, and [platform support](docs/PLATFORM_SUPPORT.md) explains what each system allows.
 

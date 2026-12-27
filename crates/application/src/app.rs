@@ -63,6 +63,9 @@ impl From<Page> for Destination {
 /// The title of the main window.
 pub const NAME: &str = "SlothBar";
 
+/// The log target of what `slothbar-bench` measures.
+pub const TIMING: &str = "slothbar::timing";
+
 /// How a window ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Ending {
@@ -82,6 +85,8 @@ pub struct App {
     ending: Rc<RefCell<Ending>>,
     hidden: bool,
     closing: bool,
+    /// How to end if the user agrees to lose what was not saved.
+    asked_to_end: Ending,
     window: MainWindow,
     widget: Widget,
     dialogs: Dialogs,
@@ -90,6 +95,8 @@ pub struct App {
     last_page: Option<Page>,
     /// Size of the window before it became compact.
     full_size: Option<egui::Vec2>,
+    /// Whether a benchmark still waits to hear about the first frame.
+    reports_first_frame: bool,
 }
 
 impl App {
@@ -121,12 +128,15 @@ impl App {
             ending,
             hidden: true,
             closing: false,
+            asked_to_end: Ending::default(),
             window,
             widget: Widget::default(),
             dialogs: Dialogs::default(),
             appearance: None,
             last_page: None,
             full_size: None,
+            reports_first_frame: main_window.is_some()
+                && tracing::enabled!(target: TIMING, tracing::Level::DEBUG),
         };
         if let Some(destination) = main_window {
             app.set_hidden(context, false);
@@ -163,7 +173,16 @@ impl App {
         }
     }
 
+    /// Whether nothing would be lost by closing the window. Otherwise the window asks the user.
+    fn may_close(&mut self, ending: Ending) -> bool {
+        self.asked_to_end = ending;
+        self.hidden || self.window.may_close(&self.background.borrow().settings)
+    }
+
     fn close(&mut self, context: &egui::Context, ending: Ending) {
+        if matches!(ending, Ending::Quit) {
+            self.background.borrow_mut().begin_to_quit();
+        }
         *self.ending.borrow_mut() = ending;
         self.closing = true;
         context.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Close);
@@ -244,7 +263,14 @@ impl App {
                 context.request_repaint_of(ViewportId::ROOT);
             }
             Action::SetCompact { compact, on_top } => self.set_compact(context, compact, on_top),
-            Action::Quit => self.close(context, Ending::Quit),
+            Action::Quit => {
+                if self.may_close(Ending::Quit) {
+                    self.close(context, Ending::Quit);
+                } else {
+                    self.set_hidden(context, false);
+                }
+            }
+            Action::CloseAnyway => self.close(context, self.asked_to_end),
             Action::ExportSettings => {
                 let settings = self.background.borrow().settings.clone();
                 self.dialogs.export(&settings, context.clone());
@@ -343,6 +369,15 @@ impl App {
 
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        if self.reports_first_frame {
+            // The first frame is on the screen once the second one begins.
+            if context.cumulative_frame_nr() > 0 {
+                self.reports_first_frame = false;
+                tracing::debug!(target: TIMING, "the first frame is shown");
+            } else {
+                context.request_repaint();
+            }
+        }
         let requests = self.background.borrow_mut().poll();
         for request in requests {
             self.serve(context, request);
@@ -364,12 +399,14 @@ impl eframe::App for App {
         if self.closing {
             return;
         }
-        if STAYS_HIDDEN
-            && context.input(|input| input.viewport().close_requested())
-            && self.background.borrow().tray_available()
-        {
-            context.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.set_hidden(context, true);
+        if context.input(|input| input.viewport().close_requested()) {
+            if STAYS_HIDDEN && self.background.borrow().tray_available() {
+                context.send_viewport_cmd(ViewportCommand::CancelClose);
+                self.set_hidden(context, true);
+            } else if !self.may_close(Ending::Closed) {
+                context.send_viewport_cmd(ViewportCommand::CancelClose);
+                context.request_repaint();
+            }
         }
         self.update(context);
         if self.hidden {

@@ -35,6 +35,7 @@ Then build and package on the system itself:
 ## What users see because nothing is signed
 
 - **Windows** may show "Windows protected your PC". SmartScreen does not know the publisher.
+- **Windows** names an unknown publisher when the [helper for speeds per application](../SECURITY.md#network-speed-per-application-on-windows) asks for administrator rights.
 - **macOS** refuses to open the application at first. The user has to allow it under System Settings, Privacy & Security. The application has an ad-hoc signature, which Apple silicon requires and which names nobody.
 - **Linux** package tools may mention a missing signature.
 

@@ -2,12 +2,15 @@
 
 pub mod apps;
 pub mod counters;
+pub mod elevation;
 pub mod gpu;
 pub mod memory;
 pub mod network;
+pub mod pipe;
 pub mod power;
 pub mod processes;
 pub mod processors;
+pub mod trace;
 pub mod wifi;
 
 use std::io;
@@ -29,8 +32,15 @@ impl Drop for OwnedHandle {
     }
 }
 
+/// Keeps the usual Windows code of an error that was wrapped in an `HRESULT`, so that callers can
+/// compare it and tell a refusal from other failures.
 fn error(error: windows::core::Error) -> io::Error {
-    io::Error::from(error)
+    let code = error.code().0.cast_unsigned();
+    if code >> 16 == 0x8007 {
+        io::Error::from_raw_os_error((code & 0xffff).cast_signed())
+    } else {
+        io::Error::from(error)
+    }
 }
 
 /// Turns a status of the native interface into an error with the usual Windows code.
@@ -61,5 +71,21 @@ fn as_bytes(buffer: &[u64], length: usize) -> &[u8] {
     #[allow(unsafe_code)]
     unsafe {
         std::slice::from_raw_parts(buffer.as_ptr().cast(), length)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::Foundation::{E_ACCESSDENIED, E_NOTIMPL, ERROR_CANCELLED};
+
+    use super::*;
+
+    #[test]
+    fn errors_keep_the_usual_code() {
+        let denied = error(E_ACCESSDENIED.into());
+        assert_eq!(denied.kind(), io::ErrorKind::PermissionDenied);
+        let cancelled = error(ERROR_CANCELLED.to_hresult().into());
+        assert_eq!(cancelled.raw_os_error(), Some(1223));
+        assert_eq!(error(E_NOTIMPL.into()).raw_os_error(), Some(E_NOTIMPL.0));
     }
 }

@@ -1,6 +1,6 @@
 //! Interfaces on systems other than Windows, through `sysinfo`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 
 use slothbar_core::sample::{
@@ -223,11 +223,8 @@ pub(crate) struct Owners {
 }
 
 impl Owners {
-    pub(crate) fn look_up(&mut self, sockets: &[Socket]) -> HashMap<u32, ProcessKey> {
-        let mut pids: Vec<_> = sockets.iter().filter_map(|socket| socket.pid).collect();
-        pids.sort_unstable();
-        pids.dedup();
-        let pids: Vec<_> = pids.into_iter().map(Pid::from_u32).collect();
+    pub(crate) fn look_up(&mut self, wanted: &HashSet<u32>) -> HashMap<u32, ProcessKey> {
+        let pids: Vec<_> = wanted.iter().copied().map(Pid::from_u32).collect();
         let system = match &mut self.system {
             Some(system) => system,
             None => match System::new() {
