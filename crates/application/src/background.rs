@@ -14,14 +14,16 @@ use jiff::tz::TimeZone;
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Placement;
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{
-    Clock, DemandGuard, Engine, Reading, SessionId, SystemClock, Topic, Unavailable,
+    Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
 };
 use slothbar_network::{Shared, SpeedTester};
 use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
 use slothbar_platform::awake::awake_time;
 use slothbar_platform::bell::Bell;
+use slothbar_platform::end::EndRequest;
 use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
@@ -30,7 +32,8 @@ use slothbar_ui::records::{Forget, Question};
 use slothbar_ui::{Action, Host, Notice};
 use slothbar_usage::{ServiceConfig, UsageService};
 
-use crate::records::Records;
+use crate::recorded::Recorded;
+use crate::records::{NOTHING_SAVED, Records, Report};
 use crate::settings_file::SettingsFile;
 use crate::strip::TaskbarStrip;
 use crate::tray::{Request, TrayIcon};
@@ -140,12 +143,16 @@ pub struct Background {
     pub usage: Option<UsageService>,
     /// What the window asked about saved history.
     pub records: Records,
+    /// Saved minutes for graphs that go back to before SlothBar started.
+    pub recorded: Recorded,
     usage_problems: Vec<String>,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
     /// The answer of the desktop, while it is awaited.
     desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
+    /// The system asks to end, for example when the user signs out.
+    end: Option<EndRequest>,
     network: Shared,
     // Runs scheduled tests. The dashboard will start tests and show results through it.
     speed_tests: SpeedTester,
@@ -164,6 +171,10 @@ impl Background {
         let waker = Waker::new()?;
         let mut notices = Vec::new();
         let directory = data_directory().map_err(|error| notices.push(error)).ok();
+
+        let end = EndRequest::listen(waker.as_wake())
+            .map_err(|error| tracing::warn!(%error, "signing out loses the last minute"))
+            .ok();
 
         let mut only = None;
         if let Some(directory) = &directory {
@@ -217,20 +228,30 @@ impl Background {
             .sink(activity.recorder())
             .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.measured());
-        let mut recorder = None;
+        let mut recorder: Option<(PathBuf, Recorder)> = None;
+        let mut earlier_tests = Vec::new();
         if let Some(directory) = &directory {
             let path = directory.join("history.db");
             match History::open_or_recover(&path) {
                 Ok((history, recovery)) => {
                     notices.extend(recovery.map(|recovery| {
                         let text = match recovery.restored_from {
-                            Some(_) => "The history was damaged, so the last backup was restored.",
+                            Some(_) => {
+                                "The history was missing or damaged, so the last backup was restored."
+                            },
                             None => {
-                                "The history was damaged and there was no backup, so it starts again."
+                                "The history was damaged and there was no good backup, so it starts again."
                             }
                         };
                         problem(text.to_owned())
                     }));
+                    earlier_tests =
+                        history
+                            .speed_tests(i64::MIN, i64::MAX)
+                            .unwrap_or_else(|error| {
+                                tracing::warn!(%error, "earlier speed tests are missing");
+                                Vec::new()
+                            });
                     let session = SessionId(clock.now().unix_millis);
                     let options = RecorderOptions {
                         retention: settings.usage.retention,
@@ -247,13 +268,19 @@ impl Background {
         }
         let engine = builder.start()?;
         let on_change = waker.clone();
+        let results = recorder.as_ref().map(|(_, recorder)| recorder.clone());
         let speed_tests = SpeedTester::new(
             Arc::clone(&clock),
             network.test_running.clone(),
-            &[],
+            &earlier_tests,
             move || on_change.wake(),
-            // Results stay in memory until the history has a place for them.
-            |_| {},
+            move |result| {
+                if let Some(recorder) = &results
+                    && let Err(error) = recorder.save_speed_test(result)
+                {
+                    tracing::warn!(%error, "a speed test is not saved yet");
+                }
+            },
         );
         speed_tests.set(settings.speed_test.clone());
         let usage = recorder.and_then(|(path, recorder)| {
@@ -301,10 +328,12 @@ impl Background {
             usage,
             tray: None,
             records: Records::default(),
+            recorded: Recorded::default(),
             usage_problems: Vec::new(),
             strip: None,
             desktop: None,
             instance: only,
+            end,
             network,
             speed_tests,
             file,
@@ -403,9 +432,57 @@ impl Background {
             .retain(|notice| !matches!(&notice.remedy, Some((_, action)) if **action == Action::ReplaceSettingsFile));
     }
 
+    /// The running or the latest speed test.
+    pub fn speed_test(&self) -> SpeedTestStatus {
+        self.speed_tests.status()
+    }
+
+    /// Starts a speed test on the server that the user chose.
+    pub fn start_speed_test(&mut self) {
+        if let Err(error) = self.speed_tests.start() {
+            let reason = error.detail.as_deref().unwrap_or("unknown reason");
+            self.report(format!("The speed test could not start: {reason}"));
+        }
+    }
+
+    /// Ends the running speed test without a result.
+    pub fn stop_speed_test(&self) {
+        self.speed_tests.cancel();
+    }
+
     /// Asks saved history what the window wants to know.
     pub fn ask(&mut self, questions: Vec<Question>) {
-        self.records.ask(questions, self.usage.as_ref());
+        let retention = self.settings.usage.retention;
+        self.records.ask(questions, self.usage.as_ref(), retention);
+    }
+
+    /// Loads the saved minutes for graphs, unless that was done not long ago.
+    pub fn load_recorded(&mut self, snapshot: &Snapshot) {
+        if let Some(usage) = &self.usage {
+            self.recorded.update(usage, snapshot, self.clock.now());
+        }
+    }
+
+    /// Saves a report into `folder`, and says so once it is done.
+    pub fn export(&mut self, report: Report, folder: PathBuf) {
+        match &self.usage {
+            Some(usage) => self.records.export(report, folder, usage),
+            None => self.report(NOTHING_SAVED.to_owned()),
+        }
+    }
+
+    /// Copies the history now.
+    pub fn back_up(&mut self) {
+        if let Some(usage) = &self.usage {
+            self.records.back_up(usage);
+        }
+    }
+
+    /// Replaces the history with its last backup, which the user confirmed.
+    pub fn restore_backup(&mut self) {
+        if let Some(usage) = &self.usage {
+            self.records.restore_backup(usage);
+        }
     }
 
     /// Deletes a part of the history that the user confirmed.
@@ -420,7 +497,10 @@ impl Background {
 
     /// Shows a problem in the window until the user dismisses it.
     pub fn report(&mut self, text: String) {
-        let notice = problem(text);
+        self.notify(problem(text));
+    }
+
+    fn notify(&mut self, notice: Notice) {
         if !self.host.notices.contains(&notice) {
             self.host.notices.push(notice);
         }
@@ -533,8 +613,8 @@ impl Background {
         });
         self.set_paused(paused);
         self.follow_usage_problems();
-        for failure in self.records.failures() {
-            self.report(failure);
+        for notice in self.records.finished() {
+            self.notify(notice);
         }
         if let Some(failure) = self.file.as_ref().and_then(SettingsFile::problem) {
             self.report(failure);
@@ -543,6 +623,9 @@ impl Background {
             && instance.open_requested()
         {
             requests.push(Request::Open);
+        }
+        if self.end.as_ref().is_some_and(EndRequest::received) {
+            requests.push(Request::Quit);
         }
         if let Some(tray) = &mut self.tray {
             let topics = tray.topics(&self.settings.layout);
@@ -609,13 +692,13 @@ impl Background {
     }
 
     /// Stops measuring, saves what was counted and removes the tray icon.
-    pub fn shutdown(self) {
+    pub fn shutdown(&mut self) {
         self.waker.set_strip(None);
-        drop(self.strip);
-        drop(self.tray);
-        drop(self.demand);
-        drop(self.usage);
-        self.engine.shutdown(Duration::from_secs(2));
+        self.strip = None;
+        self.tray = None;
+        self.demand.clear();
+        self.usage = None;
+        self.engine.finish(Duration::from_secs(2));
     }
 }
 
@@ -623,7 +706,11 @@ impl Background {
 const SETTINGS: &str = "settings.toml";
 
 const fn problem(text: String) -> Notice {
-    Notice { text, remedy: None }
+    Notice {
+        text,
+        done: false,
+        remedy: None,
+    }
 }
 
 fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
@@ -633,6 +720,7 @@ fn unreadable(error: &slothbar_storage::StorageError) -> Notice {
     let action = Box::new(Action::ReplaceSettingsFile);
     Notice {
         text,
+        done: false,
         remedy: Some(("Keep a copy and start a new file".to_owned(), action)),
     }
 }
@@ -693,7 +781,7 @@ impl Desktop {
 fn data_directory() -> Result<PathBuf, Notice> {
     let directory = slothbar_storage::data_directory()
         .ok_or_else(|| problem("No home folder was found, so nothing will be saved.".to_owned()))?;
-    std::fs::create_dir_all(&directory)
+    slothbar_storage::create_data_directory(&directory)
         .map_err(|error| problem(format!("The data folder could not be created: {error}")))?;
     Ok(directory)
 }

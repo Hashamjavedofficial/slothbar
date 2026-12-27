@@ -67,9 +67,7 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     surfaces
         .borrow_mut()
         .close_all(&mut background.borrow_mut());
-    if let Ok(background) = Rc::try_unwrap(background) {
-        background.into_inner().shutdown();
-    }
+    background.borrow_mut().shutdown();
     result
 }
 

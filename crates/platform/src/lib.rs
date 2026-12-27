@@ -7,6 +7,7 @@
 pub mod autostart;
 pub mod awake;
 pub mod bell;
+pub mod end;
 pub mod geometry;
 pub mod instance;
 pub mod notification;

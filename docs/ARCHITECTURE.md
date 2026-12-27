@@ -34,7 +34,7 @@ flowchart LR
 | `cli` | `slothbar-cli` | |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
-Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets` and `theme`, and `usage` joins `storage`, `analytics` and `notifications`.
+Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.
 
 System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
 
@@ -57,6 +57,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
+- **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
 - **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
 - **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
@@ -82,9 +83,11 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Coverage.** Spans record when each adapter was measured and when the computer was asleep or off. The time in between is missing. A forecast needs at least 80% of the elapsed time to be known, and enough elapsed time. Otherwise it gives the reason that it is absent.
 
-**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place. Backups are made daily.
+**Failures.** If writing fails, up to a day of rows for ten adapters stays in memory and the window shows the error until a write succeeds. A damaged database is set aside and never deleted. The last backup takes its place, also if the database is missing or empty. The copy is complete before anything is replaced, so a full disk changes nothing and the next start tries again. Deleting history also deletes its backups, so it does not come back. Backups are made daily.
 
 **Outages.** The latest list of outages arrives with every internet quality sample. An outage is keyed by its start, so its end replaces the open entry. An end that nobody saw is stored as unknown, and the time after the last failed check does not count as down. Deleted outages do not return, although the collector still lists them.
+
+**Speed tests.** Each completed test is written at once. If that fails, it is written with the next measurements. Saved results are loaded at the start, so that the schedule knows how many tests already ran.
 
 **Applications.** With `application_history` on, the recorder saves the busiest applications of each minute. `UsageQueries::past_activity` answers what ran at a past moment only from those rows, or says why there is no answer.
 

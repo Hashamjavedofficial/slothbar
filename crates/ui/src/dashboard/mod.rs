@@ -5,13 +5,16 @@ pub mod applications;
 pub mod hardware;
 pub mod lanes;
 pub mod network;
+pub mod reports;
 pub mod side;
 
 use egui::{Frame, Panel, ScrollArea, Ui};
 use slothbar_core::Topic;
 use slothbar_core::layout::Metric;
 use slothbar_core::sample::ProcessKey;
+use slothbar_core::usage::DataPlan;
 
+use crate::records::Question;
 use crate::window::Page;
 use crate::{Action, View, value};
 
@@ -27,16 +30,25 @@ pub enum Tab {
     Hardware,
     /// Every process.
     Applications,
+    /// Data plans and usage per day, week, month and year.
+    Reports,
 }
 
 impl Tab {
     /// Every tab, in order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Timeline,
         Self::Network,
         Self::Hardware,
         Self::Applications,
+        Self::Reports,
     ];
+
+    /// Whether the tab has graphs on the shared time axis.
+    #[must_use]
+    pub const fn has_time_axis(self) -> bool {
+        matches!(self, Self::Timeline | Self::Network | Self::Hardware)
+    }
 
     /// The name on the tab.
     #[must_use]
@@ -46,6 +58,7 @@ impl Tab {
             Self::Network => "Network",
             Self::Hardware => "Hardware",
             Self::Applications => "Applications",
+            Self::Reports => "Reports",
         }
     }
 }
@@ -63,6 +76,8 @@ pub struct Dashboard {
     pub device: hardware::Device,
     /// The process table.
     pub applications: applications::Applications,
+    /// The reports page.
+    pub reports: reports::Reports,
 }
 
 /// The metrics on the timeline. Temperature joins them where it is measured.
@@ -100,6 +115,20 @@ impl Dashboard {
             Tab::Network => network::topics(&self.network),
             Tab::Hardware => self.device.topics(),
             Tab::Applications => vec![Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork],
+            Tab::Reports => Vec::new(),
+        }
+    }
+
+    /// What `tab` wants to know from saved history.
+    #[must_use]
+    pub fn questions(&self, tab: Tab, plans: &[DataPlan]) -> Vec<Question> {
+        match tab {
+            Tab::Timeline => {
+                let cursor = self.timeline.cursor;
+                cursor.map(side::question).into_iter().collect()
+            }
+            Tab::Reports => self.reports.questions(plans),
+            _ => Vec::new(),
         }
     }
 
@@ -154,6 +183,7 @@ impl Dashboard {
                 });
                 (actions.inner, None)
             }
+            Tab::Reports => reports::show(ui, view, &mut self.reports),
         }
     }
 }

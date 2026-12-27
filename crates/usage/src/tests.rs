@@ -150,20 +150,20 @@ fn each_alert_appears_once_per_period_even_after_restarts_and_travel() {
     let mut computer = Computer::new(at("2027-01-10T12:00:00Z"));
     computer.settings.usage.plans = vec![plan(100 * GB)];
     computer.use_data(at("2027-01-05T12:00:00Z"), 80 * GB);
-    let (service, ..) = computer.start("Asia/Karachi");
+    let (service, ..) = computer.start("Asia/Tashkent");
     Computer::settle(&service);
     // 50% and 75% were crossed together.
     assert_eq!(computer.shown.take(), ["Home: 75% of download data used"]);
     drop(service);
 
-    for zone in ["Asia/Karachi", "America/New_York"] {
+    for zone in ["Asia/Tashkent", "America/New_York"] {
         let (service, ..) = computer.start(zone);
         Computer::settle(&service);
         assert!(computer.shown.take().is_empty(), "repeated in {zone}");
     }
 
     computer.use_data(at("2027-01-06T12:00:00Z"), 30 * GB);
-    let (service, ..) = computer.start("Asia/Karachi");
+    let (service, ..) = computer.start("Asia/Tashkent");
     Computer::settle(&service);
     assert_eq!(computer.shown.take(), ["Home: download data limit reached"]);
 
@@ -199,7 +199,7 @@ fn an_unlimited_plan_counts_without_alerts() {
 #[test]
 fn the_view_follows_the_local_calendar_and_leaves_out_copies() {
     let computer = Computer::new(at("2027-01-06T20:00:00Z"));
-    // 7 January has begun in Karachi, but not in UTC.
+    // 7 January has begun in Tashkent, but not in UTC.
     let mut history = History::open(&computer.path()).expect("opens");
     let wifi = InterfaceKind::WiFi;
     let vpn = InterfaceKind::Vpn;
@@ -212,10 +212,10 @@ fn the_view_follows_the_local_calendar_and_leaves_out_copies() {
             row("vpn", vpn, at("2027-01-06T19:30:00Z"), 5000),
         ])
         .expect("writes");
-    let (service, ..) = computer.start("Asia/Karachi");
+    let (service, ..) = computer.start("Asia/Tashkent");
     Computer::settle(&service);
     let view = service.view();
-    assert_eq!(view.time_zone, "Asia/Karachi");
+    assert_eq!(view.time_zone, "Asia/Tashkent");
     let used: Vec<_> = view
         .periods
         .iter()

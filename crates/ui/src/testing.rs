@@ -6,6 +6,12 @@ use std::time::Duration;
 
 use egui_kittest::Harness;
 use jiff::tz::TimeZone;
+use slothbar_analytics::calendar::{Calendar, Period};
+use slothbar_analytics::quota::PlanStatus;
+use slothbar_analytics::usage::{Coverage, RangeUsage, Usage};
+use slothbar_analytics::view::{
+    ConnectionHistory, NoActivity, PastActivity, StorageView, UsageView,
+};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::counter::CounterStep;
 use slothbar_core::layout::{Metric, Placement};
@@ -14,17 +20,18 @@ use slothbar_core::sample::{
     AdapterAddress, AdapterDetails, AdapterDetailsSample, Battery, BatterySample, Connection,
     ConnectionState, ConnectionTable, CoreKind, CpuSample, DiskActivity, DiskActivitySample,
     GpuClass, GpuDevice, GpuEngine, GpuEngineKind, GpuSample, InterfaceKind, InterfaceSample,
-    LinkSpeed, LogicalCpu, MemoryPressure, MemorySample, NetworkSample, ProcessGpu,
-    ProcessGpuTable, ProcessKey, ProcessNetwork, ProcessNetworkTable, ProcessSample, ProcessTable,
-    QualitySample, ResolvedSelection, Sensor, SensorKind, SensorSample, StorageCapacitySample,
-    TargetQuality, TcpState, TransferRate, TransportProtocol, Volume,
+    LinkSpeed, LogicalCpu, MemoryPressure, MemorySample, NetworkSample, Outage, OutageEnd,
+    ProcessGpu, ProcessGpuTable, ProcessKey, ProcessNetwork, ProcessNetworkTable, ProcessSample,
+    ProcessTable, QualitySample, ResolvedSelection, Sensor, SensorKind, SensorSample,
+    StorageCapacitySample, TargetQuality, TcpState, TransferRate, TransportProtocol, Volume,
 };
 use slothbar_core::settings::Settings;
 use slothbar_core::source::SourceId;
+use slothbar_core::usage::{Cycle, DataPlan, Weekday};
 use slothbar_core::{ObservationSink, Payload, Snapshot, Timestamp, Topic, Update};
 use slothbar_theme::{Density, Mode};
 
-use crate::records::{Answers, Deletion, Forget, Question, Reply};
+use crate::records::{Answers, Deletion, Forget, Periods, Question, Reply};
 use crate::{Action, Host, MainWindow, View};
 
 const GIB: u64 = 1 << 30;
@@ -44,6 +51,8 @@ pub struct Desk {
     pub host: Host,
     pub mode: Mode,
     pub records: Answers,
+    /// What the application would know from saved history. `None` if nothing can be saved.
+    pub usage: Option<UsageView>,
     pub actions: Vec<Action>,
 }
 
@@ -89,6 +98,15 @@ impl Desk {
             host: host(),
             mode: Mode::Light,
             records: records(),
+            usage: Some(UsageView {
+                updated_at: NOW - 30_000,
+                storage: StorageView {
+                    database: 38_400_000,
+                    copies: 71_000_000,
+                    backed_up_at: Some(NOW - 9 * 3_600_000),
+                },
+                ..UsageView::default()
+            }),
             actions: Vec::new(),
         }
     }
@@ -98,6 +116,7 @@ impl Desk {
         Self {
             snapshot: Snapshot::default(),
             activity: ActivityLog::default(),
+            usage: None,
             ..Self::new()
         }
     }
@@ -112,6 +131,7 @@ impl Desk {
             host: self.host.clone(),
             mode: self.mode,
             records: self.records.clone(),
+            usage: self.usage.clone(),
             actions: Vec::new(),
         }
     }
@@ -140,14 +160,42 @@ impl Desk {
             settings: &self.settings,
             palette: self.mode.palette(),
             history: &history,
+            history_version: 0,
             activity: &self.activity,
             host: &self.host,
             records: &self.records,
+            usage: self.usage.as_ref(),
         })
+    }
+
+    /// Answers what the window asks from saved history.
+    fn look_up(&mut self) {
+        let calendar = calendar();
+        for question in self.window.questions(&self.settings) {
+            if self.records.get(&question).is_some() {
+                continue;
+            }
+            let answer = if self.usage.is_some() {
+                Ok(reply(&question))
+            } else {
+                Err("Nothing is being saved".to_owned())
+            };
+            self.records.0.push((question, answer));
+        }
+        if let Some(usage) = &mut self.usage {
+            let status = |plan: &DataPlan| {
+                let period = calendar.period(&plan.cycle, NOW);
+                let used = used(&period);
+                let (usage, coverage) = (used.usage, used.coverage);
+                PlanStatus::new(plan, &calendar, period, usage, coverage, NOW)
+            };
+            usage.plans = self.settings.usage.plans.iter().map(status).collect();
+        }
     }
 
     /// Draws the window once and does what the application would do.
     pub fn frame(&mut self, ui: &mut egui::Ui) {
+        self.look_up();
         let mut window = std::mem::take(&mut self.window);
         let actions = self.view(|view| window.show(ui, view));
         self.window = window;
@@ -237,6 +285,90 @@ fn host() -> Host {
         paused: false,
         data_folder: Some("/data/slothbar".to_owned()),
         notices: Vec::new(),
+    }
+}
+
+fn calendar() -> Calendar {
+    Calendar::new(TimeZone::UTC, Weekday::Monday)
+}
+
+/// Made-up traffic since 100 days ago, with a day on which nothing was measured.
+fn used(period: &Period) -> RangeUsage {
+    const DAY: i64 = 86_400_000;
+    let mut usage = Usage::default();
+    let (mut elapsed, mut measured) = (0, 0);
+    for day in calendar().split(period, &Cycle::Day) {
+        let end = day.range.end().min(NOW);
+        let length = (end - day.range.start()).max(0);
+        elapsed += length;
+        let ago = (NOW - day.range.start()) / DAY;
+        if length == 0 || ago > 100 || ago == 9 {
+            continue;
+        }
+        measured += length * 7 / 10;
+        let busy = curve(ago as f64 * 60.0, 0.4) * length as f64 / DAY as f64;
+        usage += Usage {
+            received: (busy * 14e9) as u64,
+            transmitted: (busy * 2.6e9) as u64,
+            observed: millis(length * 7 / 10),
+            peak_received: Some(31e6 + busy * 4e6),
+            peak_transmitted: Some(5.1e6),
+            uncertain: 0,
+        };
+    }
+    let off = measured * 2 / 7;
+    RangeUsage {
+        range: period.range,
+        usage,
+        coverage: Coverage {
+            elapsed: millis(elapsed),
+            measured: millis(measured),
+            off: millis(off),
+        },
+    }
+}
+
+fn millis(value: i64) -> Duration {
+    Duration::from_millis(u64::try_from(value).expect("not negative"))
+}
+
+fn reply(question: &Question) -> Reply {
+    let calendar = calendar();
+    match question {
+        Question::Periods { cycle, count, .. } => {
+            let mut parts = Vec::new();
+            let mut period = calendar.period(cycle, NOW);
+            for _ in 0..*count {
+                parts.push((period, used(&period)));
+                period = calendar.previous(cycle, &period);
+            }
+            parts.reverse();
+            Reply::Usage(Periods { whole: None, parts })
+        }
+        Question::Dates {
+            first_day,
+            last_day,
+            ..
+        } => {
+            let whole = calendar.days(*first_day, *last_day).expect("in order");
+            let parts = calendar.split(&whole, &Cycle::Day);
+            Reply::Usage(Periods {
+                whole: Some((whole, used(&whole))),
+                parts: parts.iter().map(|day| (*day, used(day))).collect(),
+            })
+        }
+        Question::Connection(range) => Reply::Connection(ConnectionHistory {
+            checked: millis((range.end().min(NOW) - range.start()).max(0) / 2),
+            down: Duration::from_secs(252),
+            outages: vec![Outage {
+                started_at: NOW - 7_200_000,
+                until: NOW - 6_948_000,
+                cause: ConnectionState::GatewayUnreachable,
+                end: OutageEnd::Recovered,
+            }],
+        }),
+        Question::Activity(_) => Reply::Activity(PastActivity::Unknown(NoActivity::ComputerOff)),
+        Question::Deletion(_) => Reply::Deletion(Deletion::default()),
     }
 }
 

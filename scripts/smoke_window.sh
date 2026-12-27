@@ -18,6 +18,11 @@ stays_open() {
         echo "The application exited early with status $status" >&2
         exit 1
     fi
+    # `timeout` asks it to end as the system does at sign-out. Only a clean end removes the socket.
+    if [ -e "$SLOTHBAR_DATA_DIR/instance.sock" ]; then
+        echo "The application did not end cleanly" >&2
+        exit 1
+    fi
 }
 
 stays_open 10

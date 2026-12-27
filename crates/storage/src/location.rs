@@ -1,13 +1,56 @@
-use std::env;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::{env, fs, io};
 
 /// The folder for settings and history, or `None` if there is no home folder. It may not exist
 /// yet. `SLOTHBAR_DATA_DIR` overrides it.
 #[must_use]
 pub fn data_directory() -> Option<PathBuf> {
-    if let Some(directory) = env::var_os("SLOTHBAR_DATA_DIR") {
-        return Some(directory.into());
+    chosen_directory().or_else(default_directory)
+}
+
+/// Creates the folder from [`data_directory`] if needed, so that only the user can read it.
+///
+/// On Windows, the user's profile already keeps other users out. A folder that exists is closed
+/// to them only if it is `SlothBar`'s own. One that `SLOTHBAR_DATA_DIR` names can have other uses.
+///
+/// # Errors
+///
+/// Returns an error if the folder cannot be created.
+pub fn create_data_directory(directory: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(directory)?;
+    if default_directory().is_some_and(|default| default == directory)
+        && let Err(error) = keep_private(directory)
+    {
+        tracing::warn!(%error, "other users may be able to read the data folder");
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn keep_private(directory: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mode = fs::metadata(directory)?.permissions().mode();
+    if mode & 0o077 == 0 {
+        return Ok(());
+    }
+    fs::set_permissions(directory, fs::Permissions::from_mode(mode & 0o700))
+}
+
+#[cfg(not(unix))]
+fn keep_private(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+fn chosen_directory() -> Option<PathBuf> {
+    env::var_os("SLOTHBAR_DATA_DIR").map(PathBuf::from)
+}
+
+fn default_directory() -> Option<PathBuf> {
     let absolute = |name| {
         env::var_os(name)
             .map(PathBuf::from)
@@ -21,5 +64,33 @@ pub fn data_directory() -> Option<PathBuf> {
         absolute("XDG_DATA_HOME")
             .or_else(|| env::home_dir().map(|home| home.join(".local/share")))
             .map(|path| path.join("slothbar"))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).expect("exists").permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn other_users_cannot_read_the_data_folder() {
+        let home = tempfile::tempdir().expect("creates a directory");
+        let new = home.path().join("a/slothbar");
+        create_data_directory(&new).expect("creates it");
+        assert_eq!(mode(&new), 0o700);
+
+        let open = home.path().join("open");
+        fs::create_dir(&open).expect("creates it");
+        fs::set_permissions(&open, fs::Permissions::from_mode(0o755)).expect("opens it");
+        // A folder that is not the default one can be shared on purpose.
+        create_data_directory(&open).expect("accepts it");
+        assert_eq!(mode(&open), 0o755);
+        keep_private(&open).expect("closes it");
+        assert_eq!(mode(&open), 0o700);
     }
 }

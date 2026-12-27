@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn a_plan_that_renews_on_the_31st_follows_short_months() {
-        let calendar = calendar("Asia/Karachi");
+        let calendar = calendar("Asia/Tashkent");
         let cycle = Cycle::Month { day: 31 };
         let mut period = calendar.period(&cycle, at("2027-01-31T12:00:00Z"));
         let mut starts = Vec::new();
@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn days_left_counts_today() {
-        let calendar = calendar("Asia/Karachi");
+        let calendar = calendar("Asia/Tashkent");
         let month = calendar.period(&Cycle::Month { day: 1 }, at("2027-01-31T18:59:59Z"));
         assert_eq!(calendar.days_left(&month, at("2027-01-31T18:59:59Z")), 1);
         assert_eq!(calendar.days_left(&month, month.range.start()), 31);

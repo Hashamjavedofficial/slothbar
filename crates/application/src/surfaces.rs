@@ -11,19 +11,18 @@ use slothbar_platform::geometry::place_overlay;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::Page;
 use slothbar_ui::dashboard::Tab;
-use slothbar_ui::overlay::{Action, Inputs, Overlays, Series};
+use slothbar_ui::overlay::{Action, Inputs, Overlays, Place, Series};
 use slothbar_ui::window::Section;
 use slothbar_usage::UsageService;
 
 use crate::app::Destination;
 use crate::background::Background;
-use crate::recorded::{Recorded, data_usage};
+use crate::recorded::{data_usage, step_before};
 use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
 pub struct Surfaces {
     overlays: Overlays,
-    recorded: Recorded,
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
@@ -36,7 +35,6 @@ impl Surfaces {
                 background.engine.demand(),
                 background.settings.overlays.clone(),
             ),
-            recorded: Recorded::default(),
             catalog: OnceCell::new(),
         }
     }
@@ -48,7 +46,7 @@ impl Surfaces {
         &mut self,
         metric: Metric,
         background: &Background,
-        place: impl FnOnce(egui::Vec2) -> Option<egui::Rect>,
+        place: impl FnOnce(egui::Vec2) -> Option<Place>,
     ) -> bool {
         let place = place(self.overlays.size(metric));
         let has_one = self
@@ -112,13 +110,11 @@ impl Surfaces {
     ) -> Option<Destination> {
         let snapshot = background.engine.snapshot();
         let now = background.clock.now();
-        if self.overlays.is_open()
-            && let Some(usage) = &background.usage
-        {
-            self.recorded.update(usage, &snapshot, now);
+        if self.overlays.is_open() {
+            background.load_recorded(&snapshot);
         }
         let view = background.usage.as_ref().map(UsageService::view);
-        let recorded = &self.recorded;
+        let recorded = &background.recorded;
         let history = |series: &Series| {
             let live = background.engine.with_history(|history| {
                 match series {
@@ -128,7 +124,7 @@ impl Surfaces {
                 .map(|series| series.iter().copied().collect())
                 .unwrap_or_default()
             });
-            recorded.before(series, live, now)
+            recorded.before(series, live, now, i64::MIN, step_before(now))
         };
         let catalog = self.overlays.is_open().then(|| {
             self.catalog.get_or_init(|| {
@@ -151,6 +147,7 @@ impl Surfaces {
                 activity: Some(&background.activity),
                 catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
                 usage: &data_usage(view.as_deref()),
+                speed_test: &background.speed_test(),
             },
         );
         if !self.overlays.is_open() {
@@ -175,18 +172,22 @@ impl Surfaces {
                     }
                 }
                 Action::OpenDashboard(kind) => destination = Some(about(kind)),
-                Action::ChooseAdapter => {
+                Action::StartSpeedTest => background.start_speed_test(),
+                Action::StopSpeedTest => background.stop_speed_test(),
+                Action::ChooseAdapter | Action::SetUpSpeedTest => {
                     destination = Some(Page::Settings(Section::Network).into());
                 }
                 Action::OpenHistorySettings => {
                     destination = Some(Page::Settings(Section::Privacy).into());
                 }
-                // Totals, limits and speed tests will be on this page.
-                Action::OpenConnections
-                | Action::OpenUsageHistory
-                | Action::OpenQuota
-                | Action::OpenSpeedTest => {
+                Action::OpenConnections => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
+                }
+                Action::OpenUsageHistory => {
+                    destination = Some(Page::Dashboard(Tab::Reports).into());
+                }
+                Action::OpenQuota => {
+                    destination = Some(Page::Settings(Section::Plans).into());
                 }
             }
         }
@@ -214,8 +215,8 @@ fn about(kind: OverlayKind) -> Destination {
 /// Space between the taskbar and an overlay, in points.
 const GAP: f32 = 8.0;
 
-/// The place for an overlay of `size` points beside a clicked metric, in points.
-pub fn beside(anchor: &Anchor, size: egui::Vec2) -> egui::Rect {
+/// The place for an overlay of `size` points beside a clicked metric.
+pub fn beside(anchor: &Anchor, size: egui::Vec2) -> Place {
     let scale = anchor.scale;
     let pixels = |points: f32| (points * scale).round() as i32;
     let place = place_overlay(
@@ -225,10 +226,13 @@ pub fn beside(anchor: &Anchor, size: egui::Vec2) -> egui::Rect {
         anchor.work_area,
         pixels(GAP),
     );
-    egui::Rect::from_min_size(
-        egui::pos2(place.x as f32, place.y as f32) / scale,
-        egui::vec2(place.width as f32, place.height as f32) / scale,
-    )
+    Place {
+        area: egui::Rect::from_min_size(
+            egui::pos2(place.x as f32, place.y as f32) / scale,
+            egui::vec2(place.width as f32, place.height as f32) / scale,
+        ),
+        scale: Some(scale),
+    }
 }
 
 #[cfg(test)]
@@ -245,7 +249,7 @@ mod tests {
             work_area: Rect::new(0, 0, 2880, 1560),
             scale: 1.5,
         };
-        let place = beside(&anchor, egui::vec2(400.0, 600.0));
+        let place = beside(&anchor, egui::vec2(400.0, 600.0)).area;
         assert_eq!(place.min, egui::pos2(100.0, 432.0));
         assert_eq!(place.size(), egui::vec2(400.0, 600.0));
     }

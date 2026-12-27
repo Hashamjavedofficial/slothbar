@@ -85,7 +85,7 @@ def main():
     (program / "notes.txt").unlink()
 
     run(installer, "/S")
-    ours = ["settings.toml", "history.db", "history.db-shm", "history.db-wal", "history.backup.db", "instance.lock"]
+    ours = ["settings.toml", "history.db", "history.db-shm", "history.db-wal", "history.db.new", "history.backup.db", "instance.lock"]
     for name in [*ours, "report.csv"]:
         (data / name).write_text("test")
     check("removes itself and the data when told to", run(program / "uninstall.exe", "/S", "/DELETEDATA").returncode == 0)

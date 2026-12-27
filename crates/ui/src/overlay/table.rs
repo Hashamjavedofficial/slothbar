@@ -229,6 +229,33 @@ const fn width(column: AppColumn) -> f32 {
     }
 }
 
+/// The least width for a name with its icon.
+const MIN_NAME_WIDTH: f32 = 84.0;
+
+/// Where a column of the table is.
+#[derive(Clone, Copy, Debug)]
+struct Edge {
+    column: AppColumn,
+    right: f32,
+    width: f32,
+}
+
+/// The width of a column with room for the longest value in the user's units.
+fn column_width(canvas: &Canvas<'_>, column: AppColumn, units: UnitFormat) -> f32 {
+    const LONGEST: f64 = 1023.5;
+    const KIB: f64 = 1024.0;
+    let longest = match column {
+        AppColumn::Memory | AppColumn::DedicatedMemory | AppColumn::SharedMemory => {
+            memory_text(units, (LONGEST * KIB * KIB * KIB) as u64)
+        }
+        AppColumn::Transferred => units.bytes(888_800_000),
+        AppColumn::Download | AppColumn::Upload => units.rate(888_800_000.0 / 8.0),
+        _ => return width(column),
+    };
+    let needed = canvas.width_of(&longest, data_strong(text::TABLE)) + space::SM;
+    width(column).max(needed)
+}
+
 /// Values that do not belong to a single application.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Totals {
@@ -575,18 +602,36 @@ pub(crate) fn table(
 
     // Column limits are window widths, which include the border.
     let table_width = canvas.rect.width() + 2.0 * stroke::HAIRLINE;
-    let columns: Vec<AppColumn> = view
+    let mut columns: Vec<(Column, f32)> = view
         .columns
         .iter()
         .filter(|column| table_width >= f32::from(column.min_table_width))
-        .map(|column| column.kind)
+        .map(|column| {
+            (
+                *column,
+                column_width(canvas, column.kind, view.totals.units),
+            )
+        })
         .collect();
+    let room = canvas.right() - canvas.left() - MIN_NAME_WIDTH;
+    // More decimals need wider columns, so there may be room for fewer of them.
+    while columns.iter().map(|(_, width)| width).sum::<f32>() > room
+        && let Some(index) = columns
+            .iter()
+            .rposition(|(column, _)| column.min_table_width > 0)
+    {
+        columns.remove(index);
+    }
     // Right edges, from the last column to the first.
     let mut edges = Vec::with_capacity(columns.len());
     let mut x = canvas.right();
-    for column in columns.iter().rev() {
-        edges.push((*column, x));
-        x -= width(*column);
+    for (column, width) in columns.iter().rev() {
+        edges.push(Edge {
+            column: column.kind,
+            right: x,
+            width: *width,
+        });
+        x -= width;
     }
     edges.reverse();
     let name_right = x - space::XS;
@@ -614,12 +659,21 @@ pub(crate) fn table(
     let focus = canvas
         .ui
         .interact(body, table_id, Sense::focusable_noninteractive());
+    let by_key = reaches_table(canvas.ui);
+    if by_key {
+        focus.request_focus();
+        // Otherwise the same key would move the focus on.
+        canvas
+            .ui
+            .memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
     if focus.has_focus() {
         keep_arrow_keys(canvas.ui, table_id, true);
         if state
             .selected
             .is_none_or(|selected| !ids.contains(&selected))
             && focus.gained_focus()
+            && !by_key
         {
             state.selected = ids.first().copied();
         }
@@ -761,6 +815,36 @@ pub(crate) fn table(
     output
 }
 
+/// Whether a key was pressed that means the table, while nothing else has the focus. This is so
+/// right after an overlay has opened.
+fn reaches_table(ui: &egui::Ui) -> bool {
+    ui.memory(|memory| memory.focused().is_none())
+        && !egui::Popup::is_any_open(ui.ctx())
+        && ui.input(|input| {
+            input.events.iter().any(|event| match event {
+                egui::Event::Text(text) => !text.trim().is_empty(),
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
+                    modifiers.is_none()
+                        && matches!(
+                            key,
+                            Key::ArrowDown
+                                | Key::ArrowUp
+                                | Key::PageDown
+                                | Key::PageUp
+                                | Key::Home
+                                | Key::End
+                        )
+                }
+                _ => false,
+            })
+        })
+}
+
 fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
     let rect = Rect::from_min_max(
         pos2(canvas.left(), canvas.y),
@@ -837,20 +921,25 @@ fn search_box(canvas: &mut Canvas<'_>, state: &mut TableState) {
 fn header(
     canvas: &mut Canvas<'_>,
     state: &mut TableState,
-    edges: &[(AppColumn, f32)],
+    edges: &[Edge],
     name_right: f32,
     processes: bool,
 ) -> bool {
     let p = canvas.p;
     let (top, center) = (canvas.y, canvas.y + HEADER_HEIGHT / 2.0);
     let mut changed = false;
-    let columns = std::iter::once((AppColumn::Name, name_right)).chain(edges.iter().copied());
-    for (column, right) in columns {
-        let left = if column == AppColumn::Name {
-            canvas.left()
-        } else {
-            right - width(column) + 2.0
-        };
+    let name = Edge {
+        column: AppColumn::Name,
+        right: name_right,
+        width: name_right - canvas.left() + 2.0,
+    };
+    for Edge {
+        column,
+        right,
+        width,
+    } in std::iter::once(name).chain(edges.iter().copied())
+    {
+        let left = right - width + 2.0;
         let cell = Rect::from_min_max(pos2(left, top), pos2(right, top + HEADER_HEIGHT));
         let sorted = state.sort == column;
         let direction = match (sorted, state.descending) {
@@ -950,10 +1039,10 @@ fn row_item<'a>(view: &TableView<'a>, row: Row) -> Item<'a> {
 }
 
 /// The row as one sentence, for assistive technology.
-fn row_text(view: &TableView<'_>, row: Row, edges: &[(AppColumn, f32)]) -> String {
+fn row_text(view: &TableView<'_>, row: Row, edges: &[Edge]) -> String {
     let item = row_item(view, row);
     let mut sentence = row_name(view, row);
-    for (column, _) in edges {
+    for Edge { column, .. } in edges {
         let value = item
             .text(*column, view.totals)
             .unwrap_or_else(|| "not reported".to_owned());
@@ -971,7 +1060,7 @@ fn draw_row(
     row: Row,
     view: &mut TableView<'_>,
     state: &TableState,
-    edges: &[(AppColumn, f32)],
+    edges: &[Edge],
     name_right: f32,
     (selected, focused): (bool, bool),
 ) -> Option<bool> {
@@ -1043,9 +1132,10 @@ fn draw_row(
     }
 
     // Child count and growth mark go after the name, so reserve their width first.
-    let count =
-        (main && app.child_count() > 0 && !edges.iter().any(|(c, _)| *c == AppColumn::Children))
-            .then(|| app.child_count().to_string());
+    let count = (main
+        && app.child_count() > 0
+        && !edges.iter().any(|edge| edge.column == AppColumn::Children))
+    .then(|| app.child_count().to_string());
     let growth = main.then(|| (view.growth)(app.root)).flatten();
     let reserved = count.as_ref().map_or(0.0, |count| {
         canvas.width_of(count, data_font(text::TABLE)) + space::SM
@@ -1079,7 +1169,7 @@ fn draw_row(
     }
 
     let item = row_item(view, row);
-    for (column, right) in edges {
+    for Edge { column, right, .. } in edges {
         let Some(text) = item.text(*column, view.totals) else {
             continue;
         };
@@ -1100,7 +1190,13 @@ fn draw_row(
     let sentence = row_text(view, row, edges);
     response.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, &sentence));
     let clicked = response.clicked();
-    response.on_hover_ui(|ui| tooltip(ui, view, row, &name));
+    // At the right end, so that it leaves the names of the neighbors readable.
+    let mut details = egui::Tooltip::for_enabled(&response);
+    details.popup = details
+        .popup
+        .align(egui::RectAlign::BOTTOM_END)
+        .align_alternatives(&[egui::RectAlign::TOP_END]);
+    details.show(|ui| tooltip(ui, view, row, &name));
     if toggled {
         Some(true)
     } else {
@@ -1112,6 +1208,10 @@ fn draw_row(
 fn tooltip(ui: &mut egui::Ui, view: &TableView<'_>, row: Row, name: &str) {
     let item = row_item(view, row);
     let units = view.totals.units;
+    // As low as possible, because it covers other rows.
+    ui.style_mut().override_font_id = Some(data_font(text::TABLE));
+    ui.spacing_mut().interact_size.y = 0.0;
+    ui.spacing_mut().item_spacing.y = space::HAIR;
     ui.strong(name);
     egui::Grid::new("row-details").show(ui, |ui| {
         let mut line = |label: &str, value: Option<String>| {
@@ -1150,7 +1250,7 @@ fn draw_last_row(
     line: Rect,
     name: &str,
     cells: &[(AppColumn, String)],
-    edges: &[(AppColumn, f32)],
+    edges: &[Edge],
     name_right: f32,
 ) {
     let p = canvas.p;
@@ -1167,7 +1267,7 @@ fn draw_last_row(
     );
     let mut sentence = name.to_owned();
     for (column, text) in cells {
-        if let Some((_, right)) = edges.iter().find(|(kind, _)| kind == column) {
+        if let Some(Edge { right, .. }) = edges.iter().find(|edge| edge.column == *column) {
             canvas.text(
                 pos2(*right, center),
                 Align2::RIGHT_CENTER,

@@ -24,15 +24,18 @@ pub enum Range {
     QuarterHour,
     /// 1 hour, which is all that is kept in memory.
     Hour,
+    /// 24 hours, from saved averages per minute.
+    Day,
 }
 
 impl Range {
     /// Every range, shortest first.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Minute,
         Self::FiveMinutes,
         Self::QuarterHour,
         Self::Hour,
+        Self::Day,
     ];
 
     /// The length of the range.
@@ -43,6 +46,7 @@ impl Range {
             Self::FiveMinutes => 300,
             Self::QuarterHour => 900,
             Self::Hour => 3600,
+            Self::Day => 86_400,
         })
     }
 
@@ -54,6 +58,7 @@ impl Range {
             Self::FiveMinutes => "5 min",
             Self::QuarterHour => "15 min",
             Self::Hour => "1 h",
+            Self::Day => "24 h",
         }
     }
 }

@@ -14,7 +14,7 @@ mod tests;
 use thiserror::Error;
 
 pub use history::{History, MetricKey, Span, SpanKind, TrafficMinute};
-pub use location::data_directory;
+pub use location::{create_data_directory, data_directory};
 pub use maintenance::{DeleteScope, DeletionPreview, StorageSize};
 pub use query::{MetricPoint, Source, TrafficPoint, TrafficTotal};
 pub use recorder::{Recorder, RecorderOptions, SessionTraffic};

@@ -32,6 +32,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Data plans with daily, weekly, monthly, yearly and custom cycles, separate and combined limits, a recommended daily use and a forecast that is hidden when too much time was not measured.
 - Data limit alerts at 50, 75, 90 and 100 percent, once per period.
 - Usage reports as CSV, JSON and PDF, on request or on a schedule.
+- Saved speed test results.
+- A reports page with data plans, usage per day, week, month, year, billing period or chosen dates, a comparison of two periods, and outages of the internet connection.
+- Settings for data plans, the start of a week, the time zone of days, scheduled reports, how long history is kept, and backup and restore.
+- A 24 hour range in the dashboard from saved averages per minute, and a comparison with the time before for every range.
 - Saved outages of the internet connection, with the time it was checked.
 - Today's traffic, the data plan and 24 hours of history in the overlays.
 - Optional history of the busiest applications of each minute, off by default.
@@ -41,7 +45,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - A note in the CPU overlay when much of the processor use belongs to no listed application
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
-- Privacy mode in the network overlay, which hides addresses.
+- Privacy mode in the network overlay, which hides addresses, also the public one.
+- The public IP address and speed tests in the network overlay. Both stay off until the user turns them on or starts them.
 - Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes, and a second start opens the window of the running copy.
 - Unsigned packages: Windows installer and ZIP, macOS disk image, AppImage, DEB and RPM.
 - A strip on the Windows taskbar: processor, graphics and memory at the left, and transfer rates beside the notification area. It works on every edge, makes room for application buttons and falls back to a floating widget.
