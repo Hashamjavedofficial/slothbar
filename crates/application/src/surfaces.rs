@@ -41,6 +41,25 @@ impl Surfaces {
         self.overlays.activate(metric, None, background.clock.now())
     }
 
+    /// Closes what is not pinned and prepares the rest for another window.
+    pub fn window_closed(&mut self, background: &mut Background) {
+        self.overlays.move_to_new_context();
+        self.save(background);
+    }
+
+    /// Closes everything before SlothBar quits.
+    pub fn close_all(&mut self, background: &mut Background) {
+        self.overlays.close_all();
+        self.save(background);
+    }
+
+    fn save(&mut self, background: &mut Background) {
+        if let Some(overlays) = self.overlays.take_changes() {
+            background.settings.overlays = overlays;
+            background.save_settings();
+        }
+    }
+
     pub fn is_open(&self) -> bool {
         self.overlays.is_open()
     }

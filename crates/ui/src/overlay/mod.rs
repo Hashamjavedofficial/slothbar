@@ -36,6 +36,10 @@ use window::Window;
 /// closed this recently was closed by the same click, which must not open it again.
 const SAME_CLICK: Duration = Duration::from_millis(250);
 
+/// While a window opens, the desktop can move the focus back and forth. Losing it this soon is not
+/// a click somewhere else, so the overlay asks for it again.
+const SETTLING: Duration = Duration::from_millis(500);
+
 /// A history that a graph can show.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Series {
@@ -328,7 +332,9 @@ impl Overlays {
     /// Call this from `App::logic`. While the main window is hidden, nothing is drawn unless
     /// someone asks for it.
     pub fn keep_painting(&self, ctx: &egui::Context) {
-        if self.is_open() {
+        // The command itself causes another frame, so send it only if it is needed.
+        let hidden = ctx.input(|input| input.viewport().visible()) == Some(false);
+        if hidden && self.is_open() {
             ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::RequestPaintWhileHidden);
         }
     }
@@ -344,6 +350,17 @@ impl Overlays {
     pub fn select(&mut self, moment: Duration) {
         for window in &mut self.windows {
             window.cursor = Some(moment);
+        }
+    }
+
+    /// Closes what is not pinned, and forgets everything that belongs to the current
+    /// [`egui::Context`]. Pinned surfaces open again where they are when [`Self::show`] gets a
+    /// new one.
+    pub fn move_to_new_context(&mut self) {
+        self.close_unpinned();
+        self.names.clear();
+        for window in &mut self.windows {
+            window.reopen();
         }
     }
 
@@ -369,11 +386,18 @@ impl Overlays {
             self.all_devices = Apps::default();
             self.names.clear();
         }
-        if !self.is_open() && self.preferences != self.saved {
-            self.saved = self.preferences.clone();
-            actions.push(Action::SavePreferences(self.preferences.clone()));
+        if !self.is_open() {
+            actions.extend(self.take_changes().map(Action::SavePreferences));
         }
         actions
+    }
+
+    /// How the overlays were left, if that changed since the last call.
+    pub fn take_changes(&mut self) -> Option<OverlaySettings> {
+        (self.preferences != self.saved).then(|| {
+            self.saved = self.preferences.clone();
+            self.preferences.clone()
+        })
     }
 
     fn draw(&mut self, ctx: &egui::Context, inputs: &Inputs<'_>, actions: &mut Vec<Action>) {
@@ -447,7 +471,13 @@ impl Overlays {
             return;
         }
         for window in &mut self.windows {
-            if window.was_focused && !window.pinned && !window.closing {
+            if !window.was_focused || window.pinned || window.closing {
+                continue;
+            }
+            let shown_since = *window.shown_since.get_or_insert(now);
+            if now.elapsed_since(shown_since) < SETTLING {
+                window.focus_requested = true;
+            } else {
                 window.closing = true;
                 self.lost_focus = Some((window.kind, now));
             }
@@ -508,7 +538,7 @@ fn builder(window: &Window) -> ViewportBuilder {
         .with_taskbar(false)
         .with_always_on_top()
         .with_active(true)
-        .with_inner_size(window.opening_size)
+        .with_inner_size(window.reopened_size.unwrap_or(window.opening_size))
         .with_min_inner_size([tokens::MIN_WIDTH, tokens::MIN_HEIGHT]);
     if let Some(position) = window.position {
         builder = builder.with_position(position);

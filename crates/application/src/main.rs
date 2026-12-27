@@ -16,8 +16,9 @@ use std::rc::Rc;
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
 use tracing_subscriber::EnvFilter;
 
-use crate::app::{App, Ending};
+use crate::app::{App, Ending, STAYS_HIDDEN};
 use crate::background::Background;
+use crate::surfaces::Surfaces;
 use crate::tray::Request;
 
 fn main() -> ExitCode {
@@ -45,19 +46,18 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     let Some(background) = Background::start()? else {
         return Ok(());
     };
+    let surfaces = Rc::new(RefCell::new(Surfaces::new(&background)));
     let background = Rc::new(RefCell::new(background));
     let result = if cfg!(target_os = "macos") {
         // The menu bar needs the event loop, so there is one window, which can start hidden.
-        let first = if in_background {
-            Vec::new()
-        } else {
-            vec![Request::Open]
-        };
-        run_window(&background, first).map(|_| ())
+        run_window(&background, &surfaces, !in_background).map(|_| ())
     } else {
         background.borrow_mut().show_tray();
-        run_windows(&background, in_background)
+        run_windows(&background, &surfaces, in_background)
     };
+    surfaces
+        .borrow_mut()
+        .close_all(&mut background.borrow_mut());
     if let Ok(background) = Rc::try_unwrap(background) {
         background.into_inner().shutdown();
     }
@@ -66,39 +66,68 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
 
 fn run_windows(
     background: &Rc<RefCell<Background>>,
+    surfaces: &Rc<RefCell<Surfaces>>,
     in_background: bool,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut requests = Vec::new();
-    if !in_background {
-        requests.push(Request::Open);
-    }
+    let mut main_window = !in_background;
     loop {
-        if !requests.is_empty() {
-            let ending = run_window(background, requests)?;
-            if ending == Ending::Quit || !background.borrow().tray_available() {
-                return Ok(());
+        // Pinned overlays stay when the main window closes, and move to an event loop of their
+        // own.
+        while main_window || surfaces.borrow().is_open() {
+            let ending = run_window(background, surfaces, main_window)?;
+            surfaces
+                .borrow_mut()
+                .window_closed(&mut background.borrow_mut());
+            match ending {
+                Ending::Quit => return Ok(()),
+                Ending::Closed => main_window = false,
+                Ending::OpenMain => main_window = true,
             }
         }
-        requests = background.borrow_mut().wait();
-        if requests.contains(&Request::Quit) {
+        if !background.borrow().tray_available() {
             return Ok(());
+        }
+        let requests = background.borrow_mut().wait();
+        for request in requests {
+            match request {
+                Request::Quit => return Ok(()),
+                Request::Overlay(metric) => {
+                    let opened = surfaces.borrow_mut().activate(metric, &background.borrow());
+                    main_window |= !opened;
+                }
+                Request::Open | Request::Settings => main_window = true,
+                Request::TogglePause => {}
+            }
         }
     }
 }
 
-/// Starts the user interface with the first `requests`, and returns once it is gone. The main
-/// window stays hidden if only an overlay is wanted.
+/// Starts the user interface and returns once it is gone. Without `main_window` it only shows
+/// overlays.
 fn run_window(
     background: &Rc<RefCell<Background>>,
-    requests: Vec<Request>,
+    surfaces: &Rc<RefCell<Surfaces>>,
+    main_window: bool,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_app_id("slothbar")
+    let window = egui::ViewportBuilder::default().with_app_id("slothbar");
+    let window = if main_window || STAYS_HIDDEN {
+        window
             .with_inner_size([560.0, 520.0])
             .with_min_inner_size([360.0, 240.0])
-            // The first request shows it.
-            .with_visible(false),
+    } else {
+        // Every overlay needs a parent. A hidden one would repaint only ten times a second, so
+        // this one is visible, clear and outside the screen.
+        window
+            .with_inner_size([1.0, 1.0])
+            .with_position([-10_000.0, -10_000.0])
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_mouse_passthrough(true)
+            .with_taskbar(false)
+            .with_active(false)
+    };
+    let options = eframe::NativeOptions {
+        viewport: window,
         ..Default::default()
     };
     let ending = Rc::new(RefCell::new(Ending::default()));
@@ -109,8 +138,9 @@ fn run_window(
             Ok(Box::new(App::new(
                 context,
                 Rc::clone(background),
+                Rc::clone(surfaces),
                 Rc::clone(&ending),
-                requests,
+                main_window,
             )))
         }),
     );

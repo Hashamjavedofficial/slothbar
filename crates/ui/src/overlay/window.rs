@@ -8,7 +8,7 @@ use egui::{
 };
 use slothbar_core::overlay::{HistoryRange, OverlayKind, OverlayPreferences, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
-use slothbar_core::{DemandGuard, SourceId};
+use slothbar_core::{DemandGuard, SourceId, Timestamp};
 use slothbar_theme::Icon;
 use slothbar_theme::tokens::{motion_ms, stroke};
 
@@ -39,6 +39,8 @@ pub(crate) struct Window {
     pub position: Option<Pos2>,
     /// The current inner size, once the window exists.
     size: Option<Vec2>,
+    /// The size to continue with after [`Self::reopen`].
+    pub reopened_size: Option<Vec2>,
     /// Where the window is, if the desktop tells.
     pub outer_rect: Option<Rect>,
     /// The left edge of the window's display.
@@ -47,6 +49,8 @@ pub(crate) struct Window {
     pub was_focused: bool,
     pub focus_requested: bool,
     pub closing: bool,
+    /// When it was first drawn, in the engine's time.
+    pub shown_since: Option<Timestamp>,
     opened_at: Option<f64>,
     _demand: Vec<DemandGuard>,
 }
@@ -80,15 +84,27 @@ impl Window {
             opening_size,
             position,
             size: None,
+            reopened_size: None,
             outer_rect: None,
             monitor_left: 0.0,
             focused: false,
             was_focused: false,
             focus_requested: true,
             closing: false,
+            shown_since: None,
             opened_at: None,
             _demand: demand,
         }
+    }
+
+    /// Opens the window again where it is, in a new context.
+    pub fn reopen(&mut self) {
+        self.position = self.outer_rect.map(|rect| rect.min).or(self.position);
+        self.reopened_size = self.size.or(self.reopened_size);
+        self.focused = false;
+        self.was_focused = false;
+        self.opened_at = None;
+        self.shown_since = None;
     }
 
     /// What to remember. `usual` is the size it would open with anyway.
@@ -128,6 +144,7 @@ impl Window {
     }
 
     pub fn show(&mut self, ui: &mut Ui, class: ViewportClass, shared: &mut Shared<'_>) {
+        self.shown_since.get_or_insert(shared.inputs.now);
         let separate = class != ViewportClass::EmbeddedWindow;
         if separate {
             self.track_window(ui);

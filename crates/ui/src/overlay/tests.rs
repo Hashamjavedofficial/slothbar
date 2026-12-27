@@ -304,6 +304,10 @@ fn losing_the_focus_closes_only_what_is_not_pinned() {
     assert!(screen.overlays.windows.iter().all(|window| !window.closing));
 
     screen.overlays.windows[0].focused = false;
+    // Desktops move the focus around while a window opens.
+    screen.overlays.dismiss_unfocused(screen.now);
+    assert!(screen.overlays.windows.iter().all(|window| !window.closing));
+    screen.now.monotonic += Duration::from_secs(1);
     screen.overlays.dismiss_unfocused(screen.now);
     screen.frame(Vec::new());
     assert_eq!(screen.overlays.open_metric(), Some(Metric::Cpu));
