@@ -6,6 +6,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- A question before the window closes and changes to the layout or a data plan that were not saved are lost.
+- Other services for the public address can be chosen in the settings.
 - Speed tests on the network page, with the results of the last 90 days, a graph and the comparison with the internet plan. Before Measurement Lab is used, SlothBar explains that it publishes the results and asks.
 - The public address on the network page, and settings for it, the internet plan and the Wi-Fi name.
 - Measurement engine with one worker per collector, demand-driven sampling, bounded history and clean shutdown.

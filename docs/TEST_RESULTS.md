@@ -2,6 +2,12 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, closing with unsaved changes
+
+Same Linux x64 virtual machine. In the release window, a changed layout was not applied and the window was closed with the keyboard. SlothBar asked first. After "Close without saving", the window closed and the floating widget stayed. Automated tests cover the same for data plans, staying in the window, and other services for the public address.
+
+**Not tested:** Windows and macOS.
+
 ## 27 December 2026, speed tests and public address in the window
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):

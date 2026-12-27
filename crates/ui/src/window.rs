@@ -96,6 +96,8 @@ pub struct MainWindow {
     onboarding: Onboarding,
     /// The settings pages.
     pub settings: SettingsPages,
+    /// Whether to ask before the window closes and what was not saved is lost.
+    asks_to_close: bool,
 }
 
 impl MainWindow {
@@ -124,6 +126,13 @@ impl MainWindow {
             self.tab = tab;
         }
         self.page = page;
+    }
+
+    /// Returns whether the window can close now. If something in it was not saved, it asks the user,
+    /// who answers with [`Action::CloseAnyway`] or stays.
+    pub fn may_close(&mut self, settings: &Settings) -> bool {
+        self.asks_to_close = self.settings.unsaved(settings).is_some();
+        !self.asks_to_close
     }
 
     /// Moves the shared time cursor to a moment, or back to now.
@@ -200,7 +209,31 @@ impl MainWindow {
         if let Some(page) = open {
             self.open(page);
         }
+        if self.asks_to_close {
+            self.ask_to_close(ui, view, &mut actions);
+        }
         actions
+    }
+
+    fn ask_to_close(&mut self, ui: &Ui, view: &View<'_>, actions: &mut Vec<Action>) {
+        let answer = self.settings.unsaved(view.settings).map(|what| {
+            let detail = format!("You have not saved {what}. They are lost if you close now.");
+            settings::confirm(
+                ui,
+                view,
+                "Close this window?",
+                &detail,
+                "Close without saving",
+            )
+        });
+        match answer {
+            Some(None) => {}
+            Some(Some(true)) => {
+                self.asks_to_close = false;
+                actions.push(Action::CloseAnyway);
+            }
+            Some(Some(false)) | None => self.asks_to_close = false,
+        }
     }
 
     /// The row of tabs with the time range and window actions.

@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZoneDatabase;
 use slothbar_core::units::UnitBase;
 use slothbar_core::usage::{
-    Cycle, DataPlan, PlanScope, ReportFormat, ReportSchedule, UsageSettings, Weekday,
+    Cycle, DataLimits, DataPlan, PlanScope, ReportFormat, ReportSchedule, UsageSettings, Weekday,
 };
 use slothbar_theme::tokens::{space, text};
 use slothbar_theme::ui_medium;
@@ -37,6 +37,21 @@ pub(super) struct State {
     /// The ID of a plan to delete.
     delete: Option<String>,
     time_zone: Option<String>,
+}
+
+impl State {
+    /// Whether a plan was entered or changed and not saved.
+    pub(super) fn has_draft(&self, usage: &UsageSettings) -> bool {
+        self.draft.as_ref().is_some_and(|draft| {
+            let saved = usage.plans.iter().find(|plan| plan.id == draft.plan.id);
+            match saved {
+                Some(saved) => *saved != draft.plan,
+                None => {
+                    !draft.plan.name.trim().is_empty() || draft.plan.limits != DataLimits::default()
+                }
+            }
+        })
+    }
 }
 
 pub(super) fn show(
