@@ -87,6 +87,8 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Outages.** The latest list of outages arrives with every internet quality sample. An outage is keyed by its start, so its end replaces the open entry. An end that nobody saw is stored as unknown, and the time after the last failed check does not count as down. Deleted outages do not return, although the collector still lists them.
 
+**Speed tests.** Each completed test is written at once. If that fails, it is written with the next measurements. Saved results are loaded at the start, so that the schedule knows how many tests already ran.
+
 **Applications.** With `application_history` on, the recorder saves the busiest applications of each minute. `UsageQueries::past_activity` answers what ran at a past moment only from those rows, or says why there is no answer.
 
 ## Usage service

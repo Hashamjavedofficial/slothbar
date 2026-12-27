@@ -215,7 +215,7 @@ fn answer(
             let preview = queries.history().preview_deletion(scope)?;
             let deletion = Deletion {
                 traffic_bytes: preview.traffic_bytes,
-                entries: preview.traffic_rows + preview.metric_rows,
+                entries: preview.traffic_rows + preview.metric_rows + preview.connection_rows,
                 applications: preview.application_rows,
             };
             return Ok((Reply::Deletion(deletion), Some(preview)));

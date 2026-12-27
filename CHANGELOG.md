@@ -35,6 +35,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - A reports page with data plans, usage per day, week, month, year, billing period or chosen dates, a comparison of two periods, and outages of the internet connection.
 - Settings for data plans, the start of a week, the time zone of days, scheduled reports, how long history is kept, and backup and restore.
 - A 24 hour range in the dashboard from saved averages per minute, and a comparison with the time before for every range.
+- Saved speed test results.
 - Saved outages of the internet connection, with the time it was checked.
 - Today's traffic, the data plan and 24 hours of history in the overlays.
 - Optional history of the busiest applications of each minute, off by default.

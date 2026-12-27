@@ -6,6 +6,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
 use slothbar_core::activity::ActivitySample;
 use slothbar_core::layout::Metric;
 use slothbar_core::sample::{ConnectionState, InterfaceKind, Outage, OutageEnd};
+use slothbar_core::speed::{SpeedTestResult, SpeedTestTrigger};
 use slothbar_core::{SessionId, SourceId};
 use slothbar_notifications::AlertKey;
 
@@ -117,6 +118,7 @@ pub(crate) struct Batch {
     pub activity: Vec<(SessionId, ActivitySample)>,
     pub spans: Vec<Span>,
     pub outages: Vec<Outage>,
+    pub speed_tests: Vec<SpeedTestResult>,
     pub state: Vec<(&'static str, i64)>,
 }
 
@@ -127,6 +129,7 @@ impl Batch {
             && self.activity.is_empty()
             && self.spans.is_empty()
             && self.outages.is_empty()
+            && self.speed_tests.is_empty()
     }
 }
 
@@ -241,6 +244,25 @@ impl History {
                     row.until,
                     cause_name(row.cause),
                     ending_name(row.end)
+                ])?;
+            }
+            let mut speed_test = transaction.prepare_cached(
+                "INSERT OR REPLACE INTO speed_test
+                 (finished_ms, scheduled, server, download, upload, latency_ms,
+                  received, transmitted, limited)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )?;
+            for row in &batch.speed_tests {
+                speed_test.execute(params![
+                    row.finished_at,
+                    row.trigger == SpeedTestTrigger::Scheduled,
+                    row.server,
+                    row.download.value(),
+                    row.upload.value(),
+                    row.latency_millis.value(),
+                    integer(row.received)?,
+                    integer(row.transmitted)?,
+                    row.limited,
                 ])?;
             }
         }
