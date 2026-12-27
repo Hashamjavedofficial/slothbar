@@ -28,7 +28,33 @@ Encrypted connections for speed tests and the public address added 2.5 MB to the
 
 **How to read this:** the engine is far below the budget. The window is not, but the machine had no GPU, so drawing ran on a software renderer whose code and buffers count as memory here. This says nothing reliable about Windows with a real GPU. One short run also cannot show leaks or variation.
 
-**Not measured:** startup, overlay latency, disk writes, wakeups, battery use, and anything on Windows or macOS.
+### 27 December 2026, opening an overlay
+
+Release build on the same virtual machine with software drawing, CPU overlay, 3 runs each, from the request to the first finished frame.
+
+| Situation | Time |
+|---|---|
+| The main window is open | 10 ms, 10 ms, 10 ms |
+| Only the tray is there | 194 ms (first run after the build), 61 ms, 61 ms |
+
+The first frame of a list with 500 processes takes about 3 ms to lay out, and later frames less than 0.3 ms, without drawing.
+
+**How to read this:** without a main window, most of the time goes into creating a window and its graphics context. That depends on the graphics driver, so it has to be measured again on Windows.
+
+**Not measured:** startup, overlay latency on Windows, disk writes, wakeups, battery use, and anything on Windows or macOS.
+
+### 27 December 2026, hardware collectors
+
+Release build on a similar virtual machine (4 logical processors at 2.6 GHz, about 90 processes). One run of 30 seconds each after a 5-second warm-up, two at a time.
+
+| Program | CPU | Resident memory | Of which private |
+|---|---|---|---|
+| `slothbar-cli stream cpu memory gpu sensors battery` | 0.02% | 3.8 MB | 0.5 MB |
+| `slothbar-cli stream cpu memory gpu disk processes` | 0.05% | 4.1 MB | 0.8 MB |
+
+Every collector was then opened and closed 60 times within 30 seconds. Open files stayed at 4 and threads at 10. Private memory rose from 0.7 to 0.9 MB, and more slowly towards the end. After closing, 10 seconds passed without measurable processor time.
+
+The machine had no GPU, sensors or battery, so those collectors only found nothing. This says nothing about Windows.
 
 ## Rules
 

@@ -14,7 +14,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** maintained, covers three systems, and gives real readings from the first day.
 
-**Limits:** it reports no GPU engines, performance and efficiency cores, compressed memory or adapter types. Native collectors replace it topic by topic through the `Collector` trait.
+**Limits:** it reports no GPU engines, performance and efficiency cores, compressed memory or adapter types. Native collectors replace or complete it topic by topic through the `Collector` trait ([decision 12](#12-windows-calls-live-in-one-crate-2026-12-27)).
 
 ## 3. One thread per collector, no async runtime (2026-12-27)
 
@@ -58,7 +58,21 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Why:** adding up every physical adapter mixes in networks that do not lead to the internet. All physical adapters are used only where the route does not show which one carries the traffic. A VPN's copy of the same bytes is never added.
 
-## 12. Speed test servers (2026-12-27)
+## 12. Windows calls live in one crate (2026-12-27)
+
+**Why:** `native` is the only measuring crate with unsafe code, so a review of memory safety has one place to look. It holds only calls and conversions. What a value means is decided in safe, portable code, whose tests run on every system. `sysinfo` stays for what it does well.
+
+## 13. Vendor libraries are loaded at run time (2026-12-27)
+
+**Why:** `nvml-wrapper` (MIT or Apache-2.0) opens the library that NVIDIA's driver installs. SlothBar starts without it and ships nothing from NVIDIA. AMD and Intel devices are read through Windows itself, which gives no power, and through the kernel on Linux.
+
+**Revisit:** if power on AMD and Intel devices is worth one more library each.
+
+## 14. `starship-battery` for batteries (2026-12-27)
+
+**Why:** maintained, licensed under ISC, and the only library found that reads charge, power, capacity and cycles on all three systems. `sysinfo` has no batteries.
+
+## 15. Speed test servers (2026-12-27)
 
 **Choice:** Measurement Lab's ndt7 test or a LibreSpeed server that the user names. There is no default. The user decides after reading what each server learns.
 
@@ -72,7 +86,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Accuracy:** uploads to Measurement Lab use the server's count, because data in this computer's buffers has not been sent yet. LibreSpeed has no such count, so the first two seconds are left out, in which buffers fill and connections speed up. The plan is compared with the median of several complete tests.
 
-## 13. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
+## 16. `ureq`, `tungstenite` and `rustls` for encrypted connections (2026-12-27)
 
 **Why:** they work without an async runtime ([decision 3](#3-one-thread-per-collector-no-async-runtime-2026-12-27)), and certificates are checked by the operating system, so company certificates and revocations are respected.
 

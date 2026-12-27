@@ -7,7 +7,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - Measurement engine with one worker per collector, demand-driven sampling, bounded history and clean shutdown.
-- Processor, memory, disk, storage, process, temperature and network adapter readings through `sysinfo`.
+- Processor, memory, disk, storage, process, temperature and network adapter readings.
+- Core types, processor power, installed, cached and compressed memory, memory pressure, disk operations and activity, where the system gives them.
+- Private memory, threads, disk use and the role of browser and editor processes. Application names and icons on Windows.
+- Graphics readings: use per engine, memory, temperature, clock, power and fan. On Windows also use per application.
+- Battery charge, power, time left, health and cycles.
 - Adapter types from Windows and Linux instead of names, and automatic selection of the adapters that lead to the internet.
 - Addresses, gateways, name servers, link speed and, on Linux, Wi-Fi signal.
 - Open connections and their count per process on Windows and Linux.
@@ -20,3 +24,6 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Network totals per minute in a local SQLite database.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
 - A basic window that shows live readings and the busiest processes.
+- Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
+- An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
+- Privacy mode in the network overlay, which hides addresses.

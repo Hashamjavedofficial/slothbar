@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is implemented or tested yet.** This is the plan recorded before production code.
+Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows and macOS nothing has run on a real computer, so nothing there is above "Implemented". [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -10,7 +10,7 @@ Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.m
 |---|---|
 | Planned | A documented or widely used approach exists. Work has not started |
 | Researching | The approach, permission or accuracy must be proven by a prototype first |
-| In progress | Someone is working on it in a linked issue |
+| In progress | Part of it is merged, or someone is working on it in a linked issue |
 | Implemented | Merged, but without the required test evidence |
 | Tested | Automated tests pass for the current revision |
 | Verified | Checked in the running application on that platform, with linked evidence |
@@ -22,11 +22,11 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 ## Summary
 
-| Platform | Planned | Researching | Unsupported or not applicable | Blocked |
-|---|---|---|---|---|
-| Windows | 82 | 24 | 5 | 1 |
-| macOS | 74 | 28 | 8 | 2 |
-| Linux | 67 | 39 | 6 | 0 |
+| Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
+|---|---|---|---|---|---|---|---|
+| Windows | 39 | 20 | 14 | 33 | 0 | 5 | 1 |
+| macOS | 37 | 23 | 22 | 20 | 0 | 8 | 2 |
+| Linux | 30 | 26 | 17 | 2 | 31 | 6 | 0 |
 
 ## Reading the tables
 
@@ -39,27 +39,27 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ENG-01 | Independent collectors with source identity, unit, timestamp and freshness | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| ENG-02 | Distinct states for zero, missing, unsupported, denied, disconnected, stale and error | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| ENG-03 | Headless CLI: list capabilities and adapters, sample once, stream, structured output | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| ENG-04 | Per-collector schedules and four sampling modes | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| ENG-05 | Sleep and resume, hot-plug, failure isolation and clean shutdown | 3 | v0.1.0 | Planned | Planned | Planned | All | Hosted runners cannot exercise real sleep | — | — |
-| ENG-06 | Bounded in-memory history | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| ENG-07 | Collectors start and stop with their consumers | 6 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| ENG-01 | Independent collectors with source identity, unit, timestamp and freshness | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| ENG-02 | Distinct states for zero, missing, unsupported, denied, disconnected, stale and error | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| ENG-03 | Headless CLI: list capabilities and adapters, sample once, stream, structured output | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| ENG-04 | Per-collector schedules and four sampling modes | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| ENG-05 | Sleep and resume, hot-plug, failure isolation and clean shutdown | 3 | v0.1.0 | Implemented | Implemented | Tested | All | Hosted runners cannot exercise real sleep | — | — |
+| ENG-06 | Bounded in-memory history | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| ENG-07 | Collectors start and stop with their consumers | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 
 ## Network
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| NET-01 | Live download and upload rate per interface | 3 | v0.1.0 | Planned | Planned | Planned | All | Local counters include LAN traffic | — | — |
-| NET-02 | Adapter detection: Ethernet, Wi-Fi, mobile, VPN, virtual, Docker, VM | 3 | v0.1.0 | Planned | Planned | Planned | All | Classification of virtual adapters is heuristic | — | — |
-| NET-03 | Automatic, physical-only, custom and single-adapter selection with visible choice | 4 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| NET-04 | No double counting across VPN, bridge and physical adapters | 3 | v0.1.0 | Planned | Planned | Planned | All | Overlap shown separately when uncertain | — | — |
-| NET-05 | Bit and byte units, decimal and binary, precision, upload or download first | 4 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| NET-06 | Local IPv4 and IPv6, gateway, DNS, link speed, connection type | 4 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| NET-07 | Wi-Fi name and signal strength | 4 | v0.2.0 | Researching | Researching | Researching | All | Windows 11 24H2 and macOS require location consent for Wi-Fi details | [Wi-Fi](PLATFORM_SUPPORT.md#wi-fi-details) | — |
-| NET-08 | Optional public IP address and change alerts | 10 | v0.4.0 | Planned | Planned | Planned | All | Off by default. Contacts a chosen service | — | — |
-| NET-09 | Session, daily, weekly, monthly, yearly and custom totals with peaks and averages | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
+| NET-01 | Live download and upload rate per interface | 3 | v0.1.0 | Implemented | Implemented | Tested | All | Local counters include LAN traffic | — | — |
+| NET-02 | Adapter detection: Ethernet, Wi-Fi, mobile, VPN, virtual, Docker, VM | 3 | v0.1.0 | Implemented | In progress | Tested | All | Classification of virtual adapters is heuristic | — | — |
+| NET-03 | Automatic, physical-only, custom and single-adapter selection with visible choice | 4 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
+| NET-04 | No double counting across VPN, bridge and physical adapters | 3 | v0.1.0 | Implemented | Implemented | Tested | All | Overlap shown separately when uncertain | — | — |
+| NET-05 | Bit and byte units, decimal and binary, precision, upload or download first | 4 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
+| NET-06 | Local IPv4 and IPv6, gateway, DNS, link speed, connection type | 4 | v0.2.0 | Implemented | In progress | Tested | All | None known | — | — |
+| NET-07 | Wi-Fi name and signal strength | 4 | v0.2.0 | Implemented | Researching | In progress | All | macOS requires location consent for Wi-Fi details. The Windows calls should not, which needs a check | [Wi-Fi](PLATFORM_SUPPORT.md#wi-fi-details) | — |
+| NET-08 | Optional public IP address and change alerts | 10 | v0.4.0 | In progress | In progress | In progress | All | Off by default. Contacts a chosen service | — | — |
+| NET-09 | Session, daily, weekly, monthly, yearly and custom totals with peaks and averages | 9 | v0.3.0 | In progress | In progress | In progress | All | None known | — | — |
 
 ## Usage, quotas and reports
 
@@ -77,8 +77,8 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
 | APP-01 | Measured download and upload rate per application | 6 | v0.2.0 | Researching | Researching | Researching | All | Needs extra permission on every platform reviewed | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
-| APP-02 | Active connection count per application | 6 | v0.2.0 | Planned | Researching | Researching | All | Other users' processes may be hidden | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
-| APP-03 | Connection list with endpoint, protocol and state | 10 | v0.6.0 | Planned | Researching | Researching | All | UDP has no connection state | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-02 | Active connection count per application | 6 | v0.2.0 | Implemented | Researching | Tested | All | Other users' processes may be hidden | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-03 | Connection list with endpoint, protocol and state | 10 | v0.6.0 | In progress | Researching | In progress | All | UDP has no connection state | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-04 | Unattributed traffic and dropped events shown explicitly | 6 | v0.2.0 | Researching | Researching | Researching | All | None known | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-05 | Historical usage per application | 10 | v0.6.0 | Researching | Researching | Researching | All | Opt-in | — | — |
 | APP-06 | Optional permission flow with explanation, refusal and revocation | 6 | v0.2.0 | Researching | Researching | Researching | All | Any privileged helper needs owner review | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
@@ -87,38 +87,38 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Planned | Planned | Planned | All | Active probes are optional | — | — |
-| IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Planned | Planned | Planned | All | Uncertain when evidence is thin | — | — |
-| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | Planned | Planned | Planned | All | Sleep is not an outage | — | — |
-| IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Researching | Researching | Researching | All | Needs an authorized or self-hosted endpoint | — | — |
-| IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | Planned | Planned | Planned | All | None known | — | — |
+| IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Active probes are optional | — | — |
+| IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Implemented | In progress | Tested | All | Uncertain when evidence is thin | — | — |
+| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage | — | — |
+| IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Implemented | Implemented | Tested | All | The user chooses Measurement Lab or an own server | — | — |
+| IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | In progress | In progress | In progress | All | None known | — | — |
 
 ## Hardware
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| HW-01 | CPU total and per-core use, model, core and logical counts, uptime | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| HW-02 | Performance and efficiency core groups, and frequency | 5 | v0.2.0 | Planned | Researching | Planned | All | Only on hybrid processors. Apple Silicon frequency needs research | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-03 | RAM installed, used, available, cached, compressed and swap | 3 | v0.1.0 | Planned | Planned | Planned | All | Definitions differ by OS | — | — |
-| HW-04 | Memory pressure | 5 | v0.2.0 | Researching | Researching | Researching | All | Windows has no direct equivalent of the macOS value | — | — |
-| HW-05 | GPU use by engine, multiple GPUs, dedicated and shared memory | 3 | v0.1.0 | Planned | Researching | Researching | All | sysinfo gives totals only, so engine detail needs native collectors. Apple Silicon has unified memory | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-06 | GPU use and memory per application | 6 | v0.2.0 | Planned | Researching | Researching | All | A Windows per-process memory counter has a documented defect on Windows 10 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-07 | GPU temperature, clock, power and fan | 5 | v0.2.0 | Researching | Researching | Researching | All | Through vendor libraries | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-08 | CPU temperature and power | 10 | v0.5.0 | Researching | Researching | Researching | All | No kernel driver is shipped, so often unavailable on Windows | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-09 | Motherboard temperature, voltage, current and fan speed | 10 | v0.5.0 | Researching | Researching | Researching | All | Same limit as HW-08 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-10 | Disk read and write rates, operations per second and activity, per device and per application | 6 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| HW-11 | Storage capacity, drive model and file systems | 7 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| HW-01 | CPU total and per-core use, model, core and logical counts, uptime | 3 | v0.1.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| HW-02 | Performance and efficiency core groups, and frequency | 5 | v0.2.0 | Implemented | Researching | Tested | All | Only on hybrid processors. Apple Silicon frequency needs research | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-03 | RAM installed, used, available, cached, compressed and swap | 3 | v0.1.0 | Implemented | In progress | Tested | All | Definitions differ by OS | — | — |
+| HW-04 | Memory pressure | 5 | v0.2.0 | Implemented | Researching | Tested | All | Windows has no direct equivalent of the macOS value | — | — |
+| HW-05 | GPU use by engine, multiple GPUs, dedicated and shared memory | 3 | v0.1.0 | Implemented | In progress | In progress | All | sysinfo gives totals only, so engine detail needs native collectors. Apple Silicon has unified memory | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-06 | GPU use and memory per application | 6 | v0.2.0 | Implemented | Researching | Researching | All | A Windows per-process memory counter has a documented defect on Windows 10 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-07 | GPU temperature, clock, power and fan | 5 | v0.2.0 | Implemented | Researching | Tested | All | Through vendor libraries | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-08 | CPU temperature and power | 10 | v0.5.0 | In progress | Researching | Tested | All | No kernel driver is shipped, so often unavailable on Windows | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-09 | Motherboard temperature, voltage, current and fan speed | 10 | v0.5.0 | Researching | In progress | Tested | All | Same limit as HW-08 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| HW-10 | Disk read and write rates, operations per second and activity, per device and per application | 6 | v0.2.0 | Implemented | In progress | Tested | All | None known | — | — |
+| HW-11 | Storage capacity, drive model and file systems | 7 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 | HW-12 | Drive health and temperature (S.M.A.R.T. and NVMe) | 10 | v0.5.0 | Researching | Researching | Researching | All | May need elevation | — | — |
-| HW-13 | Battery level, state, power draw, time left, health and charge cycles | 7 | v0.2.0 | Planned | Planned | Planned | All | Laptops only | — | — |
+| HW-13 | Battery level, state, power draw, time left, health and charge cycles | 7 | v0.2.0 | Implemented | Implemented | Tested | All | Laptops only | — | — |
 | HW-14 | Bluetooth device batteries | 10 | v0.5.0 | Researching | Researching | Researching | All | Depends on the device | — | — |
-| HW-15 | Load averages | 5 | v0.2.0 | Unsupported | Planned | Planned | All | Not a native Windows concept. Not emulated | — | — |
+| HW-15 | Load averages | 5 | v0.2.0 | Unsupported | Implemented | Tested | All | Not a native Windows concept. Not emulated | — | — |
 | HW-16 | Fan control | 10 | v0.7.0 | Researching | Researching | Researching | To be decided | Opt-in, verified devices only, needs owner review | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
 
 ## Taskbar, menu bar and tray
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | Planned | Planned | Researching | All | GNOME needs an extension | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | In progress | In progress | In progress | All | GNOME needs an extension | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-02 | Separate live download and upload rates near the notification area | 4 | v0.2.0 | Researching | Researching | Researching | All | No supported Windows 11 extension point | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-03 | CPU, GPU and RAM at the left of the taskbar | 5 | v0.2.0 | Researching | Unsupported | Researching | All | macOS menu bar items sit at the right and macOS controls their order | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-04 | Each metric has its own click target, accessible name and keyboard action | 5 | v0.2.0 | Planned | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
@@ -135,22 +135,22 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
 | OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Planned | Planned | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Planned | Planned | Researching | All | None known | — | — |
-| OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | Planned | Planned | Planned | All | 24 h needs durable history (phase 9) | — | — |
-| OVL-05 | GPU overlay with engines, applications and device selection | 6 | v0.2.0 | Planned | Researching | Researching | All | See HW-05 and HW-06 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Planned | Planned | Planned | All | Growth is not proof of a leak | — | — |
-| OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | Researching | Researching | Researching | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
-| OVL-08 | Privacy mode hides addresses | 6 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | 24 h needs durable history (phase 9) | — | — |
+| OVL-05 | GPU overlay with engines, applications and device selection | 6 | v0.2.0 | Implemented | In progress | In progress | All | See HW-05 and HW-06 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
+| OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
+| OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | In progress | In progress | In progress | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| OVL-08 | Privacy mode hides addresses | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 
 ## Application inspector
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| INS-01 | One view of an application across CPU, GPU, RAM, VRAM, disk and network | 7 | v0.2.0 | Planned | Researching | Researching | All | Missing providers are explained | — | — |
-| INS-02 | Child processes, uptime and safe handling of reused process IDs | 7 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | Planned | Planned | Planned | All | Only when history recording was on | — | — |
-| INS-04 | Synchronized graph cursors across metrics | 7 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| INS-01 | One view of an application across CPU, GPU, RAM, VRAM, disk and network | 7 | v0.2.0 | Implemented | In progress | Tested | All | Missing providers are explained | — | — |
+| INS-02 | Child processes, uptime and safe handling of reused process IDs | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | In progress | In progress | In progress | All | Only when history recording was on | — | — |
+| INS-04 | Synchronized graph cursors across metrics | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | INS-05 | Confirmed process actions | 7 | v0.2.0 | Planned | Planned | Planned | All | Never automatic | — | — |
 
 ## Personalization and dashboard
@@ -165,13 +165,13 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Planned | Planned | Planned | All | Pages arrive with their features | — | — |
 | DSH-02 | First launch and onboarding | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
 | DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 
 ## History and storage
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| HIS-01 | SQLite history with one-minute, one-hour and one-day levels | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
+| HIS-01 | SQLite history with one-minute, one-hour and one-day levels | 9 | v0.3.0 | In progress | In progress | In progress | All | None known | — | — |
 | HIS-02 | Byte totals conserved across aggregation and restart | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
 | HIS-03 | Migrations, integrity checks, backup and restore | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
 | HIS-04 | Storage size, retention and confirmed deletion | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
@@ -192,12 +192,12 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | Planned | Planned | Planned | All | Hosted runners are too noisy for final figures | — | — |
+| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | Planned | Planned | In progress | All | Hosted runners are too noisy for final figures | — | — |
 | PERF-02 | Regression checks and 30 min to 24 h trials | 12 | v0.9.0 | Planned | Planned | Planned | All | Needs controlled hardware | — | — |
-| SEC-01 | No account, telemetry or unexpected connection, and a published connection list | 3 | v0.1.0 | Planned | Planned | Planned | All | None known | — | — |
-| SEC-02 | Core works without administrator rights | 3 | v0.1.0 | Planned | Planned | Planned | All | Some detail is unavailable | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| SEC-01 | No account, telemetry or unexpected connection, and a published connection list | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | None known | — | — |
+| SEC-02 | Core works without administrator rights | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | Some detail is unavailable | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | SEC-03 | Secrets kept in the operating system credential store | 10 | v0.4.0 | Planned | Planned | Planned | All | Linux needs a Secret Service provider | — | — |
-| A11-01 | Keyboard use, accessible names, contrast and reduced motion | 6 | v0.2.0 | Planned | Planned | Planned | All | Checked with a screen reader on each OS | — | — |
+| A11-01 | Keyboard use, accessible names, contrast and reduced motion | 6 | v0.2.0 | In progress | In progress | In progress | All | Checked with a screen reader on each OS | — | — |
 | PKG-01 | Windows portable ZIP and installer | 8 | v0.2.0 | Planned | Unsupported | Unsupported | Windows only | Unsigned until PKG-04 | — | — |
 | PKG-02 | macOS application bundle and DMG | 11 | v0.8.0 | Unsupported | Blocked | Unsupported | macOS only | Notarization needs a paid Apple account and owner approval | — | — |
 | PKG-03 | AppImage, DEB and RPM | 11 | v0.8.0 | Unsupported | Unsupported | Planned | Linux only | None known | — | — |

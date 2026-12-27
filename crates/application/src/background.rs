@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use slothbar_core::activity::ActivityLog;
 use slothbar_core::settings::Settings;
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
 use slothbar_network::{Shared, SpeedTester};
@@ -16,6 +17,7 @@ use slothbar_platform::instance::{self, Claim, Instance};
 use slothbar_platform::tray::Wake;
 use slothbar_storage::{History, TrafficRecorder, load_settings};
 
+use crate::settings_file::SettingsFile;
 use crate::tray::{Request, TrayIcon};
 
 /// How long the tray may be missing before the window opens instead. A desktop takes a few seconds
@@ -104,6 +106,9 @@ pub struct Background {
     pub clock: Arc<dyn Clock>,
     /// The user's settings.
     pub settings: Settings,
+    /// What was running in the last hour, in memory. Applications are only measured while a view
+    /// needs them, or all the time if the user turned application history on.
+    pub activity: ActivityLog,
     /// Problems found while starting, for the window to show.
     pub notice: Option<String>,
     /// Wakes the window or `main`.
@@ -111,9 +116,10 @@ pub struct Background {
     tray: Option<TrayIcon>,
     instance: Option<Box<dyn Instance>>,
     paused: bool,
+    settings_file: Option<SettingsFile>,
     // Topics that do not depend on a window. The tray shows the transfer rate and history records
-    // it. Outages and address changes are found only while those checks run, if the user turned
-    // them on.
+    // it. Outages and address changes are found only while those checks run, and an earlier moment
+    // can only be explained if applications were measured then, if the user turned those on.
     _demand: Vec<DemandGuard>,
     // Runs scheduled tests. The dashboard will start tests and show results through it.
     _speed_tests: SpeedTester,
@@ -137,14 +143,20 @@ impl Background {
             }
         }
 
-        let settings = directory
-            .as_deref()
-            .map_or_else(Settings::default, |directory| {
-                load_settings(&directory.join("settings.toml")).unwrap_or_else(|error| {
-                    notices.push(format!("Using default settings: {error}"));
-                    Settings::default()
-                })
-            });
+        let mut settings = Settings::default();
+        let mut settings_file = None;
+        if let Some(directory) = &directory {
+            let path = directory.join("settings.toml");
+            match load_settings(&path) {
+                Ok(loaded) => {
+                    settings = loaded;
+                    settings.normalize();
+                    settings_file = Some(SettingsFile::new(path));
+                }
+                // Without a `SettingsFile`, nothing overwrites what the user may want to repair.
+                Err(error) => notices.push(format!("Using default settings: {error}")),
+            }
+        }
 
         let network = Shared::default();
         network.set(&settings);
@@ -155,6 +167,7 @@ impl Background {
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
             .collectors(slothbar_network::all(&network))
+            .on_battery(slothbar_hardware::on_battery)
             .on_change(move || on_change.wake());
         if let Some(directory) = &directory {
             match open_history(directory) {
@@ -165,7 +178,8 @@ impl Background {
                 Err(error) => notices.push(format!("History is not being saved: {error}")),
             }
         }
-        let engine = builder.start()?;
+        let activity = ActivityLog::default();
+        let engine = builder.sink(activity.recorder()).start()?;
         let on_change = waker.clone();
         let speed_tests = SpeedTester::new(
             Arc::clone(&clock),
@@ -176,20 +190,27 @@ impl Background {
             |_| {},
         );
         speed_tests.set(settings.speed_test.clone());
-        let demand = std::iter::once(Topic::Network)
-            .chain(Shared::background_topics(&settings))
+        let mut topics = vec![Topic::Network];
+        topics.extend(Shared::background_topics(&settings));
+        if settings.application_history {
+            topics.extend([Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork]);
+        }
+        let demand = topics
+            .into_iter()
             .map(|topic| engine.request(topic))
             .collect();
         Ok(Some(Self {
             engine,
             clock,
             settings,
+            activity,
             notice: (!notices.is_empty()).then(|| notices.join(" ")),
             waker,
             tray: None,
             instance: only,
             paused: false,
             _speed_tests: speed_tests,
+            settings_file,
             _demand: demand,
         }))
     }
@@ -266,9 +287,17 @@ impl Background {
         }
     }
 
+    /// Saves the settings in the background.
+    pub fn save_settings(&mut self) {
+        if let Some(file) = &mut self.settings_file {
+            file.save(self.settings.clone());
+        }
+    }
+
     /// Stops measuring, saves what was counted and removes the tray icon.
     pub fn shutdown(self) {
         drop(self.tray);
+        drop(self.settings_file);
         self.engine.shutdown(Duration::from_secs(2));
     }
 }

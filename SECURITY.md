@@ -15,7 +15,12 @@ Only the latest code on `main` is supported until the first release.
 
 Both files are in a [folder on your computer](README.md#settings-and-data). History is not deleted automatically yet. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
-Process names, processor use and memory use are held in memory and never saved. Command lines, file paths and network contents are not read.
+Process names and their processor, memory, GPU and disk use are held in memory and never saved. Two more things are read, used at once and not kept with a process:
+
+- **The arguments of browsers, editors and similar programs**, to tell a window from an extension or a language server. Only that label is kept. The list of programs is in [`roles.rs`](crates/collectors/src/process/roles.rs). The arguments of other programs are not read.
+- **The path of a program's file**, to find its display name and icon while you look at a process list.
+
+Network contents are not read.
 
 Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on (`wifi_name` in `settings.toml`), and your public address only after you turn that lookup on. None of these is ever saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
 

@@ -49,13 +49,13 @@ enum Command {
     },
     /// Take one complete sample.
     Sample {
-        /// Topics to measure. Defaults to everything except processes.
+        /// Topics to measure. Defaults to everything that is not about single processes.
         #[arg(value_enum)]
         topics: Vec<TopicName>,
     },
     /// Print a snapshot per line until interrupted.
     Stream {
-        /// Topics to measure. Defaults to everything except processes.
+        /// Topics to measure. Defaults to everything that is not about single processes.
         #[arg(value_enum)]
         topics: Vec<TopicName>,
         /// Stop after this many lines.
@@ -97,7 +97,9 @@ enum TopicName {
     Disk,
     Storage,
     Sensors,
+    Battery,
     Processes,
+    ProcessGpu,
 }
 
 impl From<TopicName> for Topic {
@@ -110,7 +112,9 @@ impl From<TopicName> for Topic {
             TopicName::Disk => Self::DiskActivity,
             TopicName::Storage => Self::StorageCapacity,
             TopicName::Sensors => Self::Sensors,
+            TopicName::Battery => Self::Battery,
             TopicName::Processes => Self::Processes,
+            TopicName::ProcessGpu => Self::ProcessGpu,
         }
     }
 }
@@ -150,6 +154,7 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
             Topic::DiskActivity,
             Topic::StorageCapacity,
             Topic::Sensors,
+            Topic::Battery,
         ]
         .into()
     } else {
@@ -178,6 +183,7 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         .collectors(slothbar_collectors::all())
         .collectors(slothbar_hardware::all())
         .collectors(slothbar_network::all(&network))
+        .on_battery(slothbar_hardware::on_battery)
         .on_change(move || {
             // A full channel already has a wakeup waiting.
             let _ = changed.try_send(());
@@ -349,6 +355,8 @@ fn complete(snapshot: &Snapshot, wanted: &BTreeSet<Topic>) -> bool {
                 Topic::Cpu | Topic::Network | Topic::DiskActivity | Topic::Processes => {
                     health.runs >= 2
                 }
+                // Windows measures them as rates.
+                Topic::Gpu | Topic::ProcessGpu => !cfg!(windows) || health.runs >= 2,
                 _ => true,
             }
     })

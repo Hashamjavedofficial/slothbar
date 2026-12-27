@@ -1,0 +1,348 @@
+//! One open surface: its window, focus, pinning, size and keyboard shortcuts.
+
+use std::time::Duration;
+
+use egui::{
+    CursorIcon, Key, Modifiers, Pos2, Rect, ResizeDirection, Sense, Ui, Vec2, ViewportClass,
+    ViewportCommand, ViewportId, pos2, vec2,
+};
+use slothbar_core::overlay::{HistoryRange, OverlayKind, OverlayPreferences, OverlaySettings};
+use slothbar_core::sample::ProcessKey;
+use slothbar_core::{DemandGuard, SourceId, Timestamp};
+use slothbar_theme::Icon;
+use slothbar_theme::tokens::{motion_ms, stroke};
+
+use super::graph::Series;
+use super::inspector::Inspector;
+use super::paint::{Canvas, background};
+use super::table::TableState;
+use super::{Action, Inputs, Shared, content, inspector, view};
+
+/// Width of the invisible border that resizes the window.
+const EDGE: f32 = 5.0;
+pub(crate) const TITLE_HEIGHT: f32 = 36.0;
+
+pub(crate) struct Window {
+    pub id: ViewportId,
+    pub kind: OverlayKind,
+    pub pinned: bool,
+    pub table: TableState,
+    pub range: HistoryRange,
+    /// The selected moment, as a monotonic time.
+    pub cursor: Option<Duration>,
+    /// The GPU that automatic selection settled on.
+    pub gpu: Option<SourceId>,
+    pub inspector: Inspector,
+    /// Graph data of the last drawn sample.
+    pub graphs: GraphCache,
+    pub opening_size: Vec2,
+    pub position: Option<Pos2>,
+    /// The current inner size, once the window exists.
+    size: Option<Vec2>,
+    /// The size to continue with after [`Self::reopen`].
+    pub reopened_size: Option<Vec2>,
+    /// Where the window is, if the desktop tells.
+    pub outer_rect: Option<Rect>,
+    /// The left edge of the window's display.
+    pub monitor_left: f32,
+    pub focused: bool,
+    pub was_focused: bool,
+    pub focus_requested: bool,
+    pub closing: bool,
+    /// When it was first drawn, in the engine's time.
+    pub shown_since: Option<Timestamp>,
+    opened_at: Option<f64>,
+    _demand: Vec<DemandGuard>,
+}
+
+/// Resampling thousands of points on every pointer movement would be wasteful.
+#[derive(Default)]
+pub(crate) struct GraphCache {
+    pub key: Option<(u64, u64, HistoryRange, Option<SourceId>)>,
+    pub series: Vec<Series>,
+}
+
+impl Window {
+    pub fn new(
+        kind: OverlayKind,
+        preferences: OverlayPreferences,
+        opening_size: Vec2,
+        position: Option<Pos2>,
+        demand: Vec<DemandGuard>,
+        serial: u64,
+    ) -> Self {
+        Self {
+            id: ViewportId::from_hash_of(("slothbar-overlay", serial)),
+            kind,
+            pinned: false,
+            table: TableState::new(preferences.sort, preferences.descending),
+            range: preferences.range,
+            cursor: None,
+            gpu: None,
+            inspector: Inspector::default(),
+            graphs: GraphCache::default(),
+            opening_size,
+            position,
+            size: None,
+            reopened_size: None,
+            outer_rect: None,
+            monitor_left: 0.0,
+            focused: false,
+            was_focused: false,
+            focus_requested: true,
+            closing: false,
+            shown_since: None,
+            opened_at: None,
+            _demand: demand,
+        }
+    }
+
+    /// Opens the window again where it is, in a new context.
+    pub fn reopen(&mut self) {
+        self.position = self.outer_rect.map(|rect| rect.min).or(self.position);
+        self.reopened_size = self.size.or(self.reopened_size);
+        self.focused = false;
+        self.was_focused = false;
+        self.opened_at = None;
+        self.shown_since = None;
+    }
+
+    /// What to remember. `usual` is the size it would open with anyway.
+    pub fn preferences(&self, usual: Vec2) -> OverlayPreferences {
+        let size = self.size.unwrap_or(usual);
+        // A placement can shrink the window to fit a small screen. That is not a choice.
+        let resized = self.size.is_some() && (size - self.opening_size).length() > 1.0;
+        let points = |size: Vec2| [size.x.round() as u32, size.y.round() as u32];
+        OverlayPreferences {
+            sort: self.table.sort,
+            descending: self.table.descending,
+            range: self.range,
+            size: if resized || usual != default_size(self.kind) {
+                Some(points(if resized { size } else { usual }))
+            } else {
+                None
+            },
+        }
+    }
+
+    pub fn inspect(&mut self, process: ProcessKey, cursor: Option<Duration>) {
+        self.inspector = Inspector::new(process);
+        self.cursor = cursor;
+    }
+
+    pub fn hold_gpu(&mut self, inputs: &Inputs<'_>, preferences: &OverlaySettings) {
+        if self.kind != OverlayKind::Gpu {
+            return;
+        }
+        if let Some((_, sample)) = &inputs.snapshot.gpu.last_good
+            && let Some(device) =
+                content::choose_gpu(sample, preferences.gpu.as_ref(), self.gpu.as_ref())
+            && self.gpu.as_ref() != Some(&device.id)
+        {
+            self.gpu = Some(device.id.clone());
+        }
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, class: ViewportClass, shared: &mut Shared<'_>) {
+        self.shown_since.get_or_insert(shared.inputs.now);
+        let separate = class != ViewportClass::EmbeddedWindow;
+        if separate {
+            self.track_window(ui);
+        }
+        if std::mem::take(&mut self.focus_requested) && separate {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
+        }
+        self.fade_in(ui, shared.inputs.settings.reduced_motion);
+
+        let rect = if separate {
+            ui.max_rect()
+        } else {
+            // Without windows of its own, egui draws the surface inside the main window.
+            let (rect, _) = ui.allocate_exact_size(self.opening_size, Sense::hover());
+            rect
+        };
+        let p = shared.inputs.mode.palette();
+        background(ui, rect, p);
+        let mut canvas = Canvas {
+            ui,
+            p,
+            rect: rect.shrink(stroke::HAIRLINE),
+            y: rect.top() + stroke::HAIRLINE,
+        };
+        if self.kind == OverlayKind::Inspector {
+            inspector::show(self, &mut canvas, shared);
+        } else {
+            view::show(self, &mut canvas, shared);
+        }
+        self.shortcuts(ui, shared.actions);
+        if separate {
+            resize_edges(ui, rect);
+        }
+    }
+
+    fn track_window(&mut self, ui: &Ui) {
+        ui.input(|input| {
+            let viewport = input.viewport();
+            self.focused = viewport.focused.unwrap_or(false);
+            self.was_focused |= self.focused;
+            self.outer_rect = viewport.outer_rect;
+            self.size = viewport.inner_rect.map(|rect| rect.size()).or(self.size);
+            if let (Some(outer), Some(monitor)) = (viewport.outer_rect, viewport.monitor_size)
+                && monitor.x > 0.0
+            {
+                // Displays of one width side by side. Only used to choose a side for the inspector.
+                self.monitor_left = (outer.center().x / monitor.x).floor() * monitor.x;
+            }
+            if viewport.close_requested() {
+                self.closing = true;
+            }
+        });
+    }
+
+    /// Starts partly visible, so that the first frame already shows the readings.
+    fn fade_in(&mut self, ui: &mut Ui, reduced_motion: bool) {
+        let now = ui.input(|input| input.time);
+        let opened_at = *self.opened_at.get_or_insert(now);
+        let passed = (now - opened_at) as f32 * 1000.0 / motion_ms::OVERLAY_IN as f32;
+        if !reduced_motion && passed < 1.0 {
+            ui.set_opacity(0.5 + 0.5 * passed.max(0.0));
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn shortcuts(&mut self, ui: &Ui, actions: &mut Vec<Action>) {
+        if ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::P)) {
+            self.pinned = !self.pinned;
+        }
+        // An open menu closes first, by itself.
+        if egui::Popup::is_any_open(ui.ctx()) || !ui.input(|input| input.key_pressed(Key::Escape)) {
+            return;
+        }
+        if !self.table.search.is_empty() {
+            self.table.search.clear();
+        } else if self.cursor.is_some() {
+            self.cursor = None;
+        } else {
+            self.dismiss(actions);
+        }
+    }
+
+    /// Closes the surface because the user asked for it here.
+    pub fn dismiss(&mut self, actions: &mut Vec<Action>) {
+        self.closing = true;
+        actions.push(Action::ReturnFocus);
+    }
+
+    /// Draws the pin and close buttons at the right end of the title row, and `extra` buttons
+    /// left of them. Returns where the buttons start and which extra button was clicked.
+    pub fn title_buttons(
+        &mut self,
+        canvas: &Canvas<'_>,
+        actions: &mut Vec<Action>,
+        extra: &[(Icon, &str)],
+    ) -> (f32, Option<usize>, Vec<egui::Response>) {
+        let center = canvas.rect.top() + TITLE_HEIGHT / 2.0;
+        let place = |index: usize| {
+            Rect::from_center_size(
+                pos2(canvas.rect.right() - 19.0 - 32.0 * index as f32, center),
+                vec2(26.0, 26.0),
+            )
+        };
+        let mut clicked = None;
+        let mut responses = Vec::new();
+        for (index, (icon, name)) in extra.iter().enumerate().rev() {
+            let response = canvas.icon_button(place(index + 2), *icon, name, None);
+            if response.clicked() {
+                clicked = Some(index);
+            }
+            responses.push(response);
+        }
+        responses.reverse();
+        let pin = if self.pinned { "Unpin" } else { "Pin" };
+        if canvas
+            .icon_button(place(1), Icon::Pin, pin, Some(self.pinned))
+            .clicked()
+        {
+            self.pinned = !self.pinned;
+        }
+        if canvas
+            .icon_button(place(0), Icon::Close, "Close", None)
+            .clicked()
+        {
+            self.dismiss(actions);
+        }
+        (place(extra.len() + 1).left(), clicked, responses)
+    }
+
+    /// Lets the user move the window by its title row. Draw the buttons after this.
+    pub fn drag_area(canvas: &Canvas<'_>, height: f32) {
+        let area = Rect::from_min_size(canvas.rect.min, vec2(canvas.rect.width(), height));
+        let id = canvas.ui.scope_id().with("move");
+        if canvas.ui.interact(area, id, Sense::DRAG).drag_started() {
+            canvas
+                .ui
+                .ctx()
+                .send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+    }
+}
+
+pub(crate) fn default_size(kind: OverlayKind) -> Vec2 {
+    use slothbar_theme::tokens::overlay;
+    if kind == OverlayKind::Inspector {
+        inspector::SIZE
+    } else {
+        vec2(overlay::WIDTH, overlay::HEIGHT)
+    }
+}
+
+/// The window has no frame, so its edges resize it here.
+fn resize_edges(ui: &Ui, rect: Rect) {
+    use ResizeDirection as To;
+    let (min, max) = (rect.min, rect.max);
+    let corner = |at: Pos2| Rect::from_center_size(at, Vec2::splat(EDGE * 4.0)).intersect(rect);
+    let edges = [
+        (
+            To::North,
+            Rect::from_min_max(min, pos2(max.x, min.y + EDGE)),
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            To::South,
+            Rect::from_min_max(pos2(min.x, max.y - EDGE), max),
+            CursorIcon::ResizeVertical,
+        ),
+        (
+            To::West,
+            Rect::from_min_max(min, pos2(min.x + EDGE, max.y)),
+            CursorIcon::ResizeHorizontal,
+        ),
+        (
+            To::East,
+            Rect::from_min_max(pos2(max.x - EDGE, min.y), max),
+            CursorIcon::ResizeHorizontal,
+        ),
+        (To::NorthWest, corner(min), CursorIcon::ResizeNwSe),
+        (To::SouthEast, corner(max), CursorIcon::ResizeNwSe),
+        (
+            To::NorthEast,
+            corner(pos2(max.x, min.y)),
+            CursorIcon::ResizeNeSw,
+        ),
+        (
+            To::SouthWest,
+            corner(pos2(min.x, max.y)),
+            CursorIcon::ResizeNeSw,
+        ),
+    ];
+    for (direction, area, cursor) in edges {
+        let id = ui
+            .scope_id()
+            .with(("resize", cursor as u8, area.min.x as i32, area.min.y as i32));
+        let response = ui.interact(area, id, Sense::DRAG).on_hover_cursor(cursor);
+        if response.drag_started() {
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::BeginResize(direction));
+        }
+    }
+}

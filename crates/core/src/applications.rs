@@ -63,10 +63,13 @@ pub struct Member {
 pub struct Usage {
     /// Share of the whole machine's processor time.
     pub cpu: Reading<f32>,
+    /// Memory in bytes, for ranking and display: private memory where it is known, and resident
+    /// memory otherwise. `private_memory` says which.
+    pub memory: u64,
     /// Resident memory in bytes. Pages shared by several processes count once for each, so an
     /// application's sum is an upper bound.
-    pub memory: u64,
-    /// The part of `memory` that no other process shares. Adding it up counts nothing twice.
+    pub resident_memory: u64,
+    /// Memory that no other process shares. Adding it up counts nothing twice.
     pub private_memory: Reading<u64>,
     /// Threads.
     pub threads: Reading<u32>,
@@ -166,7 +169,12 @@ pub fn group(
                     role: process.role.clone(),
                     usage: Usage {
                         cpu: process.cpu.clone(),
-                        memory: process.memory,
+                        memory: process
+                            .private_memory
+                            .value()
+                            .copied()
+                            .unwrap_or(process.memory),
+                        resident_memory: process.memory,
                         private_memory: process.private_memory.clone(),
                         threads: process.threads.clone(),
                         disk_read: process.disk_read_rate.clone(),
@@ -273,6 +281,7 @@ fn total(
         cpu: sum(usage().map(|u| u.cpu.clone()), 0.0, |a, b: f32| a + b)
             .map(|percent| percent.min(100.0)),
         memory: usage().fold(0, |total, u| total.saturating_add(u.memory)),
+        resident_memory: usage().fold(0, |total, u| total.saturating_add(u.resident_memory)),
         private_memory: sum(
             usage().map(|u| u.private_memory.clone()),
             0,
@@ -496,6 +505,16 @@ mod tests {
             apps[0].usage.disk_read.reason().map(|reason| reason.kind),
             Some(UnavailableKind::Unsupported)
         );
+    }
+
+    #[test]
+    fn shared_pages_are_left_out_where_private_memory_is_known() {
+        let mut child = process(11, 101, 10, "a", 0.0);
+        child.private_memory = Reading::Available(30);
+        let usage = grouped(vec![process(10, 100, 1, "a", 0.0), child])
+            .remove(0)
+            .usage;
+        assert_eq!((usage.memory, usage.resident_memory), (130, 200));
     }
 
     fn gpu_entry(pid: u32, device: &str, engine: GpuEngineKind, percent: f32) -> ProcessGpu {

@@ -53,6 +53,8 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
+- **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
+- **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
 - **Time ranges** are half-open, and stored time is UTC.
 
