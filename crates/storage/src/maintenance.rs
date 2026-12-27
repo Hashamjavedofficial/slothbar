@@ -38,6 +38,8 @@ pub struct DeletionPreview {
     pub traffic_bytes: u64,
     /// Stored entries for processor use, memory and other metrics.
     pub metric_rows: u64,
+    /// Stored outages and speed tests.
+    pub connection_rows: u64,
     /// Stored entries for applications.
     pub application_rows: u64,
 }
@@ -83,6 +85,10 @@ impl History {
         transaction.execute("DELETE FROM span WHERE end_ms < ?1", [day * DAY_MILLIS])?;
         transaction.execute("DELETE FROM outage WHERE until_ms < ?1", [day * DAY_MILLIS])?;
         transaction.execute(
+            "DELETE FROM speed_test WHERE finished_ms < ?1",
+            [day * DAY_MILLIS],
+        )?;
+        transaction.execute(
             "DELETE FROM alert WHERE period_start < ?1",
             [(today - ALERT_DAYS) * DAY_MILLIS],
         )?;
@@ -102,6 +108,7 @@ impl History {
             traffic_rows: 0,
             traffic_bytes: 0,
             metric_rows: 0,
+            connection_rows: 0,
             application_rows: 0,
             scope,
         };
@@ -135,6 +142,11 @@ impl History {
             }
         }
         if source.is_none() {
+            preview.connection_rows = count(
+                "SELECT (SELECT count(*) FROM outage WHERE started_ms < ?1)
+                      + (SELECT count(*) FROM speed_test WHERE finished_ms < ?1)",
+                before,
+            )?;
             let before = match preview.scope {
                 DeleteScope::Applications => i64::MAX,
                 _ => divide_up(before, 60_000),
@@ -176,6 +188,7 @@ impl History {
                  DELETE FROM source;
                  DELETE FROM metric_minute; DELETE FROM metric_hour; DELETE FROM metric_day;
                  DELETE FROM span; DELETE FROM alert; DELETE FROM outage;
+                 DELETE FROM speed_test;
                  DELETE FROM process_minute; DELETE FROM process_minute_summary;
                  DELETE FROM process;",
             )?,
@@ -195,6 +208,7 @@ impl History {
                     [moment],
                 )?;
                 transaction.execute("DELETE FROM outage WHERE started_ms < ?1", [moment])?;
+                transaction.execute("DELETE FROM speed_test WHERE finished_ms < ?1", [moment])?;
             }
             DeleteScope::Source(source) => {
                 for (level, _) in LEVELS {

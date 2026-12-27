@@ -15,6 +15,7 @@ Only the latest code on `main` is supported until the first release.
 | Traffic history | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
 | Reading history | `history.db` | Average and highest value per minute of the readings that were being measured, such as processor use, and when the computer was asleep or off. `usage.record_metrics = false` turns the readings off |
 | Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
+| Speed tests | `history.db` | Only when you run or schedule tests: the time, the speeds, the amount of data and the server's name |
 | Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
 | Sent alerts | `history.db` | Which data limit alerts were shown |
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
@@ -48,7 +49,7 @@ Turned on in Settings > Network, or for one run with `slothbar-cli quality`. Eac
 
 A round runs every 10 seconds, or every 20 in Maximum efficiency mode, and three seconds after a failed one. With the default targets a round transfers about 1.5 KB in both directions, or roughly 13 MB a day. The checks also run while no window shows them, because an outage would otherwise go unnoticed.
 
-As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Results stay in memory.
+As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Latency and outages are saved in the history.
 
 ### Speed tests
 
@@ -63,7 +64,7 @@ A test takes about 20 seconds and transfers as much as your connection can carry
 
 You start every test yourself unless you set `speed_test.per_day`, which allows up to four automatic tests a day at random times. Automatic tests are skipped while Windows says that the connection is metered. Linux and macOS are not asked, so do not schedule tests on a connection that is paid by volume there.
 
-Results stay in memory for now. They contain the time, the speeds, the amount of data and the server's name, and no address of yours.
+Results are saved in the history for ten years by default, and deleted with it. They contain the time, the speeds, the amount of data and the server's name, and no address of yours.
 
 ### Public address
 

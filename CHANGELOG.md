@@ -32,6 +32,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Data plans with daily, weekly, monthly, yearly and custom cycles, separate and combined limits, a recommended daily use and a forecast that is hidden when too much time was not measured.
 - Data limit alerts at 50, 75, 90 and 100 percent, once per period.
 - Usage reports as CSV, JSON and PDF, on request or on a schedule.
+- Saved speed test results.
 - Saved outages of the internet connection, with the time it was checked.
 - Today's traffic, the data plan and 24 hours of history in the overlays.
 - Optional history of the busiest applications of each minute, off by default.

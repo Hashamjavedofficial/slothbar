@@ -12,6 +12,7 @@ use slothbar_core::sample::{
     NetworkSample, Outage, OutageEnd, ProcessKey, ProcessSample, ProcessTable, QualitySample,
     ResolvedSelection,
 };
+use slothbar_core::speed::{SpeedTestResult, SpeedTestTrigger};
 use slothbar_core::usage::Retention;
 use slothbar_core::{
     CounterStep, ObservationSink, Payload, Reading, SessionId, SourceId, Timestamp, Update,
@@ -993,4 +994,119 @@ fn each_graphics_processor_has_its_own_history() {
     assert_eq!(average(MetricKey::Gpu(SourceId::new("dedicated"))), 70.0);
     // The headline metric follows the busiest device.
     assert_eq!(average(Metric::Gpu.into()), 70.0);
+}
+
+fn speed_test(second: i64) -> SpeedTestResult {
+    SpeedTestResult {
+        finished_at: second * 1000,
+        trigger: SpeedTestTrigger::Scheduled,
+        server: "M-Lab".to_owned(),
+        download: Reading::Available(93_500_000.5),
+        upload: Reading::Available(0.0),
+        latency_millis: Reading::Available(12.25),
+        received: 150_000_000,
+        transmitted: 0,
+        limited: true,
+    }
+}
+
+fn speed_tests(recorder: &Recorder) -> Vec<SpeedTestResult> {
+    recorder
+        .with_history(|history| history.speed_tests(ALL.0, ALL.1))
+        .expect("reads")
+}
+
+#[test]
+fn speed_tests_survive_a_restart() {
+    let (_directory, path) = folder();
+    let recorder = Recorder::new(History::open(&path).expect("opens"), SessionId(1));
+    let scheduled = speed_test(200);
+    let manual = SpeedTestResult {
+        trigger: SpeedTestTrigger::Manual,
+        upload: Reading::pending(),
+        limited: false,
+        ..speed_test(100)
+    };
+    recorder.save_speed_test(&scheduled).expect("saves");
+    recorder.save_speed_test(&manual).expect("saves");
+    recorder.save_speed_test(&manual).expect("saves");
+    drop(recorder);
+
+    let recorder = Recorder::new(History::open(&path).expect("opens"), SessionId(2));
+    let saved = speed_tests(&recorder);
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[1], scheduled);
+    // A missing speed stays missing, and is not zero.
+    assert!(saved[0].upload.value().is_none());
+    let restored = SpeedTestResult {
+        upload: Reading::pending(),
+        ..saved[0].clone()
+    };
+    assert_eq!(restored, manual);
+}
+
+#[test]
+fn a_speed_test_is_written_later_when_the_disk_is_full() {
+    let recorder = recorder_in_memory();
+    let limit = |pages: i64| {
+        recorder.with_history(|history| {
+            history
+                .connection
+                .pragma_update(None, "max_page_count", pages)
+                .expect("sets the limit");
+        });
+    };
+    let used: i64 = recorder.with_history(|history| {
+        history
+            .connection
+            .pragma_query_value(None, "page_count", |row| row.get(0))
+            .expect("reads")
+    });
+    limit(used);
+    let large = SpeedTestResult {
+        server: "x".repeat(20_000),
+        ..speed_test(1)
+    };
+    assert!(recorder.save_speed_test(&large).is_err());
+    assert!(speed_tests(&recorder).is_empty());
+    limit(used + 1000);
+    recorder.write().expect("writes what is pending");
+    assert_eq!(speed_tests(&recorder), [large]);
+}
+
+#[test]
+fn speed_tests_are_deleted_with_the_history() {
+    let recorder = recorder_in_memory();
+    for second in [100, 200, 300] {
+        recorder
+            .save_speed_test(&speed_test(second))
+            .expect("saves");
+    }
+    let rows = |scope| {
+        recorder
+            .with_history(|history| history.preview_deletion(scope))
+            .expect("counts")
+            .connection_rows
+    };
+    assert_eq!(rows(DeleteScope::Applications), 0);
+    assert_eq!(rows(DeleteScope::Before(200_000)), 1);
+    recorder
+        .delete(&DeleteScope::Before(200_000))
+        .expect("deletes");
+    assert_eq!(speed_tests(&recorder), [speed_test(200), speed_test(300)]);
+    assert_eq!(rows(DeleteScope::Everything), 2);
+    recorder.delete(&DeleteScope::Everything).expect("deletes");
+    assert!(speed_tests(&recorder).is_empty());
+
+    // Retention applies to them too.
+    let mut history = History::in_memory().expect("opens");
+    let batch = crate::history::Batch {
+        speed_tests: vec![speed_test(100)],
+        ..Default::default()
+    };
+    history.write(&batch).expect("writes");
+    history
+        .maintain(4000 * DAY, Retention::default())
+        .expect("maintains");
+    assert!(history.speed_tests(ALL.0, ALL.1).expect("reads").is_empty());
 }

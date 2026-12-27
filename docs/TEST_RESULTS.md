@@ -2,6 +2,14 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, saved speed tests
+
+Same Linux x64 virtual machine. `cargo test --workspace`: 414 passed, 0 failed. Clippy passed for Linux and `x86_64-pc-windows-gnu`.
+
+The tests cover a restart, a speed that was not measured, a full disk, deletion and retention. The release window upgraded a version 2 database with a day of made-up traffic, and kept a copy of it.
+
+**Not tested:** a real speed test whose result the running window saved, and anything on Windows or macOS.
+
 ## 27 December 2026, dashboard, settings and floating widget
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):
