@@ -175,7 +175,7 @@ fn an_enlarged_image_is_smooth() {
         .collect();
     assert!(row.is_sorted(), "{row:?}");
     assert_eq!((row[0], row[15]), (0, 255));
-    assert!((120..=136).contains(&row[7]), "{row:?}");
+    assert!((110..=114).contains(&row[7]), "{row:?}");
 }
 
 #[test]

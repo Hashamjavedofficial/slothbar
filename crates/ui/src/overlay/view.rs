@@ -315,12 +315,13 @@ fn reading(
             let id = canvas.ui.scope_id().with(("headline", label));
             let response = canvas.ui.interact(area, id, Sense::click());
             response.widget_info(|| {
-                egui::WidgetInfo::selected(
-                    egui::Role::Button,
-                    true,
-                    window.table.sort == column,
-                    format!("{spoken}, sort applications"),
-                )
+                let sorting = if window.table.sort == column {
+                    "applications are sorted by it"
+                } else {
+                    "sort applications"
+                };
+                let name = format!("{spoken}, {sorting}");
+                egui::WidgetInfo::labeled(egui::Role::Button, true, name)
             });
             if response.has_focus() {
                 slothbar_theme::focus_ring(canvas.ui.painter(), area, p);
