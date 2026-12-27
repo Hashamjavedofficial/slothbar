@@ -8,6 +8,33 @@ Same Linux x64 virtual machine. In the release window, a changed layout was not 
 
 **Not tested:** Windows and macOS.
 
+## 27 December 2026, second check of security and recovery
+
+Commit `3f24fdc`, debug build on Linux x64 with a virtual display. Each fault of the first check was repeated by hand.
+
+| Check | Result |
+|---|---|
+| `history.db` empty or missing, next to a two-day-old backup of 200,000 bytes | All 200,000 bytes were back, and the backup kept them |
+| Damaged `history.db` on a full disk, then a start with free space | The backup stayed untouched while the disk was full. All bytes were back afterwards |
+| Clock set back by 3 minutes and by 5 hours after 25 seconds, ended by force 95 seconds later | The time before and after the change was saved |
+| `SIGTERM` with and without a window, `SIGINT` | Exit code 0 within 0.1 seconds, traffic saved, socket removed |
+| New and existing default data folder | Mode 0700. Another user could not read the history |
+| Second start with a path of more than 100 characters, with and without `XDG_RUNTIME_DIR` | The second copy ended, the first kept running |
+
+**What is contacted**, from the system calls of the running program:
+
+| Situation | Internet connections |
+|---|---|
+| First start, without a choice | None |
+| First launch finished with its defaults, then every page, Settings and the network and CPU overlays | None |
+| Question about Measurement Lab opened and dismissed | None |
+| Address of a LibreSpeed server typed but not used | None |
+| Quality checks and public address on, Measurement Lab chosen but no test started | The chosen targets, the name server of the system and `api.ipify.org`. Nothing from Measurement Lab |
+
+**Found and corrected:** Settings > Privacy left out the router and the name servers of the system, which the quality checks contact too, and still said "Nothing else is contacted". Importing settings could replace the targets of the quality checks while they were on.
+
+**Not tested:** pings, because this machine does not allow them, a speed test against a real server, the Wi-Fi name on Windows, and everything on real Windows and macOS.
+
 ## 27 December 2026, speed tests and public address in the window
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):
