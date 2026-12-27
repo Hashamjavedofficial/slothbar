@@ -18,12 +18,13 @@ use windows::Win32::UI::Shell::{
     Shell_NotifyIconGetRect, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, GetSystemMetrics,
-    HICON, HMENU, ICONINFO, MF_DISABLED, MF_SEPARATOR, MF_STRING, SM_CXSMICON,
-    SM_MENUDROPALIGNMENT, SetForegroundWindow, TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD,
-    TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenuEx, WM_CONTEXTMENU, WM_NULL, WM_USER,
+    AppendMenuW, CreateIconIndirect, CreatePopupMenu, DestroyIcon, DestroyMenu, FindWindowW,
+    GetSystemMetrics, HICON, HMENU, ICONINFO, MF_DISABLED, MF_SEPARATOR, MF_STRING, SM_CXSMICON,
+    SM_MENUDROPALIGNMENT, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow,
+    TPM_LEFTALIGN, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenuEx,
+    WM_CONTEXTMENU, WM_NULL, WM_USER,
 };
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, w};
 
 use super::thread::{Command, ShellThread, TIMER_TRAY, TRAY, post, set_timer, with_state};
 use super::util::{copy, wide};
@@ -34,8 +35,16 @@ use crate::tray::{Tray, TrayCommand, TrayEvent, TrayImage, TrayMenuItem, TraySta
 /// The icon was activated by keyboard. The `windows` crate has no name for it.
 const NIN_KEYSELECT: u32 = WM_USER + 1;
 const ICON_ID: u32 = 1;
-/// How long to wait before asking a missing taskbar again.
-const RETRY: Duration = Duration::from_secs(2);
+/// How long to wait before asking a missing or busy taskbar again.
+const RETRY: Duration = Duration::from_millis(500);
+/// The same after `QUICK_RETRIES`, for a computer that runs without Explorer.
+const SLOW_RETRY: Duration = Duration::from_secs(2);
+const QUICK_RETRIES: u32 = 30;
+/// How long the taskbar may take to answer. The strip waits meanwhile, and while Explorer starts
+/// it can be busy for seconds.
+const ANSWER_LIMIT: Duration = Duration::from_millis(100);
+/// The same for a notification, which is not sent again.
+const NOTIFY_ANSWER_LIMIT: Duration = Duration::from_secs(1);
 const NOTIFY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What the application side and the shell thread share.
@@ -129,6 +138,7 @@ pub(super) struct TrayHost {
     shown: TrayState,
     icon: Option<Icon>,
     shared: Arc<TrayShared>,
+    retries: u32,
 }
 
 impl TrayHost {
@@ -138,6 +148,7 @@ impl TrayHost {
             icon: best(&shown.icons).and_then(Icon::new),
             shown,
             shared,
+            retries: 0,
         };
         host.add();
         host
@@ -149,24 +160,50 @@ impl TrayHost {
         }
         self.shown = state;
         if self.shared.available.load(Ordering::Acquire) {
-            let data = self.data();
-            // SAFETY: `data` has its size set and refers to an icon that is still alive.
-            if !unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool() {
-                // Explorer has stopped, or lost the icon.
-                self.set_available(false);
-                set_timer(self.window, TIMER_TRAY, RETRY);
-            }
+            self.update();
         }
+    }
+
+    /// Shows the current state on the icon that is there.
+    fn update(&mut self) {
+        if taskbar() == Shell::Busy {
+            self.retry_later();
+            return;
+        }
+        let data = self.data();
+        // SAFETY: `data` has its size set and refers to an icon that is still alive.
+        if unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool() {
+            self.retries = 0;
+        } else {
+            // Explorer has stopped, or lost the icon.
+            self.set_available(false);
+            self.retry_later();
+        }
+    }
+
+    fn retry_later(&mut self) {
+        self.retries = self.retries.saturating_add(1);
+        let quick = self.retries <= QUICK_RETRIES;
+        set_timer(
+            self.window,
+            TIMER_TRAY,
+            if quick { RETRY } else { SLOW_RETRY },
+        );
     }
 
     /// Explorer has started again and knows nothing about the icon. The display scale may be new.
     pub(super) fn shell_restarted(&mut self) {
         self.icon = best(&self.shown.icons).and_then(Icon::new);
+        self.retries = 0;
+        // Whatever was shown before went with the old Explorer.
+        self.set_available(false);
         self.add();
     }
 
     pub(super) fn retry(&mut self) {
-        if !self.shared.available.load(Ordering::Acquire) {
+        if self.shared.available.load(Ordering::Acquire) {
+            self.update();
+        } else {
             self.add();
         }
     }
@@ -176,6 +213,9 @@ impl TrayHost {
     }
 
     pub(super) fn notify(&self, title: &str, body: &str) -> bool {
+        if ask_taskbar(NOTIFY_ANSWER_LIMIT) != Shell::Answers {
+            return false;
+        }
         let mut data = self.data();
         data.uFlags |= NIF_INFO;
         // Windows holds it back while the user plays, presents or does not want to be disturbed.
@@ -187,6 +227,12 @@ impl TrayHost {
     }
 
     fn add(&mut self) {
+        // At sign-in the taskbar can come later than SlothBar.
+        if taskbar() != Shell::Answers {
+            self.set_available(false);
+            self.retry_later();
+            return;
+        }
         let mut data = self.data();
         data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
         // Removing it first prevents a duplicate and an error if Explorer still has it.
@@ -197,9 +243,10 @@ impl TrayHost {
                 && Shell_NotifyIconW(NIM_SETVERSION, &raw const data).as_bool()
         };
         self.set_available(added);
-        if !added {
-            // At sign-in the taskbar can come later than SlothBar.
-            set_timer(self.window, TIMER_TRAY, RETRY);
+        if added {
+            self.retries = 0;
+        } else {
+            self.retry_later();
         }
     }
 
@@ -228,8 +275,48 @@ impl TrayHost {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shell {
+    Answers,
+    Busy,
+    Missing,
+}
+
+fn taskbar() -> Shell {
+    ask_taskbar(ANSWER_LIMIT)
+}
+
+/// Whether the taskbar takes messages now. `Shell_NotifyIconW` would wait for it for seconds.
+fn ask_taskbar(limit: Duration) -> Shell {
+    // SAFETY: the class name is a valid string, and the empty message changes nothing. The call
+    // returns after the limit, and at once if the window has closed.
+    unsafe {
+        let Ok(window) = FindWindowW(w!("Shell_TrayWnd"), None) else {
+            return Shell::Missing;
+        };
+        let answered = SendMessageTimeoutW(
+            window,
+            WM_NULL,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG,
+            limit.as_millis() as u32,
+            None,
+        );
+        if answered.0 == 0 {
+            Shell::Busy
+        } else {
+            Shell::Answers
+        }
+    }
+}
+
 impl Drop for TrayHost {
     fn drop(&mut self) {
+        // Windows removes the icon of a program that is gone when the pointer crosses it.
+        if taskbar() != Shell::Answers {
+            return;
+        }
         let data = self.data();
         // SAFETY: only the window and the identifier are used.
         unsafe {

@@ -17,6 +17,7 @@ mod autostart;
 pub(crate) mod bell;
 mod desktop;
 mod instance;
+mod recovery;
 mod strip;
 mod switcher;
 mod thread;

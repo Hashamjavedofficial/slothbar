@@ -27,7 +27,7 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges, metrics on a second display and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 6.4 seconds. The fix for that ran only with a stand-in too | More tests on real Windows 11 |
 | An open overlay takes about 120 MB of private memory on Windows and needs 0.13 to 0.5 seconds to open. About 20 MB stay after it closes | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Find out what the graphics driver takes, and compare other ways to draw |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
@@ -39,6 +39,8 @@
 | Traffic measured while the clock is wrong is saved under the wrong date | It counts towards the wrong day or billing period | There is no reliable way to find the right date later. Deleting all history removes it |
 | After a break of more than three days, old traffic and metrics are kept until the third day of use | They stay a little longer than chosen, and for good if every break is longer than 60 days | By design, so that a wrong clock deletes nothing. Application history goes on time |
 | A clock that is years ahead on three days of use in a row is trusted | Old history expires too early. Application history goes within an hour of recording | There is no reliable way to tell this from a real change |
+| Copies of the history made before a restore or an update, or of a damaged file, are never cleaned up | If application history was on, they still contain it after its 7 days | Deleting history in SlothBar removes the copies |
+| Application history recorded while the date was in the future stays until that date has passed | The names of programs from that time are kept for longer than chosen | Deleting application history removes it |
 | If SlothBar ends while the date is wrong and starts again after it was corrected, the time between can count as "computer off" | Gaps look known, and a forecast is not held back | The time asleep is certain only within one run |
 | At most 100 missed scheduled reports are written after a break | Older ones must be exported by hand. The window says so | By design, so that a wrong clock does not fill the folder |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
