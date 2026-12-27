@@ -94,3 +94,27 @@ The failures come from what Wine lacks: performance counters with several instan
 Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` and `hardware` crates for macOS (`aarch64-apple-darwin`). `cargo deny check` passed with the new libraries.
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
+
+## 27 December 2026, Windows taskbar strip and tray
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` on Linux | 239 passed, 0 failed |
+| Clippy for Linux and Windows (`x86_64-pc-windows-gnu`), `cargo deny check` | Passed |
+| Random taskbars and layouts: nothing overlaps occupied space and no metric is lost | Passed |
+
+**The Windows program under Wine 9** with a stand-in taskbar, a small program with the window classes, buttons and clock of a real one. This is not a test on Windows. Wine has no usable UI Automation, so a test build listed the stand-in's child windows instead.
+
+| Situation | Result |
+|---|---|
+| Taskbar at the bottom, top and left, icons centered or at the left | CPU, GPU and RAM at the left, rates beside the clock, nothing covered |
+| 14 and 22 application buttons | With 22, rates moved to the left end and the rest into the floating widget |
+| The taskbar disappears for 7 seconds and comes back | The strip hid, the floating widget took over after 5 seconds, and the strip was back within 2.5 seconds without duplicates. The tray icon was added again |
+| A window covers the whole display, then closes | The strip hid and came back |
+| The taskbar slides out of the display and back | The strip hid and came back within 1.3 seconds |
+| The floating widget is dragged | It stayed there, and the position was saved |
+| A metric is clicked | Its overlay opened beside it, and the metric was marked |
+
+**Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
+
+**Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.

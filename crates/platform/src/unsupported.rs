@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::autostart::Autostart;
 use crate::instance::Claim;
+use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError, WindowOnlyShell};
 
@@ -15,8 +16,23 @@ pub(crate) fn create_tray(_: &TrayState, _: Wake) -> Result<Box<dyn Tray>, Shell
     Err(ShellError::Unsupported("a tray icon"))
 }
 
+pub(crate) fn create_strip(
+    _: Box<dyn StripContent>,
+    _: Wake,
+) -> Result<Box<dyn Strip>, ShellError> {
+    Err(ShellError::Unsupported("a strip on the taskbar"))
+}
+
 pub(crate) fn autostart(_: &Path) -> Result<Box<dyn Autostart>, ShellError> {
     Err(ShellError::Unsupported("starting at sign-in"))
+}
+
+pub(crate) const fn taskbar_theme() -> Option<ShellTheme> {
+    None
+}
+
+pub(crate) fn notify(_: &str, _: &str) -> Result<(), ShellError> {
+    Err(ShellError::Unsupported("notifications"))
 }
 
 pub(crate) fn claim_instance(_: &Path, _: Wake) -> Result<Claim, ShellError> {
