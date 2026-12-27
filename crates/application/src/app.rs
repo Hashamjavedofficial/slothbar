@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use slothbar_core::settings::{Settings, ThemeChoice};
 use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
-use slothbar_network::{NetworkCollector, SharedSelection};
+use slothbar_network::{SharedQuality, SharedSelection};
 use slothbar_storage::{History, TrafficRecorder, load_settings};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::overview;
@@ -42,13 +42,15 @@ impl App {
 
         let selection = SharedSelection::default();
         selection.set(settings.network.clone());
+        let quality = SharedQuality::default();
+        quality.set(settings.quality.clone());
         let context = creation.egui_ctx.clone();
         let mut builder = Engine::builder()
             .clock(Arc::clone(&clock))
             .sampling(settings.sampling.clone())
             .collectors(slothbar_collectors::all())
             .collectors(slothbar_hardware::all())
-            .collector(NetworkCollector::new(selection))
+            .collectors(slothbar_network::all(selection, quality))
             // Several topics finish together, so let one repaint cover them.
             .on_change(move || context.request_repaint_after(Duration::from_millis(50)));
         if let Some(directory) = &directory {
@@ -68,8 +70,11 @@ impl App {
             Topic::Network,
             Topic::Processes,
         ]
+        .into_iter()
+        // Outages are found only while the checks run, so they do not depend on a view.
+        .chain(settings.quality.enabled.then_some(Topic::Quality))
         .map(|topic| engine.request(topic))
-        .into();
+        .collect();
         Ok(Box::new(Self {
             engine,
             clock,

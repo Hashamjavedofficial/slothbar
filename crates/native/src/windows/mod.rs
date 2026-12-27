@@ -4,6 +4,7 @@ pub mod apps;
 pub mod counters;
 pub mod gpu;
 pub mod memory;
+pub mod network;
 pub mod power;
 pub mod processes;
 pub mod processors;

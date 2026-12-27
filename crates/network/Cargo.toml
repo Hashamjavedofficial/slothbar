@@ -13,4 +13,11 @@ workspace = true
 
 [dependencies]
 slothbar-core.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+socket2.workspace = true
 sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+slothbar-native.workspace = true
+tracing.workspace = true

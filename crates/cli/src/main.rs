@@ -8,8 +8,9 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, Subcommand, ValueEnum};
+use slothbar_core::settings::{ProbeTarget, QualitySettings};
 use slothbar_core::{Engine, Reading, Snapshot, Topic, UnavailableKind};
-use slothbar_network::{NetworkCollector, SharedSelection};
+use slothbar_network::{SharedQuality, SharedSelection};
 
 /// Read measurements without a window. Output is JSON.
 #[derive(Parser)]
@@ -25,6 +26,19 @@ enum Command {
     Capabilities,
     /// List network adapters and which ones automatic selection chose.
     Adapters,
+    /// Show addresses, gateways, link speed and Wi-Fi signal of each adapter.
+    AdapterDetails,
+    /// List open network connections and the processes that own them.
+    Connections,
+    /// Check the internet connection. This contacts the targets and your name server.
+    Quality {
+        /// An address to ping, or `address:port` for a TCP connection. Can be repeated.
+        #[arg(long = "target")]
+        targets: Vec<ProbeTarget>,
+        /// Checks to make. Two are needed to confirm a failure.
+        #[arg(long, default_value_t = 2, value_parser = clap::value_parser!(u64).range(1..))]
+        count: u64,
+    },
     /// Take one complete sample.
     Sample {
         /// Topics to measure. Defaults to everything except processes.
@@ -115,11 +129,22 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
 }
 
 fn run(command: Command) -> Result<(), Box<dyn Error>> {
+    let quality = SharedQuality::default();
+    if let Command::Quality { targets, .. } = &command {
+        let mut settings = QualitySettings {
+            enabled: true,
+            ..QualitySettings::default()
+        };
+        if !targets.is_empty() {
+            settings.targets = targets.iter().map(ToString::to_string).collect();
+        }
+        quality.set(settings);
+    }
     let (changed, changes) = mpsc::sync_channel(1);
     let engine = Engine::builder()
         .collectors(slothbar_collectors::all())
         .collectors(slothbar_hardware::all())
-        .collector(NetworkCollector::new(SharedSelection::default()))
+        .collectors(slothbar_network::all(SharedSelection::default(), quality))
         .on_change(move || {
             // A full channel already has a wakeup waiting.
             let _ = changed.try_send(());
@@ -154,16 +179,28 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         Command::Adapters => {
             let _guard = engine.request(Topic::Network);
             let snapshot = wait(&BTreeSet::from([Topic::Network]));
-            match &snapshot.network.reading {
-                Reading::Available(network) => {
-                    writeln!(output, "{}", serde_json::to_string_pretty(&**network)?)?;
-                }
-                Reading::Unavailable(reason) => {
-                    return Err(reason
-                        .detail
-                        .as_deref()
-                        .unwrap_or("network unavailable")
-                        .into());
+            print(&mut output, &snapshot.network.reading)?;
+        }
+        Command::AdapterDetails => {
+            let _guard = engine.request(Topic::AdapterDetails);
+            let snapshot = wait(&BTreeSet::from([Topic::AdapterDetails]));
+            print(&mut output, &snapshot.adapter_details.reading)?;
+        }
+        Command::Connections => {
+            let _guard = engine.request(Topic::Connections);
+            let snapshot = wait(&BTreeSet::from([Topic::Connections]));
+            print(&mut output, &snapshot.connections.reading)?;
+        }
+        Command::Quality { count, .. } => {
+            let _guard = engine.request(Topic::Quality);
+            let mut printed = 0;
+            while printed < count {
+                changes.recv()?;
+                let snapshot = engine.snapshot();
+                let runs = snapshot.health.get(&Topic::Quality).map_or(0, |h| h.runs);
+                if runs > printed {
+                    printed = runs;
+                    print(&mut output, &snapshot.quality.reading)?;
                 }
             }
         }
@@ -192,6 +229,24 @@ fn run(command: Command) -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+/// Prints a value, or fails with the reason why there is none.
+fn print<T: serde::Serialize>(
+    output: &mut impl Write,
+    reading: &Reading<T>,
+) -> Result<(), Box<dyn Error>> {
+    match reading {
+        Reading::Available(value) => {
+            writeln!(output, "{}", serde_json::to_string_pretty(value)?)?;
+            Ok(output.flush()?)
+        }
+        Reading::Unavailable(reason) => Err(reason
+            .detail
+            .as_deref()
+            .unwrap_or("this measurement is not available")
+            .into()),
+    }
 }
 
 /// Whether every wanted topic has a result, and rates have had their second sample.

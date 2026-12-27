@@ -14,8 +14,8 @@ publish = false
 [workspace.dependencies]
 slothbar-core = { path = "crates/core" }
 slothbar-collectors = { path = "crates/collectors" }
-slothbar-native = { path = "crates/native" }
 slothbar-network = { path = "crates/network" }
+slothbar-native = { path = "crates/native" }
 slothbar-hardware = { path = "crates/hardware" }
 slothbar-storage = { path = "crates/storage" }
 slothbar-theme = { path = "crates/theme" }
@@ -29,6 +29,7 @@ proptest = "1.12"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+socket2 = "0.6"
 sysinfo = { version = "0.40", default-features = false, features = ["component", "disk", "network", "system"] }
 tempfile = "3"
 thiserror = "2"
