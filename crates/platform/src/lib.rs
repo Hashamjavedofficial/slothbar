@@ -6,6 +6,7 @@
 
 pub mod autostart;
 pub mod awake;
+pub mod bell;
 pub mod geometry;
 pub mod instance;
 pub mod notification;
@@ -45,6 +46,19 @@ use thiserror::Error;
 /// would be in the wrong place on all others.
 pub fn prepare_process() {
     os::prepare_process();
+}
+
+/// Leaves only the window called `main_window` in Alt+Tab, out of the windows of this thread that
+/// would be there.
+///
+/// Call it on the thread of the user interface after windows have changed. The window library lists
+/// every window there, even one that asked to stay off the taskbar. Other systems need no such
+/// step, so nothing happens there.
+pub fn show_only_in_switcher(main_window: Option<&str>) {
+    #[cfg(windows)]
+    os::show_only_in_switcher(main_window);
+    #[cfg(not(windows))]
+    let _ = main_window;
 }
 
 /// One display.

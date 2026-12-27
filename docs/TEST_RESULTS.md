@@ -171,6 +171,25 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 
 **Not tested:** anything on Windows or macOS itself, any real GPU, sensor or battery, whether a laptop's second graphics processor falls asleep, and runs longer than a minute.
 
+## 27 December 2026, first runs on real Windows 11
+
+Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with one display at 106 dpi, a centered taskbar at the bottom and 17 application buttons. A script started SlothBar in the background, read the taskbar through UI Automation, posted clicks to the strip and took pictures of the taskbar and SlothBar's windows.
+
+| Check | Expected | Result |
+|---|---|---|
+| Strip at the start | CPU, GPU and RAM at the left end, rates beside the notification area | As expected, visible after 0.96 seconds |
+| Overlap with buttons, icons and the clock | None | None. The rates had 24 pixels to the last button and 4 to the notification area |
+| Background of the strip | Looks like the taskbar | No visible edge |
+| Clicking the CPU metric | Its overlay opens above it and gets the focus | As expected, 9 pixels above the taskbar. The metric was marked |
+| Clicking it again | The overlay closes and the focus returns | As expected |
+| Windows that Alt+Tab would list | None | **Failed:** the overlay and its invisible parent. Fixed afterwards |
+| Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
+| Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
+
+The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. They have not run on real Windows yet. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+
+**Not tested:** Escape on Windows, an Explorer restart, a taskbar that hides itself or sits on another edge, several displays, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |

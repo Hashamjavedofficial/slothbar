@@ -57,7 +57,7 @@ All three systems are built and tested from the first implementation.
 
 **Recommendation.** Prototype A and B in phase 4 and compare them on every edge, with mixed scaling, full-screen entry and exit, an Explorer restart and a deliberately hung strip. Start from A, because its failures cannot reach the shell. Choose B only if A cannot stay reliably visible and B passes the hung-strip test. C is the required fallback for both.
 
-**Current state.** Option A with the fallback C is implemented and was tested only with a stand-in taskbar. See [decision 15](TECHNICAL_DECISIONS.md) and [the results](TEST_RESULTS.md). Option B was not built.
+**Current state.** Option A with the fallback C is implemented. It works on one real Windows 11 computer, and most situations were tested only with a stand-in taskbar. See [decision 15](TECHNICAL_DECISIONS.md) and [the results](TEST_RESULTS.md). Option B was not built.
 
 Whichever is chosen, re-test on each Windows feature update. TrafficMonitor's most reacted-to issues are taskbar breakage after Windows 11 updates.
 

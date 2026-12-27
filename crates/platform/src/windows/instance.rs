@@ -5,36 +5,17 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
-use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, WAIT_OBJECT_0,
-};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{
     CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForMultipleObjects,
 };
 use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 use windows::core::{PCWSTR, w};
 
-use super::util::{system, wide};
+use super::util::{Owned, system, wide};
 use crate::ShellError;
 use crate::instance::{Claim, Instance};
 use crate::tray::Wake;
-
-/// A kernel object that is closed when dropped.
-struct Owned(HANDLE);
-
-// SAFETY: kernel handles belong to the process, not to a thread.
-unsafe impl Send for Owned {}
-// SAFETY: as above, and the kernel synchronizes every use.
-unsafe impl Sync for Owned {}
-
-impl Drop for Owned {
-    fn drop(&mut self) {
-        // SAFETY: the handle is open and nothing else closes it.
-        unsafe {
-            let _ = CloseHandle(self.0);
-        }
-    }
-}
 
 struct Running {
     requested: Arc<AtomicBool>,
