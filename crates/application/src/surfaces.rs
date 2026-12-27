@@ -151,6 +151,7 @@ impl Surfaces {
                 activity: Some(&background.activity),
                 catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
                 usage: &data_usage(view.as_deref()),
+                speed_test: &background.speed_test(),
             },
         );
         if !self.overlays.is_open() {
@@ -175,17 +176,16 @@ impl Surfaces {
                     }
                 }
                 Action::OpenDashboard(kind) => destination = Some(about(kind)),
-                Action::ChooseAdapter => {
+                Action::StartSpeedTest => background.start_speed_test(),
+                Action::StopSpeedTest => background.stop_speed_test(),
+                Action::ChooseAdapter | Action::SetUpSpeedTest => {
                     destination = Some(Page::Settings(Section::Network).into());
                 }
                 Action::OpenHistorySettings => {
                     destination = Some(Page::Settings(Section::Privacy).into());
                 }
-                // Totals, limits and speed tests will be on this page.
-                Action::OpenConnections
-                | Action::OpenUsageHistory
-                | Action::OpenQuota
-                | Action::OpenSpeedTest => {
+                // Totals and limits will be on this page.
+                Action::OpenConnections | Action::OpenUsageHistory | Action::OpenQuota => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
             }

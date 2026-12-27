@@ -106,7 +106,7 @@ fn title(window: &mut Window, canvas: &mut Canvas<'_>, content: &Content, shared
         shared.actions.push(Action::OpenDashboard(window.kind));
     }
     if let Some(more) = responses.get(1) {
-        network_menu(more, shared.actions);
+        network_menu(more, shared);
     }
 
     let color = colors(window.kind)[0].color(p);
@@ -186,17 +186,34 @@ fn gpu_menu(button: &egui::Response, window: &mut Window, shared: &mut Shared<'_
     });
 }
 
-fn network_menu(button: &egui::Response, actions: &mut Vec<Action>) {
+fn network_menu(button: &egui::Response, shared: &mut Shared<'_>) {
+    let inputs = shared.inputs;
+    let test = &inputs.settings.speed_test;
+    let (speed_test, action) = if inputs.speed_test.running.is_some() {
+        ("Stop speed test".to_owned(), Action::StopSpeedTest)
+    } else if test.server.is_some() {
+        let most = inputs
+            .settings
+            .units
+            .bytes(u64::from(test.limit_megabytes) * 1_000_000)
+            .replace(".0 ", " ");
+        (
+            format!("Speed test, uses up to {most}"),
+            Action::StartSpeedTest,
+        )
+    } else {
+        ("Set up speed test".to_owned(), Action::SetUpSpeedTest)
+    };
     egui::Popup::menu(button).show(|ui| {
         for (label, action) in [
             ("Usage history", Action::OpenUsageHistory),
             ("Choose adapter", Action::ChooseAdapter),
             ("Active connections", Action::OpenConnections),
             ("Data limit", Action::OpenQuota),
-            ("Speed test", Action::OpenSpeedTest),
+            (speed_test.as_str(), action),
         ] {
             if ui.button(label).clicked() {
-                actions.push(action);
+                shared.actions.push(action);
             }
         }
     });
@@ -659,9 +676,16 @@ fn detail(canvas: &mut Canvas<'_>, detail: &Detail, shared: &mut Shared<'_>) {
         Detail::Connection {
             icon: image,
             address,
+            public_address,
             hidden,
             right,
-        } => connection(canvas, *image, address, *hidden, right, shared),
+        } => {
+            connection(canvas, *image, address, *hidden, right, shared);
+            if let Some(address) = public_address {
+                public_address_row(canvas, address, *hidden);
+            }
+            speed_test_row(canvas, shared);
+        }
     }
 }
 
@@ -912,6 +936,75 @@ fn connection(
     );
     canvas.describe(rect, "connection", right);
     canvas.y += 28.0;
+}
+
+const EXTRA_ROW_HEIGHT: f32 = 22.0;
+
+/// Draws a label and a value below the local address. The value ends before `right`.
+fn extra_row(canvas: &Canvas<'_>, name: &str, value: &str, right: f32) -> Rect {
+    let center = canvas.y + 7.0;
+    let label = canvas.text(
+        pos2(canvas.left() + 20.0, center),
+        Align2::LEFT_CENTER,
+        name,
+        data_font(text::TABLE),
+        canvas.p.text_secondary,
+    );
+    let left = label.right() + space::SM;
+    let value = canvas.clipped(
+        pos2(left, center),
+        right - left,
+        value,
+        data_font(text::TABLE),
+        canvas.p.text,
+    );
+    label.union(value)
+}
+
+fn public_address_row(canvas: &mut Canvas<'_>, address: &Reading<String>, hidden: bool) {
+    let (value, hint) = match address {
+        _ if hidden => ("Hidden", None),
+        Reading::Available(address) => (address.as_str(), None),
+        Reading::Unavailable(reason) => {
+            (content::short_reason(reason.kind), reason.detail.as_deref())
+        }
+    };
+    let area = extra_row(canvas, "Public IP", value, canvas.right());
+    let response = canvas.describe(area, "public address", &format!("Public IP {value}"));
+    if let Some(hint) = hint {
+        response.on_hover_text(hint);
+    }
+    canvas.y += EXTRA_ROW_HEIGHT;
+}
+
+fn speed_test_row(canvas: &mut Canvas<'_>, shared: &mut Shared<'_>) {
+    let inputs = shared.inputs;
+    let units = inputs.settings.units;
+    let Some((value, age)) = content::speed_test(inputs.speed_test, inputs.now, units) else {
+        return;
+    };
+    let end = pos2(canvas.right(), canvas.y + 7.0);
+    let right = if inputs.speed_test.running.is_some() {
+        let stop = canvas.link(end, "Stop");
+        if stop.clicked() {
+            shared.actions.push(Action::StopSpeedTest);
+        }
+        stop.rect
+    } else {
+        canvas.text(
+            end,
+            Align2::RIGHT_CENTER,
+            &age,
+            data_font(text::TABLE),
+            canvas.p.text_secondary,
+        )
+    };
+    let area = extra_row(canvas, "Speed test", &value, right.left() - space::SM);
+    let spoken = format!("Speed test, {value} {age}");
+    canvas
+        .describe(area, "speed test", spoken.trim_end())
+        .on_hover_text(&value);
+    canvas.y += EXTRA_ROW_HEIGHT;
 }
 
 /// Draws the table for now or for the selected moment. Returns the footer that explains it.

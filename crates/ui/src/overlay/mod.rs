@@ -23,6 +23,7 @@ use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{Demand, DemandGuard, Snapshot, SourceId, Timestamp, Topic};
 use slothbar_theme::tokens::overlay as tokens;
 use slothbar_theme::{Density, Mode};
@@ -74,6 +75,8 @@ pub struct Inputs<'a> {
     pub catalog: Option<&'a dyn AppCatalog>,
     /// Traffic totals from the database.
     pub usage: &'a DataUsage,
+    /// The running or the latest speed test.
+    pub speed_test: &'a SpeedTestStatus,
 }
 
 /// Something the user asked for that the application has to do.
@@ -85,8 +88,12 @@ pub enum Action {
     OpenUsageHistory,
     /// Let the user choose which adapter is measured.
     ChooseAdapter,
-    /// Offer a speed test. It moves a lot of data, so ask before starting it.
-    OpenSpeedTest,
+    /// Let the user choose a server for speed tests. Sent only while there is none.
+    SetUpSpeedTest,
+    /// Start a speed test. The user saw how much data it may use.
+    StartSpeedTest,
+    /// End the running speed test.
+    StopSpeedTest,
     /// List open connections.
     OpenConnections,
     /// Set up the data limit.

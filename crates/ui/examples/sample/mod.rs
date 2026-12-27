@@ -10,7 +10,7 @@ use slothbar_core::sample::{
     GpuEngine, GpuEngineKind, GpuSample, InterfaceKind, InterfaceSample, LogicalCpu,
     MemoryPressure, MemorySample, NetworkSample, ProcessGpu, ProcessGpuTable, ProcessKey,
     ProcessNetwork, ProcessNetworkTable, ProcessRole, ProcessSample, ProcessTable,
-    ResolvedSelection, TransferRate,
+    PublicAddressSample, ResolvedSelection, TransferRate,
 };
 use slothbar_core::snapshot::Slot;
 use slothbar_core::{Snapshot, SourceId, Timestamp};
@@ -205,6 +205,15 @@ pub fn snapshot(now: Timestamp) -> Snapshot {
     snapshot.slots.gpu = good(now, gpu(seconds));
     snapshot.slots.network = good(now, network(seconds));
     snapshot.slots.adapter_details = good(now, adapters());
+    snapshot.slots.public_address = good(
+        now,
+        PublicAddressSample {
+            v4: Reading::Available([203, 0, 113, 7].into()),
+            v6: Reading::unsupported(),
+            checked_at: Some(now.unix_millis),
+            change: None,
+        },
+    );
     let (processes, gpu, network) = processes(seconds);
     snapshot.slots.processes = good(now, processes);
     snapshot.slots.process_gpu = good(now, gpu);

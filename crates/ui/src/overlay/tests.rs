@@ -10,7 +10,10 @@ use slothbar_core::apps::{AppCatalog, AppDetails, AppIcon};
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
-use slothbar_core::settings::Settings;
+use slothbar_core::settings::{Settings, SpeedTestServer};
+use slothbar_core::speed::{
+    SpeedTestPhase, SpeedTestProgress, SpeedTestResult, SpeedTestStatus, SpeedTestTrigger,
+};
 use slothbar_core::{
     Demand, ObservationSink, Payload, Reading, Snapshot, Timestamp, Topic, Update,
 };
@@ -36,6 +39,7 @@ struct Screen {
     settings: Settings,
     activity: Option<ActivityLog>,
     catalog: Option<Box<dyn AppCatalog>>,
+    speed_test: SpeedTestStatus,
     snapshot: Snapshot,
     now: Timestamp,
     actions: Vec<Action>,
@@ -57,6 +61,7 @@ impl Screen {
             settings: Settings::default(),
             activity: None,
             catalog: None,
+            speed_test: SpeedTestStatus::default(),
             snapshot: sample::snapshot(now),
             now,
             actions: Vec::new(),
@@ -117,6 +122,7 @@ impl Screen {
             activity: self.activity.as_ref(),
             catalog: self.catalog.as_deref(),
             usage: &usage,
+            speed_test: &self.speed_test,
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
         let mut output = self.ctx.run_ui(input, |ui| {
@@ -736,13 +742,84 @@ fn privacy_mode_hides_addresses() {
 }
 
 #[test]
+fn the_public_address_is_shown_only_if_it_is_looked_up() {
+    let mut screen = Screen::open(Metric::Download);
+    assert!(!screen.shows("Public IP"));
+
+    screen.settings.public_address.enabled = true;
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Public IP 203.0.113.7"),
+        "{:#?}",
+        screen.labels()
+    );
+
+    screen.settings.privacy_mode = true;
+    screen.frame(Vec::new());
+    assert!(screen.shows("Public IP Hidden"));
+    assert!(!screen.shows("203.0.113"), "{:#?}", screen.labels());
+}
+
+#[test]
+fn a_speed_test_runs_only_after_a_server_was_chosen_and_the_limit_was_shown() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.settings.speed_test.server = Some(SpeedTestServer::MLab);
+    screen.click("More actions");
+    screen.frame(Vec::new());
+    assert!(!screen.actions.contains(&Action::StartSpeedTest));
+    screen.click("Speed test, uses up to 500 MB");
+    assert!(screen.actions.contains(&Action::StartSpeedTest));
+
+    screen.speed_test.running = Some(SpeedTestProgress {
+        trigger: SpeedTestTrigger::Manual,
+        phase: SpeedTestPhase::Upload,
+        bits_per_second: Some(18_200_000.0),
+        received: 0,
+        transmitted: 0,
+    });
+    screen.frame(Vec::new());
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Speed test, Upload 18.2 Mbps"),
+        "{:#?}",
+        screen.labels()
+    );
+    screen.click("Stop");
+    assert!(screen.actions.contains(&Action::StopSpeedTest));
+
+    screen.speed_test = SpeedTestStatus {
+        latest: Some(SpeedTestResult {
+            finished_at: screen.now.unix_millis - 120_000,
+            trigger: SpeedTestTrigger::Manual,
+            server: "M-Lab".to_owned(),
+            download: Reading::Available(93_400_000.0),
+            upload: Reading::Available(18_200_000.0),
+            latency_millis: Reading::Available(12.0),
+            received: 0,
+            transmitted: 0,
+            limited: false,
+        }),
+        ..SpeedTestStatus::default()
+    };
+    screen.frame(Vec::new());
+    assert!(
+        screen.shows("Speed test, ↓ 93.4 Mbps  ↑ 18.2 Mbps  12 ms 2 min ago"),
+        "{:#?}",
+        screen.labels()
+    );
+    // An old result says little about the connection now.
+    screen.advance(2 * 60 * 60, |_| {});
+    assert!(!screen.shows("93.4 Mbps"));
+}
+
+#[test]
 fn quick_actions_of_the_network_overlay_reach_the_application() {
     for (name, action) in [
         ("Usage history", Action::OpenUsageHistory),
         ("Choose adapter", Action::ChooseAdapter),
         ("Active connections", Action::OpenConnections),
         ("Data limit", Action::OpenQuota),
-        ("Speed test", Action::OpenSpeedTest),
+        ("Set up speed test", Action::SetUpSpeedTest),
     ] {
         let mut screen = Screen::open(Metric::Download);
         screen.click("More actions");

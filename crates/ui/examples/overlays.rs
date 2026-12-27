@@ -15,6 +15,7 @@ use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::OverlaySettings;
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::{SpeedTestPhase, SpeedTestProgress, SpeedTestStatus, SpeedTestTrigger};
 use slothbar_core::{Demand, Payload, Reading, Topic, Update};
 use slothbar_theme::tokens::overlay;
 use slothbar_theme::{Density, Mode};
@@ -27,6 +28,7 @@ struct Demo {
     overlays: Overlays,
     activity: ActivityLog,
     usage: DataUsage,
+    speed_test: SpeedTestStatus,
     started: Instant,
     recorded: u64,
 }
@@ -131,6 +133,7 @@ impl eframe::App for Demo {
                 activity: Some(&self.activity),
                 catalog: None,
                 usage: &self.usage,
+                speed_test: &self.speed_test,
             },
         );
         for action in actions {
@@ -185,10 +188,11 @@ fn main() -> eframe::Result {
         Box::new(move |creation| {
             slothbar_theme::install_fonts(&creation.egui_ctx);
             slothbar_theme::apply(&creation.egui_ctx, mode, Density::Compact, false);
-            let settings = Settings {
+            let mut settings = Settings {
                 application_history: true,
                 ..Settings::default()
             };
+            settings.public_address.enabled = true;
             let mut overlays = Overlays::new(Demand::default(), OverlaySettings::default());
             let mut left = 10.0;
             for view in &chosen {
@@ -226,6 +230,16 @@ fn main() -> eframe::Result {
                     period: Reading::Available(375_000_000_000),
                     period_name: "December".to_owned(),
                     quota_left: Reading::Available(125_000_000_000),
+                },
+                speed_test: SpeedTestStatus {
+                    running: Some(SpeedTestProgress {
+                        trigger: SpeedTestTrigger::Manual,
+                        phase: SpeedTestPhase::Download,
+                        bits_per_second: Some(93_400_000.0),
+                        received: 0,
+                        transmitted: 0,
+                    }),
+                    ..SpeedTestStatus::default()
                 },
                 started: Instant::now(),
                 recorded: 0,

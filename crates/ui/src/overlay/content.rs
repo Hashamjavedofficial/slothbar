@@ -9,6 +9,7 @@ use slothbar_core::sample::{
     MemoryPressure, MemorySample, NetworkSample, TransferRate,
 };
 use slothbar_core::settings::Settings;
+use slothbar_core::speed::{SpeedTestPhase, SpeedTestStatus};
 use slothbar_core::units::{RateUnit, UnitFormat};
 use slothbar_core::{
     Reading, Slot, Snapshot, SourceId, Timestamp, Topic, Unavailable, UnavailableKind,
@@ -66,7 +67,7 @@ impl Fact {
 /// Stands for a value that this computer does not report. The tooltip says why.
 pub(crate) const MISSING: &str = "–";
 
-const fn short_reason(kind: UnavailableKind) -> &'static str {
+pub(crate) const fn short_reason(kind: UnavailableKind) -> &'static str {
     match kind {
         UnavailableKind::Pending => "…",
         UnavailableKind::Disabled => "Off",
@@ -117,7 +118,9 @@ pub(crate) enum Detail {
     Connection {
         icon: Icon,
         address: Reading<String>,
-        /// Whether privacy mode hides the address.
+        /// The address that others see, if the user turned the lookup on.
+        public_address: Option<Reading<String>>,
+        /// Whether privacy mode hides the addresses.
         hidden: bool,
         right: String,
     },
@@ -804,11 +807,79 @@ fn connection(
         Detail::Connection {
             icon: adapter_icon(interface.kind),
             address,
+            public_address: public_address(snapshot, now, settings),
             hidden: settings.privacy_mode,
             right: right.join("   "),
         },
         adapter_icon(interface.kind),
     )
+}
+
+/// The IPv4 address, or the IPv6 address of a connection that has only that.
+fn public_address(
+    snapshot: &Snapshot,
+    now: Timestamp,
+    settings: &Settings,
+) -> Option<Reading<String>> {
+    if !settings.public_address.enabled {
+        return None;
+    }
+    let max_age = settings.sampling.max_age(Topic::PublicAddress);
+    Some(match snapshot.public_address.fresh(now, max_age) {
+        Reading::Available(sample) => match (&sample.v4, &sample.v6) {
+            (Reading::Unavailable(_), Reading::Available(v6)) => Reading::Available(v6.to_string()),
+            (v4, _) => v4.clone().map(|v4| v4.to_string()),
+        },
+        Reading::Unavailable(reason) => reason.into(),
+    })
+}
+
+/// What to say about speed tests: the running one, why the last one failed, or a recent result.
+/// The second text is its age.
+pub(crate) fn speed_test(
+    status: &SpeedTestStatus,
+    now: Timestamp,
+    units: UnitFormat,
+) -> Option<(String, String)> {
+    const RECENT: Duration = Duration::from_secs(60 * 60);
+    let rate = |bits_per_second: f64| units.rate(bits_per_second / 8.0);
+    if let Some(running) = &status.running {
+        let step = match running.phase {
+            SpeedTestPhase::Connecting => "Connecting",
+            SpeedTestPhase::Download => "Download",
+            SpeedTestPhase::Upload => "Upload",
+        };
+        let speed = running.bits_per_second.map(rate).unwrap_or_default();
+        return Some((
+            format!("{step} {speed}").trim_end().to_owned(),
+            String::new(),
+        ));
+    }
+    if let Some(problem) = &status.problem {
+        let detail = problem.detail.as_deref().unwrap_or("No result");
+        return Some((detail.to_owned(), String::new()));
+    }
+    let latest = status.latest.as_ref()?;
+    let age = u64::try_from(now.unix_millis.saturating_sub(latest.finished_at)).unwrap_or(0);
+    let age = Duration::from_millis(age);
+    if age > RECENT {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for (arrow, speed) in [("↓", &latest.download), ("↑", &latest.upload)] {
+        if let Reading::Available(speed) = speed {
+            parts.push(format!("{arrow} {}", rate(*speed)));
+        }
+    }
+    if let Reading::Available(latency) = latest.latency_millis {
+        parts.push(format!("{latency:.0} ms"));
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    // The data limit ended it before the speed had settled.
+    let rough = if latest.limited { "Roughly " } else { "" };
+    Some((format!("{rough}{}", parts.join("  ")), age_text(age)))
 }
 
 /// Link speed in the units that adapters are sold with, whatever the user chose for transfers.
