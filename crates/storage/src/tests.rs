@@ -15,7 +15,7 @@ use slothbar_core::sample::{
 use slothbar_core::speed::{SpeedTestResult, SpeedTestTrigger};
 use slothbar_core::usage::Retention;
 use slothbar_core::{
-    CounterStep, ObservationSink, Payload, Reading, SessionId, SourceId, Timestamp, Update,
+    CounterStep, ObservationSink, Payload, Reading, SessionId, SourceId, Timestamp, Update, Uptime,
 };
 use slothbar_notifications::{AlertKey, Ledger};
 use tempfile::TempDir;
@@ -307,13 +307,21 @@ fn metrics_keep_a_time_weighted_average_and_their_extremes() {
 fn time_asleep_and_time_without_slothbar_are_told_apart() {
     let (_directory, path) = folder();
     let awake = Arc::new(AtomicU64::new(1000));
+    let asleep = Arc::new(AtomicU64::new(0));
     let start = |session| {
-        let awake = Arc::clone(&awake);
+        let (awake, asleep) = (Arc::clone(&awake), Arc::clone(&asleep));
         Recorder::with_options(
             History::open(&path).expect("opens"),
             SessionId(session),
             RecorderOptions::default(),
-            move || Some(Duration::from_secs(awake.load(Ordering::SeqCst))),
+            move || {
+                let awake = Duration::from_secs(awake.load(Ordering::SeqCst));
+                let asleep = Duration::from_secs(asleep.load(Ordering::SeqCst));
+                Some(Uptime {
+                    awake,
+                    total: awake + asleep,
+                })
+            },
         )
     };
     let mut first = start(1);
@@ -321,6 +329,7 @@ fn time_asleep_and_time_without_slothbar_are_told_apart() {
         first.observe(&network(second, 1)).expect("records");
     }
     // Asleep for an hour while running.
+    asleep.fetch_add(3601, Ordering::SeqCst);
     for second in 3630..3640 {
         first.observe(&network(second, 1)).expect("records");
     }

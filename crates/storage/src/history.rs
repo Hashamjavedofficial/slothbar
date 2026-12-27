@@ -229,7 +229,10 @@ impl History {
         write_activity(&transaction, &batch.activity)?;
         {
             let mut span = transaction.prepare_cached(
-                "INSERT OR REPLACE INTO span (kind, start_ms, end_ms) VALUES (?1, ?2, ?3)",
+                // A stretch only grows. One that was cut short by a deletion can start where a
+                // longer one does.
+                "INSERT INTO span (kind, start_ms, end_ms) VALUES (?1, ?2, ?3)
+                 ON CONFLICT DO UPDATE SET end_ms = max(end_ms, excluded.end_ms)",
             )?;
             for row in &batch.spans {
                 span.execute(params![row.kind.code(), row.start, row.end])?;
@@ -325,6 +328,27 @@ impl History {
                 key.period_start,
                 key.threshold
             ])?)
+    }
+
+    pub(crate) fn set_reported_until(&self, until: i64) -> Result<(), StorageError> {
+        self.remember("reported_until", until)
+    }
+
+    /// Every alert that was delivered.
+    pub(crate) fn alerts(&self) -> Result<Vec<AlertKey>, StorageError> {
+        self.connection
+            .prepare("SELECT rule, source, period_start, threshold FROM alert")?
+            .query_map([], |row| {
+                let source: String = row.get(1)?;
+                Ok(AlertKey {
+                    rule: row.get(0)?,
+                    source: (!source.is_empty()).then(|| SourceId::new(source)),
+                    period_start: row.get(2)?,
+                    threshold: row.get(3)?,
+                })
+            })?
+            .map(|key| Ok(key?))
+            .collect()
     }
 
     pub(crate) fn remember_alerts(&mut self, keys: &[AlertKey]) -> Result<(), StorageError> {

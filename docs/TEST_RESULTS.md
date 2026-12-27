@@ -80,6 +80,33 @@ The tests cover a restart, a speed that was not measured, a full disk, deletion 
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
 
+## 27 December 2026, second check of the overlays by hand
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display at 100% scaling), release builds of commits ce937f9 and 3f24fdc with live readings:
+
+| Check | Result |
+|---|---|
+| Escape in the inspector | Closes only the inspector. The overlay has the focus, and its list keeps the selected row |
+| Arrow keys and Enter right after opening | Select a row and open its inspector |
+| Moving and resizing an overlay that is not pinned, then clicking a button | It stays open, and the first click counts |
+| Pin and close buttons | Work at the first click |
+| Floating widget at mid-height, near the right and near the left edge | The overlay opens beside it and covers nothing of it |
+| A past moment in the CPU, RAM and network overlays | Current values are hidden, apart from the labelled "Now" |
+| CPU, RAM and network at 340 points | No overlapping text |
+| Usage history and data limit in the menu | Open the reports page and the data plan settings |
+| Public address from a service that does not answer | "Error", with the reason in the tooltip |
+| Speed test against a small server on the same computer that takes 50 Mbit/s | Progress, result and Stop work. 50.0 Mbit/s down, but see below for up |
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape while the menu of the network overlay is open closes the overlay too | Only the menu closes |
+| Typing fast right after opening loses the second letter, "xvfb" becomes "xfb" (12 ms between keys, not at 60 ms) | Every letter arrives |
+| The speed test shows 39.7 to 40.8 Mbit/s up, in three runs, while the server receives a steady 50 Mbit/s | About 50 Mbit/s |
+
+**Not tested:** Windows, a second display, the public address services on the internet, and pictures of the GPU overlay with a real GPU.
+
 ## 27 December 2026, overlay corrections after the independent check
 
 **Linux x64** (virtual machine, Openbox, sample data), by the author of the overlays. The independent check has not been repeated yet.
@@ -152,7 +179,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 |---|---|
 | Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
 | Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
-| `cargo deny check` | Passed. Three of the four exceptions no longer matched anything and are removed |
+| `cargo deny check` | Passed, with four [exceptions](KNOWN_ISSUES.md#accepted-advisory) |
 | System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
 | The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
 | No network at all, quality checks on | Keeps running and says that no network is connected |
@@ -186,23 +213,14 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
 
-**Found and not fixed yet:**
-
-| Fault | Effect |
-|---|---|
-| A clock at least ten years ahead for over ten minutes | All history is deleted |
-| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
-| A second damaged database | It replaces the first one that was set aside |
-| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
-| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
-| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
-| Restoring a backup from before an alert | The alert appears again |
-| Two reports on different plans for the same period and folder | The second overwrites the first |
-| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
-| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
-| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
-
 **Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup. Two copies could count the same traffic if `instance.sock` was missing. Signing out on Linux lost up to a minute.
+
+- **Wrong clocks:** a clock ten years ahead deleted all history after ten minutes. A corrected date counted as time without power. Deleting older history could make the rest look unmeasured after the clock was set back.
+- **Copies:** a second restore or a second damaged database replaced the copy of the first. Restoring an older backup repeated alerts.
+- **Start:** with a full disk nothing was recorded until the next start. With a mistake in `settings.toml`, the default retention was applied to history that the user wanted to keep.
+- **Reports:** a report on another plan overwrote one for the same period. After a long break only the latest 12 were written, without a message. A new time zone was used only after a restart.
+
+These corrections were checked with the tests that showed the faults, and in the release window with a file system that was really full.
 
 **Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
