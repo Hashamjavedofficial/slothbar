@@ -19,6 +19,7 @@ pub mod reading;
 pub mod sample;
 pub mod sampling;
 pub mod settings;
+pub mod shortcut;
 pub mod snapshot;
 pub mod source;
 pub mod speed;

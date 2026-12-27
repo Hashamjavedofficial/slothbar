@@ -13,6 +13,7 @@ mod tray;
 use std::path::Path;
 
 use crate::autostart::Autostart;
+use crate::shortcut::ShortcutListener;
 use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError};
@@ -39,6 +40,11 @@ pub(crate) fn create_strip(
     _: Wake,
 ) -> Result<Box<dyn Strip>, ShellError> {
     Err(ShellError::Unsupported("a strip on the panel"))
+}
+
+/// Not built yet.
+pub(crate) fn listen_for_shortcuts(_: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
+    Err(ShellError::Unsupported("shortcuts that work everywhere"))
 }
 
 /// Panels do not say which colors they use.

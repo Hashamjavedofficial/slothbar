@@ -11,13 +11,14 @@ pub mod end;
 pub mod geometry;
 pub mod instance;
 pub mod notification;
+pub mod shortcut;
 pub mod strip;
 pub mod surface;
 pub mod tray;
 
 #[cfg(any(target_os = "macos", all(test, unix)))]
 mod launch_agent;
-// Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance`,
+// Each module provides `shell`, `create_tray`, `create_strip`, `listen_for_shortcuts`, `autostart`, `claim_instance`,
 // `notify`, `prepare_process` and `taskbar_theme`.
 #[cfg(windows)]
 #[path = "windows/mod.rs"]

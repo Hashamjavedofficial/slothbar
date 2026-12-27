@@ -680,12 +680,53 @@ impl StripHost {
         }
     }
 
-    fn activate(&mut self, window: HWND, metric: Metric) {
+    /// Remembers which program to go back to.
+    fn note_focus(&mut self) {
         // SAFETY: the function has no requirements.
         let active = unsafe { GetForegroundWindow() };
         if !is_own_overlay(active) {
             self.focus_before = active;
         }
+    }
+
+    /// Moves the keyboard to the first metric, or back if it is on the strip already. Returns
+    /// whether there was a metric to move to.
+    pub(super) fn focus_by_shortcut(&mut self) -> bool {
+        self.note_focus();
+        // SAFETY: the function has no requirements.
+        let active = unsafe { GetForegroundWindow() };
+        if self.surfaces.iter().any(|surface| surface.window == active) {
+            self.return_focus();
+            return true;
+        }
+        let first = self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.shown)
+            .find_map(|surface| Some((surface.window, surface.targets.first()?.metric)));
+        if let Some((window, metric)) = first {
+            self.focus(window, metric);
+        }
+        first.is_some()
+    }
+
+    /// Does the same as a click on a metric. Returns whether it is on the desktop.
+    pub(super) fn open_by_shortcut(&mut self, metric: Metric) -> bool {
+        self.note_focus();
+        let window = self
+            .surfaces
+            .iter()
+            .filter(|surface| surface.shown)
+            .find(|surface| surface.targets.iter().any(|target| target.metric == metric))
+            .map(|surface| surface.window);
+        if let Some(window) = window {
+            self.activate(window, metric);
+        }
+        window.is_some()
+    }
+
+    fn activate(&mut self, window: HWND, metric: Metric) {
+        self.note_focus();
         let Some(surface) = self
             .surfaces
             .iter()
