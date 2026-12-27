@@ -56,20 +56,23 @@ fn states() -> [(&'static str, Interaction); 4] {
     ]
 }
 
-fn panel(mode: Mode) -> StripStyle {
-    // Two pixels per point leave a pixel of pure text color in every stroke.
-    StripStyle::floating(&Layout::default(), *mode.palette(), 2.0)
+fn panel(mode: Mode, scale: f32) -> StripStyle {
+    let mut layout = Layout::default();
+    layout.floating.arrangement = Arrangement::Horizontal;
+    layout.floating.opacity = 100;
+    StripStyle::floating(&layout, *mode.palette(), scale)
 }
 
 #[test]
 fn labels_and_values_have_enough_contrast_in_every_state_and_theme() {
+    // Two pixels per point leave a pixel of pure text color in every stroke.
     let mut renderer = StripRenderer::new();
     for mode in MODES {
         for available in [true, false] {
             let mut shown = default_cells("24%", "32.4");
             shown[0].available = available;
             for (state, interaction) in states() {
-                let drawing = renderer.draw(&shown, Detail::Values, &panel(mode), interaction);
+                let drawing = renderer.draw(&shown, Detail::Values, &panel(mode, 2.0), interaction);
                 let (_, [x, y, width, height]) = drawing.targets[0];
                 // Leave out the bar and the focus ring at the edge.
                 let inset = 8;
@@ -98,7 +101,7 @@ fn every_state_looks_different_in_every_theme() {
     let mut same = Vec::new();
     for mode in MODES {
         let drawings = states().map(|(state, interaction)| {
-            let drawing = renderer.draw(&shown, Detail::Values, &panel(mode), interaction);
+            let drawing = renderer.draw(&shown, Detail::Values, &panel(mode, 2.0), interaction);
             (state, drawing.pixels)
         });
         for (index, (state, pixels)) in drawings.iter().enumerate() {
@@ -129,10 +132,8 @@ fn numbers_in_a_row_share_a_baseline_at_every_scale() {
             None,
         ),
     ];
-    let mut layout = Layout::default();
-    layout.floating.arrangement = Arrangement::Horizontal;
     for scale in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0] {
-        let style = StripStyle::floating(&layout, *Mode::Dark.palette(), scale);
+        let style = panel(Mode::Dark, scale);
         let drawing = renderer.draw(&shown, Detail::Values, &style, Interaction::default());
         let lowest = |[x, y, width, height]: [i32; 4]| {
             (y..y + height)

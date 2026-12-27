@@ -24,6 +24,8 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 ## 27 December 2026, independent check of the strip, tray, overlays and inspector
 
+The programs were built from commit 0d6c6f5, and the automatic tests ran on commit 2e06b0a.
+
 **Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), release build with live readings:
 
 | Check | Result |
@@ -48,7 +50,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 | Dragging the floating widget, also past the edge of the display | Stayed on the display. Same place after a restart |
 | Menu: pause, resume, quit | Worked. Paused metrics show a dash. Quit took about 0.2 seconds |
 
-`cargo test --workspace`: 333 passed, 0 failed, 2 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
+`cargo test --workspace`: 414 passed, 0 failed, 3 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
 
 **Found and not fixed yet:**
 
@@ -65,7 +67,7 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
 
-**Not tested:** Windows itself. That includes the first usable preview on a real taskbar, real transparency, several displays, mixed scaling, the high contrast mode of Windows, a screen reader, touch and Alt+Tab.
+**Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
 
 ## 27 December 2026, independent accuracy check
 
