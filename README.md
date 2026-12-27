@@ -24,6 +24,7 @@ cargo run --release -p slothbar            # the window
 cargo run --release -p slothbar-cli -- capabilities
 cargo run --release -p slothbar-cli -- sample cpu memory network
 cargo run --release -p slothbar-cli -- stream network --count 5
+cargo run --release -p slothbar-cli -- quality    # contacts other computers
 ```
 
 The command line tool prints JSON. It uses the same engine as the window.
@@ -38,7 +39,7 @@ The command line tool prints JSON. It uses the same engine as the window.
 
 The window reads `settings.toml` from that folder if it exists, and saves network totals per minute in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
 
-SlothBar makes no network connections. [Security and privacy](SECURITY.md) has the details.
+SlothBar makes no network connections unless you turn on its internet quality checks. [Security and privacy](SECURITY.md) has the details.
 
 ## Contributing
 

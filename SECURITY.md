@@ -17,13 +17,24 @@ Both files are in a [folder on your computer](README.md#settings-and-data). Hist
 
 Process names, processor use and memory use are held in memory and never saved. Command lines, file paths and network contents are not read.
 
+Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. They are never saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details` or `connections`, so check its output before you share it.
+
 ## Connections
 
-| Connection | Purpose | When |
-|---|---|---|
-| None | — | — |
+SlothBar contacts nobody unless you turn on the internet quality checks (`quality.enabled` in `settings.toml`, or `slothbar-cli quality`). They are off by default. While they are on, each round makes these connections:
 
-Any future connection will be off until you turn it on, and will be listed here.
+| Destination | What is sent | Purpose |
+|---|---|---|
+| Your targets, up to five. Default: `1.1.1.1` (Cloudflare), `8.8.8.8` (Google) and `9.9.9.9` (Quad9) | Up to three pings with a fixed 32-byte text. For a target with a port, up to three TCP connections that are closed at once | Latency, jitter, packet loss and outages |
+| Your gateway, usually your router | One or two pings | Tells a local problem from an internet problem |
+| The name servers your system already uses | One query for `example.com`, or for the name you set. If they do not answer, the same lookup through the system | Name resolution time |
+| Name lookup through your system | The host name of a target that you entered as a name | Finds its address |
+
+A round runs every 10 seconds, or every 20 in Maximum efficiency mode, and three seconds after a failed one. With the default targets a round transfers about 1.5 KB in both directions, or roughly 13 MB a day. The checks also run while no window shows them, because an outage would otherwise go unnoticed.
+
+As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Results stay in memory.
+
+Any other connection that is added will be off until you turn it on, and will be listed here.
 
 ## Permissions
 
