@@ -242,6 +242,8 @@ impl ActivityRecorder {
                 .then(a.process.cmp(&b.process))
         });
         let omitted = keep_busiest(&mut rows, self.log.limits.rows);
+        // The record is kept for an hour, and the room for the other processes with it.
+        rows.shrink_to_fit();
         ActivitySample {
             at,
             covers: Duration::ZERO,
@@ -401,6 +403,7 @@ mod tests {
             .expect("has a sample");
         assert_eq!(latest.rows.len(), 4);
         assert_eq!(latest.omitted.processes, 46);
+        assert!(latest.rows.capacity() < 2 * latest.rows.len());
         assert!((latest.omitted.cpu - 46.0).abs() < 0.01);
     }
 

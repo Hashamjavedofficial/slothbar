@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 use crate::collector::Topic;
 use crate::sampling::SamplingPolicy;
 
+/// The least time between two measurements when a view closes and opens again.
+const RESUME_GAP: Duration = Duration::from_millis(500);
+
 #[derive(Debug, Default)]
 struct State {
     consumers: BTreeMap<Topic, usize>,
@@ -90,7 +93,8 @@ impl Demand {
     /// Blocks until `topic` is due, no longer needed, or the engine stops.
     ///
     /// `active` says whether the worker is running rather than already suspended, so that a
-    /// suspended worker sleeps here without waking. `warm_up` shortens one interval.
+    /// suspended worker sleeps here without waking. `warm_up` shortens one interval. A worker that
+    /// resumes has nothing recent to show, so it waits only for [`RESUME_GAP`].
     pub(crate) fn wait(
         &self,
         topic: Topic,
@@ -118,7 +122,8 @@ impl Demand {
             }
             let remaining = last_start.map_or(Duration::ZERO, |start| {
                 let interval = state.policy.interval(topic, state.on_battery);
-                warm_up
+                let shorter = if active { warm_up } else { Some(RESUME_GAP) };
+                shorter
                     .map_or(interval, |delay| delay.min(interval))
                     .saturating_sub(start.elapsed())
             });
