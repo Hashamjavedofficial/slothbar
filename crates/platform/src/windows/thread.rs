@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
@@ -52,6 +53,8 @@ pub(super) const TIMER_TRAY: usize = 3;
 
 /// How long the rest of the application may take to save its data when the session ends.
 const SESSION_END_LIMIT: Duration = Duration::from_secs(4);
+/// The session is ending, so this thread keeps Windows waiting while the application saves.
+static SESSION_ENDING: AtomicBool = AtomicBool::new(false);
 
 pub(super) enum Command {
     AddTray(TrayState, Arc<TrayShared>),
@@ -75,6 +78,9 @@ pub(super) struct ShellThread {
     commands: Arc<Mutex<VecDeque<Command>>>,
     thread: Option<JoinHandle<()>>,
 }
+
+/// Time between two looks at whether the thread has stopped.
+const STOP_CHECK: Duration = Duration::from_millis(5);
 
 static SHARED: Mutex<Weak<ShellThread>> = Mutex::new(Weak::new());
 static EVENTS: Mutex<Vec<ShellEvent>> = Mutex::new(Vec::new());
@@ -158,8 +164,17 @@ pub(super) fn running() -> Option<Arc<ShellThread>> {
 impl Drop for ShellThread {
     fn drop(&mut self) {
         self.send(Command::Stop);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        // When the session ends, the thread goes on until the process does. Waiting for it would
+        // leave no time to save anything. The session can also end during this wait.
+        while !SESSION_ENDING.load(Ordering::Acquire) {
+            if thread.is_finished() {
+                let _ = thread.join();
+                return;
+            }
+            std::thread::sleep(STOP_CHECK);
         }
     }
 }
@@ -401,6 +416,7 @@ fn run_commands() {
 /// Asks the application to quit and gives it time to save. Windows ends the process as soon as
 /// this returns.
 fn end_session() {
+    SESSION_ENDING.store(true, Ordering::Release);
     with_state(|state| {
         if let Some(tray) = &state.tray {
             tray.quit();
@@ -419,7 +435,8 @@ fn end_session() {
             );
             while PeekMessageW(&raw mut message, None, 0, 0, PM_REMOVE).as_bool() {
                 if message.message == WM_QUIT {
-                    // The application has dropped everything. It exits by itself.
+                    // The strip and the tray icon are gone. The application is saving, and the end
+                    // of its process ends this wait.
                     PostQuitMessage(0);
                     std::thread::sleep(left);
                     return;
@@ -435,4 +452,23 @@ pub(super) fn register(class: &WNDCLASSW) -> PCWSTR {
     // SAFETY: the caller passes static strings and a procedure that is never unloaded.
     unsafe { RegisterClassW(class) };
     class.lpszClassName
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::SendNotifyMessageW;
+
+    use super::*;
+
+    #[test]
+    fn the_end_of_the_session_does_not_hold_up_saving() {
+        let thread = ShellThread::start().expect("a shell thread");
+        let window = HWND(thread.controller as *mut _);
+        // SAFETY: the window is open, and this does not wait for an answer.
+        unsafe { SendNotifyMessageW(window, WM_ENDSESSION, WPARAM(1), LPARAM(0)) }
+            .expect("the message is sent");
+        let started = Instant::now();
+        drop(thread);
+        assert!(started.elapsed() < SESSION_END_LIMIT / 4);
+    }
 }
