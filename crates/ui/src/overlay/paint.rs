@@ -169,8 +169,9 @@ impl Canvas<'_> {
             .layout_no_wrap(text.to_owned(), font, color)
     }
 
-    /// A one-line message with an icon, such as a warning about old data.
-    pub fn notice_line(&mut self, notice: &Notice) {
+    /// A one-line message with an icon, such as a warning about old data. `remedy` names a link at
+    /// its end, which is returned.
+    pub fn notice_line(&mut self, notice: &Notice, remedy: Option<&str>) -> Option<Response> {
         let center = self.y + 10.0;
         let color = notice.level.color(self.p);
         icon(
@@ -181,10 +182,14 @@ impl Canvas<'_> {
             color,
         );
         let left = self.left() + 20.0;
-        let row = Rect::from_min_max(pos2(self.left(), self.y), pos2(self.right(), self.y + 20.0));
+        let link = remedy.map(|label| self.link(pos2(self.right(), center), label));
+        let right = link
+            .as_ref()
+            .map_or(self.right(), |link| link.rect.left() - space::SM);
+        let row = Rect::from_min_max(pos2(self.left(), self.y), pos2(right, self.y + 20.0));
         self.clipped(
             pos2(left, center),
-            self.right() - left,
+            right - left,
             &notice.title,
             data_font(text::TABLE),
             self.p.text,
@@ -193,6 +198,7 @@ impl Canvas<'_> {
         self.describe(row, ("notice", &notice.title), &full)
             .on_hover_text(full);
         self.y += 24.0;
+        link
     }
 
     /// A message with an explanation, for a surface or table that has nothing else to show.

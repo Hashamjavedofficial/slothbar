@@ -447,7 +447,10 @@ fn closed_notice(
     if successor.is_some() {
         row.rect.max.x -= 130.0;
     }
-    row.notice_line(&Notice::new(Level::History, format!("Closed {ago} ago")));
+    row.notice_line(
+        &Notice::new(Level::History, format!("Closed {ago} ago")),
+        None,
+    );
     canvas.y = row.y;
     if clicked && let Some(successor) = successor {
         shared.inspect = Some(successor.root);

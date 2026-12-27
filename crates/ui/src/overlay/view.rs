@@ -13,13 +13,15 @@ use slothbar_theme::{Icon, Metric, data_font, data_strong, hang_line, icon, ui_f
 
 use super::content::{Content, Detail, Headline, columns, explain, rate_headlines};
 use super::graph::{Graph, Line, Series, graph, range_buttons, resample, round_up};
-use super::paint::{Canvas, Notice, age_text, duration_text, memory_text};
+use super::paint::{Canvas, Level, Notice, age_text, duration_text, memory_text};
 use super::table::{TableView, Totals, table};
 use super::window::{TITLE_HEIGHT, Window};
-use super::{Action, Inputs, Shared, content, past};
+use super::{Action, AppSpeeds, Inputs, Shared, content, past};
 
 const FOOTER_HEIGHT: f32 = 26.0;
 const GRAPH_HEIGHT: f32 = 76.0;
+/// Narrow enough for the smallest overlay.
+const EXPLANATION_WIDTH: f32 = 280.0;
 /// Below these heights the table would have no room, so other parts make way for it.
 const MIN_HEIGHT_FOR_GRAPH: f32 = 430.0;
 const MIN_HEIGHT_FOR_DETAIL: f32 = 500.0;
@@ -65,7 +67,9 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
         (Some(at), _) => {
             back_to_now(window, canvas, at, &content, inputs);
         }
-        (None, Some(notice)) => canvas.notice_line(notice),
+        (None, Some(notice)) => {
+            canvas.notice_line(notice, None);
+        }
         (None, None) => {}
     }
 
@@ -215,6 +219,29 @@ fn network_menu(button: &egui::Response, shared: &mut Shared<'_>) {
             if ui.button(label).clicked() {
                 shared.actions.push(action);
             }
+        }
+        if inputs.app_speeds == AppSpeeds::Measured
+            && ui.button("Stop measuring applications").clicked()
+        {
+            shared.actions.push(Action::HideAppSpeeds);
+        }
+    });
+}
+
+/// Says what the system is about to ask, and why, before it asks.
+fn app_speeds_menu(button: &egui::Response, shared: &mut Shared<'_>) {
+    egui::Popup::from_toggle_button_response(button).show(|ui| {
+        ui.set_width(EXPLANATION_WIDTH);
+        for text in [
+            "Windows tells only administrators how much each application transfers. A small \
+             helper with these rights can count it for SlothBar, and Windows asks you to allow it.",
+            "It counts bytes for each application, and nothing leaves this computer. It ends when \
+             you close this overlay. Windows asks again next time.",
+        ] {
+            ui.add(egui::Label::new(text).wrap());
+        }
+        if ui.button("Continue to the Windows prompt").clicked() {
+            shared.actions.push(Action::ShowAppSpeeds);
         }
     });
 }
@@ -1085,15 +1112,26 @@ fn applications(
                 OverlayKind::Network => app.usage.network.value().is_some(),
                 _ => true,
             });
-            if !measured {
+            let offered =
+                window.kind == OverlayKind::Network && inputs.app_speeds == AppSpeeds::Offered;
+            if !measured && !offered {
                 // A list without a single value would answer nothing.
                 canvas.y += space::MD;
                 canvas.notice_block(&notice);
                 return footer;
             }
-            canvas.notice_line(&notice);
+            let show = canvas.notice_line(&notice, offered.then_some("Show speeds"));
+            if let Some(show) = show {
+                app_speeds_menu(&show, shared);
+            }
         }
         last_row = unattributed(window.kind, inputs);
+        if window.kind == OverlayKind::Network
+            && let Some((_, table)) = &inputs.snapshot.process_network.last_good
+            && table.dropped_events > 0
+        {
+            footer = "Windows left out some transfers, so these speeds are too low".to_owned();
+        }
         shared.apps
     };
 
@@ -1219,6 +1257,13 @@ fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>) -> Option<Notice> {
             .fresh(inputs.now, max_age(Topic::ProcessGpu))
             .reason()
             .cloned(),
+        OverlayKind::Network if inputs.app_speeds == AppSpeeds::Asking => {
+            // Known at once, before the next sample repeats it.
+            return Some(
+                Notice::new(Level::Info, "Waiting for your answer to the Windows prompt")
+                    .detail("Connections are counted either way."),
+            );
+        }
         OverlayKind::Network => match snapshot
             .process_network
             .fresh(inputs.now, max_age(Topic::ProcessNetwork))
@@ -1227,7 +1272,10 @@ fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>) -> Option<Notice> {
             Reading::Available(table) => table
                 .entries
                 .iter()
-                .find_map(|entry| entry.rate.reason().cloned())
+                .map(|entry| &entry.rate)
+                // Perhaps nothing has a connection right now.
+                .chain([&table.unattributed])
+                .find_map(|rate| rate.reason().cloned())
                 .filter(|_| {
                     table
                         .entries

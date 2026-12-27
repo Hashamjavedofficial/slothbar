@@ -18,7 +18,7 @@ use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{
     Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
 };
-use slothbar_network::{Shared, SpeedTester};
+use slothbar_network::{AppTraffic, Shared, SpeedTester};
 use slothbar_notifications::Notifier;
 use slothbar_platform::autostart::{self, Autostart, AutostartState};
 use slothbar_platform::awake::uptime;
@@ -375,6 +375,11 @@ impl Background {
             self.reopening = None;
             self.use_history(path, opened);
         }
+    }
+
+    /// Speeds per application. Measuring them needs the user's permission each time.
+    pub fn app_traffic(&self) -> &AppTraffic {
+        &self.network.app_traffic
     }
 
     /// Uses and saves new settings.

@@ -4,7 +4,8 @@
 //!
 //! A view is `network`, `cpu`, `ram`, `gpu` or `inspector`. Without one, all of them open. Add
 //! `past` to select an earlier moment, `limited` for a computer that reports little, and `small`
-//! for the smallest size. `still` stops the time.
+//! for the smallest size. `still` stops the time. With `ask`, the speeds of applications need a
+//! permission, which is given four seconds after it was asked for.
 //!
 //! The windows are drawn without a graphics driver, as while the main window is closed. Add
 //! `driver` to draw them as while it is open.
@@ -23,13 +24,16 @@ use slothbar_core::speed::{SpeedTestPhase, SpeedTestProgress, SpeedTestStatus, S
 use slothbar_core::{Demand, Payload, Reading, Topic, Update};
 use slothbar_theme::tokens::overlay;
 use slothbar_theme::{Density, Mode};
-use slothbar_ui::overlay::{DataUsage, Inputs, Overlays, Series};
+use slothbar_ui::overlay::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Series};
 use slothbar_window::Program;
 use winit::event_loop::EventLoop;
 
 struct Demo {
     mode: Mode,
     limited: bool,
+    /// With `ask`: when the speeds of applications were asked for.
+    ask: bool,
+    asked: Option<Instant>,
     settings: Settings,
     overlays: Overlays,
     activity: ActivityLog,
@@ -112,8 +116,16 @@ impl Demo {
         }
         let now = sample::at(elapsed);
         let measured = sample::at(Duration::from_secs(elapsed.as_secs()));
+        let app_speeds = match self.asked {
+            _ if !self.ask => AppSpeeds::NotOffered,
+            None => AppSpeeds::Offered,
+            Some(at) if at.elapsed() < Duration::from_secs(4) => AppSpeeds::Asking,
+            Some(_) => AppSpeeds::Measured,
+        };
         let snapshot = if self.limited {
             sample::limited(measured)
+        } else if self.ask && app_speeds != AppSpeeds::Measured {
+            sample::without_app_speeds(measured)
         } else {
             sample::snapshot(measured)
         };
@@ -149,11 +161,15 @@ impl Demo {
                 catalog: None,
                 usage: &self.usage,
                 speed_test: &self.speed_test,
+                app_speeds,
             },
         );
         for action in actions {
-            if let slothbar_ui::overlay::Action::SetPrivacyMode(on) = action {
-                self.settings.privacy_mode = on;
+            match action {
+                Action::SetPrivacyMode(on) => self.settings.privacy_mode = on,
+                Action::ShowAppSpeeds => self.asked = Some(Instant::now()),
+                Action::HideAppSpeeds => self.asked = None,
+                _ => {}
             }
             println!("{action:?}");
         }
@@ -226,7 +242,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let all = !views.iter().any(|view| has(view));
     let chosen: Vec<&str> = views.into_iter().filter(|view| all || has(view)).collect();
     let (past, limited, small) = (has("past"), has("limited"), has("small"));
-    let still = has("still");
+    let (still, ask) = (has("still"), has("ask"));
     let start = move |ctx: &egui::Context| {
         slothbar_theme::install_fonts(ctx);
         slothbar_theme::apply(ctx, mode, Density::Compact, still);
@@ -264,6 +280,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         let mut demo = Demo {
             mode,
             limited,
+            ask,
+            asked: None,
             settings,
             overlays,
             activity: ActivityLog::default(),
