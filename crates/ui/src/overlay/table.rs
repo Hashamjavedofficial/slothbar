@@ -950,12 +950,9 @@ fn header(
         let id = canvas.ui.scope_id().with(("header", column));
         let response = canvas.ui.interact(cell, id, Sense::click());
         response.widget_info(|| {
-            WidgetInfo::selected(
-                Role::ColumnHeader,
-                true,
-                sorted,
-                format!("{}{direction}", spoken_title(column)),
-            )
+            // A selected state would make it a switch on Windows. The name says how it is sorted.
+            let name = format!("{}{direction}", spoken_title(column));
+            WidgetInfo::labeled(Role::ColumnHeader, true, name)
         });
         if response.has_focus() {
             focus_ring(canvas.ui.painter(), cell, p);

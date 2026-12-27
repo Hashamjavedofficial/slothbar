@@ -78,7 +78,7 @@ pub enum Ending {
     Quit,
 }
 
-/// The main window, or the invisible parent of overlays and the widget while it is closed.
+/// The main window with the overlays and the widget, or only these while it is closed.
 pub struct App {
     background: Rc<RefCell<Background>>,
     surfaces: Rc<RefCell<Surfaces>>,
@@ -102,13 +102,12 @@ pub struct App {
 impl App {
     /// Connects the window to what is already running. The window tells `ending` why it closed.
     pub fn new(
-        creation: &eframe::CreationContext<'_>,
+        context: &egui::Context,
         background: Rc<RefCell<Background>>,
         surfaces: Rc<RefCell<Surfaces>>,
         ending: Rc<RefCell<Ending>>,
         main_window: Option<Destination>,
     ) -> Self {
-        let context = &creation.egui_ctx;
         slothbar_theme::install_fonts(context);
         let window = {
             let mut background = background.borrow_mut();
@@ -150,7 +149,7 @@ impl App {
     /// Shows the main window in front.
     fn open_main(&mut self, context: &egui::Context, destination: Destination) {
         if self.hidden && !STAYS_HIDDEN {
-            // This window is only a parent, so it makes way for the real one.
+            // Another kind of window takes over.
             self.close(context, Ending::OpenMain(destination));
         } else {
             self.set_hidden(context, false);
@@ -341,8 +340,8 @@ impl App {
         }
     }
 
-    /// Keeps the overlays and the widget on screen while the main window is hidden, and closes
-    /// their parent when none is left.
+    /// Keeps the overlays and the widget on screen while there is no main window, and ends when
+    /// none is left.
     fn update_parent(&mut self, context: &egui::Context) {
         let background = self.background.borrow();
         let (widget, tray) = (widget::is_wanted(&background), background.tray_available());
@@ -367,8 +366,9 @@ impl App {
     }
 }
 
-impl eframe::App for App {
-    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+impl App {
+    /// Handles what happened since the last frame.
+    fn handle(&mut self, context: &egui::Context) {
         if self.reports_first_frame {
             // The first frame is on the screen once the second one begins.
             if context.cumulative_frame_nr() > 0 {
@@ -414,16 +414,8 @@ impl eframe::App for App {
         }
     }
 
-    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
-        // When the user signs out or quits from the Dock, macOS ends the process inside the event
-        // loop, so `main` gets no chance to save.
-        if STAYS_HIDDEN && let Ok(mut background) = self.background.try_borrow_mut() {
-            self.surfaces.borrow_mut().close_all(&mut background);
-            background.shutdown();
-        }
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+    /// Draws everything that is open.
+    fn show(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
         let shared = Rc::clone(&self.background);
         let mut background = shared.borrow_mut();
@@ -468,7 +460,7 @@ impl eframe::App for App {
             self.widget.close();
         }
         drop(background);
-        // Overlays, the widget and their invisible parent are not windows to switch to.
+        // Overlays and the widget are not windows to switch to.
         slothbar_platform::show_only_in_switcher((!self.hidden).then_some(NAME));
 
         if !actions.is_empty() || !widget_actions.is_empty() {
@@ -493,10 +485,34 @@ impl eframe::App for App {
             self.open_main(&context, destination);
         }
     }
+}
 
-    /// The parent of overlays is clear. The main window covers this color.
-    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
-        [0.0; 4]
+/// With the main window, which the graphics driver draws.
+impl eframe::App for App {
+    fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
+        self.handle(context);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        self.show(ui);
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        // When the user signs out or quits from the Dock, macOS ends the process inside the event
+        // loop, so `main` gets no chance to save.
+        if STAYS_HIDDEN && let Ok(mut background) = self.background.try_borrow_mut() {
+            self.surfaces.borrow_mut().close_all(&mut background);
+            background.shutdown();
+        }
+    }
+}
+
+/// Without the main window, only overlays and the floating widget.
+impl slothbar_window::Program for App {
+    fn frame(&mut self, ui: &mut egui::Ui) {
+        let context = ui.ctx().clone();
+        self.handle(&context);
+        self.show(ui);
     }
 }
 

@@ -25,12 +25,12 @@
 | Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
 | The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
 | The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
-| On Linux, some memory stays in use after the window closes, because the graphics libraries stay loaded | 154 MB with software drawing in a debug build, against 10 MB before a window ever opened | Measure with a graphics driver first |
+| On Linux, some memory stays in use after the main window closes, because the graphics libraries stay loaded | 124 MB with software drawing, against 23 MB before the main window opened | Measure with a graphics driver first |
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
 | The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges and a taskbar that hides itself ran only with a stand-in. After an Explorer restart the strip needed 6.4 seconds. The fix for that ran only with a stand-in too | More tests on real Windows 11 |
-| An open overlay takes about 120 MB of private memory on Windows and needs 0.13 to 0.5 seconds to open. About 20 MB stay after it closes | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Find out what the graphics driver takes, and compare other ways to draw |
+| An open overlay took about 120 MB of private memory on Windows and needed 0.13 to 0.5 seconds to open. About 20 MB stayed after it closed | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Overlays no longer load the graphics driver while the main window is closed. Measure again on real Windows |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |

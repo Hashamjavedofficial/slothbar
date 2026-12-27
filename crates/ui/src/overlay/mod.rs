@@ -364,6 +364,11 @@ impl Overlays {
         })
     }
 
+    /// Whether everything that is open was drawn in its window.
+    pub fn is_on_screen(&self) -> bool {
+        self.is_open() && self.windows.iter().all(|window| window.exists)
+    }
+
     /// Call this from `App::logic`. While the main window is hidden, nothing is drawn unless
     /// someone asks for it.
     pub fn keep_painting(&self, ctx: &egui::Context) {

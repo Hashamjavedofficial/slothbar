@@ -159,8 +159,10 @@ impl Surfaces {
             self.catalog.take();
         }
         self.mark_open(background);
-        if let Some(asked) = self.opening.take()
-            && self.is_open()
+        if !self.is_open() {
+            self.opening = None;
+        } else if self.overlays.is_on_screen()
+            && let Some(asked) = self.opening.take()
         {
             // Drawing includes showing the finished frame.
             let took = asked.elapsed();

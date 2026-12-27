@@ -8,7 +8,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** memory. The first measurement is above the 35 MB background budget, on a software renderer that inflates it. See [PERFORMANCE.md](PERFORMANCE.md).
 
-**Since then:** the Windows strip is drawn without egui, and egui draws only overlays and the dashboard, created on demand. See decision 16.
+**Since then:** the Windows strip is drawn without egui ([decision 16](#16-the-strip-is-drawn-in-software-without-egui-2026-12-27-decision-d3-provisional)), and overlays without OpenGL ([decision 29](#29-overlays-are-drawn-by-the-processor-2026-12-27-provisional)). Only the main window uses OpenGL.
 
 ## 2. `sysinfo` as the baseline collector (2026-12-27)
 
@@ -174,3 +174,15 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 - The session has a fixed name, as [Microsoft asks](https://learn.microsoft.com/windows/win32/api/evntrace/nf-evntrace-starttracew), so that a session left behind can be found and stopped. Two copies of SlothBar cannot measure at the same time.
 
 **Not proven:** real events have never been received, because that needs Windows. A test for it is part of CI on Windows, which has not run yet.
+
+## 29. Overlays are drawn by the processor (2026-12-27, provisional)
+
+**Choice:** while the main window is closed, `crates/window` shows the overlays and the floating widget. It keeps egui, turns its triangles into pixels itself and hands them to the system through `softbuffer` (MIT or Apache-2.0). `winit` and `egui-winit` were already there through eframe.
+
+**Why:** an OpenGL window loads the whole graphics driver for one small, mostly still picture. On the Linux test machine that was 97 of 120 MB. The picture stays the same: with sample data, no color differed by more than 2 of 255 from the OpenGL one, which adds a little noise on purpose.
+
+**Price:** about 900 lines to maintain, and the processor does the drawing. An overlay of ordinary size is small enough for that. The main window is not, so it keeps OpenGL.
+
+**Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe does only for the main window. That has not been tried with a screen reader.
+
+**Not proven:** the saving on real Windows, where a real graphics driver replaces the software renderer of the test machine.

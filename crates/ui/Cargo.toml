@@ -22,3 +22,5 @@ slothbar-widgets.workspace = true
 [dev-dependencies]
 eframe.workspace = true
 egui_kittest.workspace = true
+slothbar-window.workspace = true
+winit.workspace = true

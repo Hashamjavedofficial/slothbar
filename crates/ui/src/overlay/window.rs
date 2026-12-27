@@ -58,6 +58,8 @@ pub(crate) struct Window {
     /// Physical pixels per point where it should open, until it is known to be in the right place.
     place_scale: Option<f32>,
     grab: Grab,
+    /// Whether the system has created the window. The first layout can come before that.
+    pub exists: bool,
     /// When it was first drawn, in the engine's time.
     pub shown_since: Option<Timestamp>,
     opened_at: Option<f64>,
@@ -115,6 +117,7 @@ impl Window {
             opener: None,
             place_scale,
             grab: Grab::None,
+            exists: false,
             shown_since: None,
             opened_at: None,
             _demand: demand,
@@ -174,6 +177,7 @@ impl Window {
         // Asked before drawing, because a menu that Escape closes is gone afterwards.
         let menu_open = egui::Popup::is_any_open(ui.ctx());
         let separate = class != ViewportClass::EmbeddedWindow;
+        self.exists = !separate || ui.input(|input| input.viewport().title.is_some());
         if separate {
             self.track_window(ui, shared.inputs.now);
             self.correct_position(ui, shared.inputs.now);
@@ -280,6 +284,9 @@ impl Window {
     /// Starts partly visible, so that the first frame already shows the readings.
     fn fade_in(&mut self, ui: &mut Ui, reduced_motion: bool) {
         let now = ui.input(|input| input.time);
+        if !self.exists {
+            return;
+        }
         let opened_at = *self.opened_at.get_or_insert(now);
         let passed = (now - opened_at) as f32 * 1000.0 / motion_ms::OVERLAY_IN as f32;
         if !reduced_motion && passed < 1.0 {
