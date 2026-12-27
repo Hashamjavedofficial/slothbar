@@ -31,6 +31,10 @@ pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
 }
 
+/// How far before its creation the origin of a [`SystemClock`] lies. Saved history of the last day
+/// can then be placed on the monotonic time line, which has no negative times.
+const HEAD_START: Duration = Duration::from_secs(2 * 24 * 60 * 60);
+
 /// The operating system clock.
 #[derive(Debug)]
 pub struct SystemClock {
@@ -38,7 +42,8 @@ pub struct SystemClock {
 }
 
 impl SystemClock {
-    /// Creates a clock whose monotonic origin is now.
+    /// Creates a clock whose monotonic origin is two days ago, so that recent moments before
+    /// `SlothBar` started have a monotonic time too.
     #[must_use]
     pub fn new() -> Self {
         Self {
@@ -63,7 +68,7 @@ impl Clock for SystemClock {
         };
         Timestamp {
             unix_millis,
-            monotonic: self.origin.elapsed(),
+            monotonic: HEAD_START + self.origin.elapsed(),
         }
     }
 }

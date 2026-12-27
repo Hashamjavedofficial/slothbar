@@ -5,6 +5,7 @@
 //! be allowed. Nothing here may inject code into another process.
 
 pub mod autostart;
+pub mod awake;
 pub mod geometry;
 pub mod instance;
 pub mod notification;

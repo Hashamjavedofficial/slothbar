@@ -3,7 +3,8 @@ use rusqlite::Connection;
 use crate::StorageError;
 
 /// Each entry upgrades the database by one version. Never edit a released entry: add another.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE source (
         id INTEGER PRIMARY KEY,
         key TEXT NOT NULL UNIQUE,
@@ -21,18 +22,137 @@ const MIGRATIONS: &[&str] = &["
         PRIMARY KEY (source_id, minute, session)
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX traffic_minute_by_time ON traffic_minute (minute);
-"];
+",
+    // Every query names its sources, so the primary key serves it and the index only cost space.
+    "
+    DROP INDEX traffic_minute_by_time;
+    ALTER TABLE source ADD COLUMN kind TEXT NOT NULL DEFAULT 'unknown';
+    CREATE TABLE traffic_hour (
+        source_id INTEGER NOT NULL REFERENCES source (id),
+        hour INTEGER NOT NULL,
+        received INTEGER NOT NULL CHECK (received >= 0),
+        transmitted INTEGER NOT NULL CHECK (transmitted >= 0),
+        observed_ms INTEGER NOT NULL CHECK (observed_ms >= 0),
+        peak_received REAL NOT NULL,
+        peak_transmitted REAL NOT NULL,
+        PRIMARY KEY (source_id, hour)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE traffic_day (
+        source_id INTEGER NOT NULL REFERENCES source (id),
+        day INTEGER NOT NULL,
+        received INTEGER NOT NULL CHECK (received >= 0),
+        transmitted INTEGER NOT NULL CHECK (transmitted >= 0),
+        observed_ms INTEGER NOT NULL CHECK (observed_ms >= 0),
+        peak_received REAL NOT NULL,
+        peak_transmitted REAL NOT NULL,
+        PRIMARY KEY (source_id, day)
+    ) STRICT, WITHOUT ROWID;
 
-fn version(connection: &Connection) -> Result<u32, StorageError> {
+    -- `area` is the value multiplied by the milliseconds it was observed for, so averages stay
+    -- weighted by time when rows are added up.
+    CREATE TABLE metric_minute (
+        metric TEXT NOT NULL,
+        minute INTEGER NOT NULL,
+        session INTEGER NOT NULL,
+        area REAL NOT NULL,
+        observed_ms INTEGER NOT NULL CHECK (observed_ms > 0),
+        low REAL NOT NULL,
+        high REAL NOT NULL,
+        PRIMARY KEY (metric, minute, session)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE metric_hour (
+        metric TEXT NOT NULL,
+        hour INTEGER NOT NULL,
+        area REAL NOT NULL,
+        observed_ms INTEGER NOT NULL CHECK (observed_ms > 0),
+        low REAL NOT NULL,
+        high REAL NOT NULL,
+        PRIMARY KEY (metric, hour)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE metric_day (
+        metric TEXT NOT NULL,
+        day INTEGER NOT NULL,
+        area REAL NOT NULL,
+        observed_ms INTEGER NOT NULL CHECK (observed_ms > 0),
+        low REAL NOT NULL,
+        high REAL NOT NULL,
+        PRIMARY KEY (metric, day)
+    ) STRICT, WITHOUT ROWID;
+
+    -- When something was measured, or when the computer was off.
+    CREATE TABLE span (
+        kind INTEGER NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL CHECK (end_ms > start_ms),
+        PRIMARY KEY (kind, start_ms)
+    ) STRICT, WITHOUT ROWID;
+
+    CREATE TABLE process (
+        id INTEGER PRIMARY KEY,
+        pid INTEGER NOT NULL,
+        started_at INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        parent_pid INTEGER,
+        UNIQUE (pid, started_at, name)
+    ) STRICT;
+    CREATE TABLE process_minute (
+        minute INTEGER NOT NULL,
+        session INTEGER NOT NULL,
+        process_id INTEGER NOT NULL REFERENCES process (id),
+        cpu REAL,
+        memory INTEGER NOT NULL CHECK (memory >= 0),
+        private_memory INTEGER,
+        disk_read REAL,
+        disk_write REAL,
+        gpu REAL,
+        gpu_memory INTEGER,
+        received REAL,
+        transmitted REAL,
+        PRIMARY KEY (minute, session, process_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX process_minute_by_process ON process_minute (process_id);
+    CREATE TABLE process_minute_summary (
+        minute INTEGER NOT NULL,
+        session INTEGER NOT NULL,
+        at_ms INTEGER NOT NULL,
+        covers_ms INTEGER NOT NULL CHECK (covers_ms >= 0),
+        omitted INTEGER NOT NULL CHECK (omitted >= 0),
+        omitted_cpu REAL NOT NULL,
+        PRIMARY KEY (minute, session)
+    ) STRICT, WITHOUT ROWID;
+
+    -- `until_ms` is the recovery, or the last failed check if the recovery was not seen.
+    CREATE TABLE outage (
+        started_ms INTEGER PRIMARY KEY,
+        until_ms INTEGER NOT NULL,
+        cause TEXT NOT NULL,
+        ending TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE alert (
+        rule TEXT NOT NULL,
+        source TEXT NOT NULL,
+        period_start INTEGER NOT NULL,
+        threshold INTEGER NOT NULL,
+        PRIMARY KEY (rule, source, period_start, threshold)
+    ) STRICT, WITHOUT ROWID;
+    CREATE TABLE state (
+        key TEXT PRIMARY KEY,
+        value INTEGER NOT NULL
+    ) STRICT, WITHOUT ROWID;
+",
+];
+
+pub(crate) fn version(connection: &Connection) -> Result<u32, StorageError> {
     Ok(connection.pragma_query_value(None, "user_version", |row| row.get(0))?)
 }
 
-fn supported() -> u32 {
+pub(crate) fn supported() -> u32 {
     u32::try_from(MIGRATIONS.len()).unwrap_or(u32::MAX)
 }
 
-/// Refuses a database from a newer version.
-pub(crate) fn check(connection: &Connection) -> Result<(), StorageError> {
+/// Refuses a database from a newer version, and returns the version found.
+pub(crate) fn check(connection: &Connection) -> Result<u32, StorageError> {
     let found = version(connection)?;
     if found > supported() {
         return Err(StorageError::NewerSchema {
@@ -40,13 +160,17 @@ pub(crate) fn check(connection: &Connection) -> Result<(), StorageError> {
             supported: supported(),
         });
     }
-    Ok(())
+    Ok(found)
 }
 
 /// Applies each missing migration in its own transaction.
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
+    migrate_to(connection, supported())
+}
+
+pub(crate) fn migrate_to(connection: &mut Connection, last: u32) -> Result<(), StorageError> {
     let current = version(connection)?;
-    for (target, sql) in (1_u32..).zip(MIGRATIONS) {
+    for (target, sql) in (1_u32..=last).zip(MIGRATIONS) {
         if target > current {
             let transaction = connection.transaction()?;
             transaction.execute_batch(sql)?;
