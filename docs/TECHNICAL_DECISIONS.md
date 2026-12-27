@@ -186,3 +186,11 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 **Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe does only for the main window. That has not been tried with a screen reader.
 
 **Seen on real Windows:** an open overlay takes 7 MB instead of about 94 MB, and opens in 41 to 72 ms after the first one. See [PERFORMANCE.md](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows). Its rounded corners are clean there.
+
+## 30. Shortcuts are registered with the system, and there are none at first (2026-12-28)
+
+**Choice:** on Windows, `RegisterHotKey` with a hidden window of SlothBar. A letter or digit needs two of Ctrl, Alt, Shift and the Windows key, and a function key needs one.
+
+**Why:** the system reports a shortcut that is already in use, and SlothBar never sees any other key. A keyboard hook would see everything the user types. A shortcut works in every program, so one like Ctrl+S would break saving elsewhere, and any default could take something the user needs.
+
+**Price:** a program that reads the keyboard by itself may not notice that SlothBar took a shortcut.
