@@ -30,7 +30,7 @@ Process names and their processor, memory, GPU and disk use are held in memory a
 
 Network contents are not read.
 
-Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on under **Settings > Network**, and your public address only after you turn that lookup on. None of these is ever saved or written to the log. `slothbar-cli` prints them when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
+Your IP addresses, gateway, name servers and the endpoints of open connections are read only while something shows them. The name of your Wi-Fi network is read only after you turn it on under **Settings > Network**, and your public address only after you turn that lookup on. None of these is ever saved or written to the log. The [helper for speeds per application](#network-speed-per-application-on-windows) sees the addresses of all traffic while it runs, and passes none of them on. `slothbar-cli` prints the others when you ask for `adapter-details`, `connections` or `public-address`, so check its output before you share it.
 
 ## Connections
 
@@ -80,4 +80,21 @@ Any other connection that is added will be off until you turn it on, and will be
 
 ## Permissions
 
-SlothBar runs as a normal user. It does not ask for administrator rights, install a driver or service, or place code in other programs.
+SlothBar runs as a normal user. It installs no driver or service and places no code in other programs. Everything except the feature below works without administrator rights.
+
+### Network speed per application, on Windows
+
+Windows tells only administrators how much each program transfers. If you ask SlothBar for these speeds, it starts a small second program, `slothbar-traffic-helper.exe`, and Windows asks you to allow it. The main program never gets these rights.
+
+| | |
+|---|---|
+| When it runs | Only after you ask, and only while something shows the speeds. Windows asks again each time. If you decline, SlothBar shows the reason and does not ask by itself |
+| What it reads | Network events of Windows: process ID, number of bytes and addresses. The addresses are used to leave out traffic inside your computer, and then dropped. The contents of the traffic are not part of these events |
+| What it sends to SlothBar | Once a second: process IDs with bytes received and sent, the length of the interval, and how many events Windows dropped |
+| What it accepts | One random identifier when it starts. No commands, settings, files or other paths. It opens no network connection |
+| Who can connect | The pipe between the two has a random name, takes one connection from this computer, and is open to your account, administrators and Windows itself. SlothBar checks that the program at the other end is the one it started. The helper does not let SlothBar act with its rights |
+| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
+
+If the helper is ended by force, its recording session stays in Windows until the next start of the helper or of the computer. It is named "SlothBar network use per application".
+
+**A limit you should know:** the installer and the ZIP put SlothBar in a folder that programs of your account can change. A malicious program that already runs in your account could replace the helper and wait for you to allow it. The same is true of any program that is started with administrator rights from such a folder. The helper is not signed, so Windows shows an unknown publisher. If this matters to you, keep SlothBar in a folder that only administrators can change, such as one below `C:\Program Files`, or do not use this feature.

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::SocketAddr;
 
 use slothbar_core::sample::{
@@ -9,6 +9,7 @@ use slothbar_core::{
     Collector, CollectorError, Payload, Reading, Timestamp, Topic, Unavailable, UnavailableKind,
 };
 
+use crate::app_traffic::{Accounting, AppTraffic};
 use crate::system::{self, Owners};
 
 /// A socket as the operating system lists it.
@@ -37,7 +38,7 @@ impl Collector for ConnectionCollector {
 
     fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
         let sockets = system::read_sockets()?;
-        let owners = self.owners.look_up(&sockets);
+        let owners = self.owners.look_up(&socket_owners(&sockets));
         Ok(ConnectionTable {
             connections: sockets
                 .into_iter()
@@ -58,13 +59,30 @@ impl Collector for ConnectionCollector {
     }
 }
 
-/// Counts open connections per process, and says why there are no speeds.
+fn socket_owners(sockets: &[Socket]) -> HashSet<u32> {
+    sockets.iter().filter_map(|socket| socket.pid).collect()
+}
+
+/// Counts open connections per process, and shows speeds while the traffic helper runs.
 ///
 /// No system gives an ordinary program the bytes of each process, so rates and totals are
-/// unavailable with a reason. They are never estimated from connection counts.
+/// otherwise unavailable with a reason. They are never estimated from connection counts.
 #[derive(Default)]
 pub struct ProcessNetworkCollector {
     owners: Owners,
+    traffic: AppTraffic,
+    accounting: Accounting,
+}
+
+impl ProcessNetworkCollector {
+    /// Creates a collector that uses the helper while `traffic` has a view.
+    #[must_use]
+    pub fn new(traffic: AppTraffic) -> Self {
+        Self {
+            traffic,
+            ..Self::default()
+        }
+    }
 }
 
 impl Collector for ProcessNetworkCollector {
@@ -73,31 +91,42 @@ impl Collector for ProcessNetworkCollector {
     }
 
     fn collect(&mut self, _: Timestamp) -> Result<Payload, CollectorError> {
+        let report = self.traffic.take();
         let sockets = system::read_sockets()?;
-        let owners = self.owners.look_up(&sockets);
-        Ok(count(&sockets, &owners).into())
+        let mut wanted = socket_owners(&sockets);
+        if let Ok(report) = &report {
+            wanted.extend(self.accounting.wanted(report.as_ref()));
+        }
+        let owners = self.owners.look_up(&wanted);
+        let (measured, dropped_events) = match report {
+            Ok(report) => {
+                let lost = report.as_ref().map_or(0, |report| report.lost_events);
+                self.accounting.update(report, &owners);
+                (Ok(&self.accounting), lost)
+            }
+            Err(reason) => {
+                self.accounting = Accounting::default();
+                (Err(reason), 0)
+            }
+        };
+        Ok(ProcessNetworkTable {
+            dropped_events,
+            ..table(&sockets, &owners, &measured)
+        }
+        .into())
     }
 
     fn suspend(&mut self) {
         self.owners = Owners::default();
+        self.traffic.pause();
     }
 }
 
-/// Why this version cannot measure traffic per process.
-fn no_rates() -> Unavailable {
-    if cfg!(windows) {
-        Unavailable::new(UnavailableKind::PermissionDenied)
-            .with_detail("Windows shares the traffic of each application only with administrators")
-            .with_recovery(
-                "Connections are counted without it. SlothBar does not offer the extra permission yet",
-            )
-    } else {
-        Unavailable::new(UnavailableKind::Unsupported)
-            .with_detail("This version cannot measure the traffic of each application here")
-    }
-}
-
-fn count(sockets: &[Socket], owners: &HashMap<u32, ProcessKey>) -> ProcessNetworkTable {
+fn table(
+    sockets: &[Socket],
+    owners: &HashMap<u32, ProcessKey>,
+    measured: &Result<&Accounting, Unavailable>,
+) -> ProcessNetworkTable {
     let mut counts: BTreeMap<ProcessKey, u32> = BTreeMap::new();
     let mut unattributed_connections = 0;
     for socket in sockets {
@@ -108,19 +137,42 @@ fn count(sockets: &[Socket], owners: &HashMap<u32, ProcessKey>) -> ProcessNetwor
             None => unattributed_connections += open,
         }
     }
-    let reason = no_rates();
+    if let Ok(accounting) = measured {
+        for process in accounting.processes() {
+            counts.entry(process).or_default();
+        }
+    }
+    // Nothing is known before the first report, which is not the same as no traffic.
+    let missing = || match measured {
+        Ok(_) => Unavailable::new(UnavailableKind::Pending),
+        Err(reason) => reason.clone(),
+    };
+    let accounting = measured.as_ref().ok();
     ProcessNetworkTable {
         entries: counts
             .into_iter()
-            .map(|(process, connections)| ProcessNetwork {
-                process,
-                rate: reason.clone().into(),
-                received: reason.clone().into(),
-                transmitted: reason.clone().into(),
-                connections: Reading::Available(connections),
+            .map(|(process, connections)| {
+                let amounts = accounting.and_then(|accounting| accounting.of(process));
+                let (rate, received, transmitted) = match amounts {
+                    Some((rate, total)) => (
+                        Reading::Available(rate),
+                        Reading::Available(total.received),
+                        Reading::Available(total.sent),
+                    ),
+                    None => (missing().into(), missing().into(), missing().into()),
+                };
+                ProcessNetwork {
+                    process,
+                    rate,
+                    received,
+                    transmitted,
+                    connections: Reading::Available(connections),
+                }
             })
             .collect(),
-        unattributed: reason.into(),
+        unattributed: accounting
+            .and_then(|accounting| accounting.unattributed())
+            .map_or_else(|| missing().into(), Reading::Available),
         unattributed_connections,
         dropped_events: 0,
     }
@@ -146,7 +198,7 @@ mod tests {
     #[test]
     fn only_open_connections_count_and_unknown_owners_stay_visible() {
         let key = ProcessKey { pid: 7, start: 100 };
-        let table = count(
+        let table = table(
             &[
                 tcp(Some(7), TcpState::Listening),
                 tcp(Some(7), TcpState::Established),
@@ -157,6 +209,7 @@ mod tests {
                 tcp(Some(8), TcpState::Established),
             ],
             &HashMap::from([(7, key)]),
+            &AppTraffic::default().take().map(|_| unreachable!()),
         );
         assert_eq!(table.entries.len(), 1);
         assert_eq!(table.entries[0].process, key);
@@ -166,9 +219,10 @@ mod tests {
 
     #[test]
     fn missing_traffic_is_never_shown_as_zero() {
-        let table = count(
+        let table = table(
             &[tcp(Some(7), TcpState::Established)],
             &HashMap::from([(7, ProcessKey { pid: 7, start: 1 })]),
+            &AppTraffic::default().take().map(|_| unreachable!()),
         );
         let entry = &table.entries[0];
         for reason in [

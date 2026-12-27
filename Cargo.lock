@@ -3549,6 +3549,7 @@ dependencies = [
  "serde_json",
  "slothbar-core",
  "slothbar-native",
+ "slothbar-traffic-helper",
  "socket2",
  "sysinfo",
  "tracing",
@@ -3610,6 +3611,14 @@ dependencies = [
  "eframe",
  "egui",
  "image",
+]
+
+[[package]]
+name = "slothbar-traffic-helper"
+version = "0.1.0-dev"
+dependencies = [
+ "slothbar-native",
+ "winresource",
 ]
 
 [[package]]

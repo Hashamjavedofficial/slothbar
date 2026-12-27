@@ -6,7 +6,8 @@
 |---|---|---|
 | On macOS, adapter types are guessed from names, and gateways, link speed and connections per application are missing | Wi-Fi counts as Ethernet. Automatic selection cannot prefer the adapter that leads to the internet | Native macOS collectors |
 | Automatic selection uses the physical adapters with a default route. Behind a virtual switch or a VPN that removes the route, it adds up all connected physical adapters | A computer that forwards traffic between two adapters can then count it twice | Choose the adapter by hand |
-| No speeds per application | Connections are counted, and speeds show a reason instead of a number | Needs an optional permission on Windows, [to be decided](PLATFORM_SUPPORT.md#per-application-network-data) |
+| Speeds per application exist only for Windows, have no button yet and were never run there | Connections are counted, and speeds show a reason instead of a number | `slothbar-cli app-traffic` measures them. The network overlay needs a button |
+| A program of your account could replace the helper for these speeds before you allow it | It would get administrator rights | [Explained in SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows). A signature and an installation for all users would help |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |

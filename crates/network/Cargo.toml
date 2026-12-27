@@ -17,6 +17,7 @@ rustls-platform-verifier.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 slothbar-core.workspace = true
+slothbar-traffic-helper.workspace = true
 tungstenite.workspace = true
 ureq.workspace = true
 

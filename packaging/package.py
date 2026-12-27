@@ -364,7 +364,7 @@ def windows(build, work):
         fail("package one Windows target at a time")
     target = build.targets[0]
     source = work / "source"
-    for name in ("slothbar", "slothbar-cli"):
+    for name in ("slothbar", "slothbar-cli", "slothbar-traffic-helper"):
         binary = build.binary(name, target)
         # A clean computer has no Visual C++ runtime. .cargo/config.toml links it into the program.
         if re.search(rb"(?i)vcruntime\d+\.dll", binary.read_bytes()):

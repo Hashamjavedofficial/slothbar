@@ -91,9 +91,10 @@ impl SamplingPolicy {
 
 /// Network counters must be read well within a minute. After a longer interval a sleeping computer
 /// or a restarted driver cannot be told apart from traffic, and the bytes would not be counted.
+/// The helper for traffic per application ends if nobody collects its reports for two minutes.
 const fn longest(topic: Topic) -> Duration {
     match topic {
-        Topic::Network => Duration::from_secs(30),
+        Topic::Network | Topic::ProcessNetwork => Duration::from_secs(30),
         _ => MAX_INTERVAL,
     }
 }

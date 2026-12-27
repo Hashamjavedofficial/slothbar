@@ -30,7 +30,7 @@ All three systems are built and tested from the first implementation.
 | Total GPU use | None | To prove | Depends on the driver |
 | Process list for the current user | None | None | None |
 | Other users' or protected processes | Limited | Limited | Limited |
-| Per-application network rates | Performance Log Users or administrator | To prove | Capabilities such as `CAP_BPF`, or root |
+| Per-application network rates | Administrator rights for a helper, on request | To prove | Capabilities such as `CAP_BPF`, or root |
 | Wi-Fi name and signal details | Location consent on 24H2 and later | Location Services | None expected, to prove |
 | CPU package power | None, where the computer has the counters. To prove | To prove | Root on patched systems |
 | CPU temperature | Often unavailable without a driver | To prove | Usually through hwmon, to prove |
@@ -82,7 +82,14 @@ Whichever is chosen, re-test on each Windows feature update. TrafficMonitor's mo
 | Add the user to Performance Log Users once | One prompt, then sign out and in | Gives that account wider tracing access, not only SlothBar |
 | Install a small background service | One prompt at installation | Always present, larger attack surface |
 
-The first option is the safest starting point because nothing privileged stays behind. All three count as high-risk changes and need owner review. Until one is approved, the network overlay shows connection counts and explains the missing rate.
+**Decided:** the project owner chose the first option on 27 December 2026. It leaves nothing privileged behind. [Decision 28](TECHNICAL_DECISIONS.md#28-a-helper-that-runs-only-while-it-is-needed-2026-12-27) describes how it works, and [SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows) what it can do. Without it, SlothBar shows connection counts and explains the missing speeds.
+
+**What the numbers mean**
+
+- They are the bytes that programs send and receive. Adapter totals are usually higher, because they include the headers of the network protocols and repeated packets.
+- Traffic inside the computer is left out.
+- With a VPN, a program's traffic counts for that program, and the encrypted copy can count again for the VPN program or for Windows. The sum of all programs is then too high.
+- Traffic of a program that started and ended between two samples is shown as unattributed.
 
 ## Wi-Fi details
 

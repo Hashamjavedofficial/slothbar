@@ -25,6 +25,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
 | GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use shown on one computer, not compared. The rest was not looked at there. macOS: total use only |
+| Network speed per application | Missing | Windows: written, run under Wine with made-up events, not run on Windows. macOS: missing |
 | GPU use per application | Missing | Windows: written, not run on Windows. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
@@ -46,7 +47,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Email reports, speeds per application and releases.
+Email reports, a button for speeds per application, and releases.
 
 ## Next
 

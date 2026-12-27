@@ -21,6 +21,7 @@ flowchart LR
 | `core` | Contracts, counters, units, settings, engine | Depend on an interface, a database or a system API |
 | `collectors` | CPU, memory, disk and process collectors | Know about views |
 | `network` | Adapters, their selection and details, connections per process, internet quality, speed tests, public address | Contact anyone before the user turns that feature on, or log an address |
+| `traffic-helper` | `slothbar-traffic-helper`: counts bytes per process on Windows with administrator rights. Its library part has the messages and the event format | Take commands, write files, contact anyone, or send addresses |
 | `hardware` | GPU, sensor and battery providers | Write to hardware |
 | `native` | Safe wrappers over Windows calls. The only crate with unsafe code for measurements | Decide what a value means, or write to hardware |
 | `storage` | SQLite schema, recorder, queries, retention, backup, settings file | Decide what a total means |
@@ -56,6 +57,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
+- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. Do not hold a view in the background.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.

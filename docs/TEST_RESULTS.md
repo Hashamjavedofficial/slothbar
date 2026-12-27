@@ -2,6 +2,25 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, network speed per application
+
+**Windows code under Wine 9.** This is not a test on Windows. Wine cannot record events, so a temporary change to the helper made some up, about 100 times a second for two process IDs:
+
+| Check | Expected | Result |
+|---|---|---|
+| `slothbar-cli app-traffic` with two IDs, one of a running program | Its speed and total, the rest unattributed | 94 to 97 KB/s each way for both, close to the 100 KB/s that the loop aims at |
+| SlothBar ends, or is ended by force | The helper ends | Gone within two seconds |
+| SlothBar is frozen | The helper gives up | Gone after 8 to 12 seconds. The first version stayed, because the pipe's buffer hid the hang |
+| Measuring is paused while the speeds are open | The helper ends and stays away | Gone about two seconds later, with the reason shown |
+| The helper fails while SlothBar is frozen | The helper gives up | Gone after 4 to 5 seconds in three runs |
+| A second copy measures at the same time | A reason | "Another copy of SlothBar is measuring already" |
+| The helper is missing, or cannot record events | A reason | Correct for both |
+| Pipe: wrong process at the other end, silence, a second pipe of the same name | Refused, timeout, refused | Passed |
+
+**Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views, a refusal, a pause, and reports that nobody collects.
+
+**Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
+
 ## 27 December 2026, third check of the history
 
 The rules for deleting old history, checked again after their correction. Linux x64, with simulated dates.

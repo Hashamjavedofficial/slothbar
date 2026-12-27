@@ -36,7 +36,7 @@ If you change `assets/themes/tokens.json` or the drawings in `scripts/brand`, ru
 ## Rules that protect users
 
 - Nothing may contact the network unless the user turned it on. Add every connection to the list in [SECURITY.md](SECURITY.md).
-- The application must work without administrator rights.
+- The application must work without administrator rights. Only `crates/traffic-helper` may run with them, after the user asked for it. It sends numbers and takes no commands. A change to it, to the pipe or to how it starts needs a review by the project owner.
 - No code may be injected into another process.
 - Unsafe code is denied by default. Windows calls for measurements go in `crates/native`. If another system API needs unsafe code, allow it for one small module. Always say why each block is sound, and point it out in the pull request.
 - Leave host names, addresses, user names and local paths out of logs, tests, issues and screenshots.

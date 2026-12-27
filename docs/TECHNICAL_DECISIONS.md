@@ -159,3 +159,18 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 **Why:** they work without an async runtime ([decision 3](#3-one-thread-per-collector-no-async-runtime-2026-12-27)), and certificates are checked by the operating system, so company certificates and revocations are respected.
 
 **Price:** about 2.5 MB in the program file. `rustls` marks its `ring` provider as deprecated, because it lacks key exchange that resists quantum computers. The other provider adds a large C library. These connections carry random data and one IP address, which is no secret worth storing for decades, so `ring` stays. Review this when `rustls` removes it, or before any password is ever sent.
+
+## 28. A helper that runs only while it is needed (2026-12-27)
+
+**Choice:** `slothbar-traffic-helper` records network events with administrator rights and sends bytes per process to SlothBar. The project owner chose this over a permanent permission or a service.
+
+**How:** SlothBar creates a pipe with a random name and starts the helper through the Windows prompt. The helper records the `Microsoft-Windows-Kernel-Network` provider, whose layout is known from [Microsoft's own reader](https://github.com/microsoft/Tx/blob/master/Generated/Microsoft_Windows_Kernel_Network.cs), and adds up bytes per process ID. SlothBar ties the IDs to processes and shows the result.
+
+**Why this way:**
+
+- The helper only writes, so a fault in the main program cannot make it do anything else.
+- It is a separate small program, because everything in it runs with administrator rights.
+- An ordinary recording session is enough, so other tools can go on using the NT Kernel Logger.
+- The session has a fixed name, as [Microsoft asks](https://learn.microsoft.com/windows/win32/api/evntrace/nf-evntrace-starttracew), so that a session left behind can be found and stopped. Two copies of SlothBar cannot measure at the same time.
+
+**Not proven:** real events have never been received, because that needs Windows. A test for it is part of CI on Windows, which has not run yet.

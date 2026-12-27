@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows and macOS nothing has run on a real computer, so nothing there is above "Implemented". [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
+Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, tray icon and overlays have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -24,7 +24,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 12 | 13 | 18 | 63 | 0 | 5 | 1 |
+| Windows | 12 | 10 | 21 | 63 | 0 | 5 | 1 |
 | macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
 | Linux | 9 | 21 | 21 | 2 | 53 | 6 | 0 |
 
@@ -76,12 +76,12 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| APP-01 | Measured download and upload rate per application | 6 | v0.2.0 | Researching | Researching | Researching | All | Needs extra permission on every platform reviewed | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-01 | Measured download and upload rate per application | 6 | v0.2.0 | In progress | Researching | Researching | All | Needs extra permission on every platform reviewed | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-02 | Active connection count per application | 6 | v0.2.0 | Implemented | Researching | Tested | All | Other users' processes may be hidden | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-03 | Connection list with endpoint, protocol and state | 10 | v0.6.0 | In progress | Researching | In progress | All | UDP has no connection state | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
-| APP-04 | Unattributed traffic and dropped events shown explicitly | 6 | v0.2.0 | Researching | Researching | Researching | All | None known | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-04 | Unattributed traffic and dropped events shown explicitly | 6 | v0.2.0 | In progress | Researching | Researching | All | None known | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | APP-05 | Historical usage per application | 10 | v0.6.0 | Researching | Researching | Researching | All | Opt-in | — | — |
-| APP-06 | Optional permission flow with explanation, refusal and revocation | 6 | v0.2.0 | Researching | Researching | Researching | All | Any privileged helper needs owner review | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
+| APP-06 | Optional permission flow with explanation, refusal and revocation | 6 | v0.2.0 | In progress | Researching | Researching | All | Any privileged helper needs owner review | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 
 ## Internet quality
 
