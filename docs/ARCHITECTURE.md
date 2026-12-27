@@ -42,7 +42,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 ## How a measurement travels
 
 1. A consumer calls `engine.request(topic)` and keeps the `DemandGuard`. A topic without a guard is not measured, and its worker sleeps without waking.
-2. The topic's worker calls `Collector::collect` at the interval set by `SamplingPolicy`. An error or a panic becomes a reading with a reason and does not affect other topics.
+2. The topic's worker calls `Collector::collect` at the interval set by `SamplingPolicy`. An error or a panic becomes a reading with a reason and does not affect other topics. All workers keep one common beat: each measures at the next multiple of its interval since the engine started. Their results then arrive together and need one new frame instead of several.
 3. The update enters a bounded queue. If the queue is full, the collector waits. Nothing is dropped.
 4. The aggregator gives the update to every `ObservationSink` before publishing it, so a slow or closed window cannot lose counted traffic.
 5. It then publishes a new immutable `Snapshot` and calls the change listener, which asks the window to repaint.

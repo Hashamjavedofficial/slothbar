@@ -117,7 +117,7 @@ Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubunt
 
 **Most of the memory of a window is the graphics library.** An allocation trace of the earlier, simpler window found about 5 MB from SlothBar and egui in a heap of 49 MB. The program code of the software renderer adds about 64 MB of resident memory (54 MB LLVM, 10 MB Mesa). So making SlothBar's own data smaller cannot bring a window under the budget. Drawing in another way might. The real laptop has a graphics driver instead of this renderer, and its share was not measured.
 
-**The dashboard draws too often.** Each collector keeps its own time, so their results arrive spread over the second and each one causes a new frame. In a trial build, collectors with the same interval measured at the same moment:
+**The dashboard drew too often.** Each collector kept its own time, so their results arrived spread over the second and each one caused a new frame. In a trial build, collectors with the same interval measured at the same moment:
 
 | Dashboard, runs of 20 or 25 seconds | CPU | Wakeups per second |
 |---|---|---|
@@ -125,6 +125,8 @@ Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubunt
 | Measuring at the same moment, 4 runs | 0.50% to 0.53% | 90 to 92 |
 | Repeated on a newer version (3f24fdc), as it is, 3 runs | 1.29% to 1.40% | 258 to 273 |
 | The same version, measuring at the same moment, 3 runs | 0.53% to 0.54% | 82 to 86 |
+
+All collectors now keep one beat. The final change, measured at the same time as the version just before it, on a similar machine with 3 runs of 20 seconds each: 0.40% to 0.43% instead of 0.88% to 1.13%, and 88 to 92 wakeups per second instead of 200 to 262. This is within the processor budget of 1%.
 
 **Start and overlays**
 
