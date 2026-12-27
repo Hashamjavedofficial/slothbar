@@ -188,6 +188,9 @@ impl eframe::App for App {
             if let Some(notice) = background.strip().and_then(TaskbarStrip::notice) {
                 ui.label(notice);
             }
+            for problem in background.usage_problems() {
+                ui.colored_label(ui.visuals().warn_fg_color, problem);
+            }
             activated = overview(ui, &snapshot, background.clock.now(), &background.settings);
         });
         if let Some(metric) = activated {

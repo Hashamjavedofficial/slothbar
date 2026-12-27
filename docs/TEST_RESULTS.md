@@ -23,6 +23,24 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Not tested:** real Windows, macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
 
+## 27 December 2026, history, quotas and reports
+
+Same Linux x64 virtual machine, Rust 1.100.1.
+
+| Check | Result |
+|---|---|
+| Formatting, Clippy, `cargo deny check`, document links | Passed |
+| `cargo test --workspace` | 306 passed, 0 failed |
+| Clippy for `x86_64-pc-windows-gnu` with tests | Passed |
+| Release window on a virtual display, with a 2 MB plan and 9.5 MB of real traffic | One alert reached a stand-in notification service. It did not repeat in 75 seconds after a restart |
+| The same without a notification service | The alert stayed pending and was tried again |
+| `slothbar-cli usage`, `report` and `history` on that data | CSV and JSON totals were equal. The PDF page was checked by eye |
+| Network and CPU overlays over a day of made-up saved history with a two-hour gap | The 24 hour graph showed the curve and the gap, and today, plan and quota figures matched `slothbar-cli usage` |
+
+The automated tests cover duplicate writes, a write interrupted at each step, a full disk, migration from version 1, a restart within a minute, a damaged database, backup and restore, pruning, totals across levels to the byte, cycles that end on the 31st, and daylight saving changes.
+
+**Not tested:** Windows and macOS at run time, a real desktop's notifications, real sleep, a real full disk or power loss, and more than two minutes of recording at a time.
+
 ## 27 December 2026, first baseline
 
 **Linux x64** (Ubuntu 24.04 virtual machine, 4 logical processors, no GPU, sensors or battery), Rust 1.100.1:

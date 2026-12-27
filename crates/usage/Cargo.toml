@@ -1,0 +1,23 @@
+[package]
+name = "slothbar-usage"
+description = "Usage totals, data plans, alerts and reports over recorded history"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+jiff.workspace = true
+slothbar-analytics.workspace = true
+slothbar-core.workspace = true
+slothbar-notifications.workspace = true
+slothbar-storage.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -11,11 +11,17 @@ Only the latest code on `main` is supported until the first release.
 | Data | Where | Contents |
 |---|---|---|
 | Settings | `settings.toml` | Your choices. No secrets |
-| History | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
+| Traffic history | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
+| Reading history | `history.db` | Average and highest value per minute of the readings that were being measured, such as processor use, and when the computer was asleep or off. `usage.record_metrics = false` turns the readings off |
+| Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
+| Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
+| Sent alerts | `history.db` | Which data limit alerts were shown |
+| Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
+| Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-Both files are in a [folder on your computer](README.md#settings-and-data). History is not deleted automatically yet. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Deleting history from SlothBar also deletes its backups and copies, but not reports. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
-Process names and their processor, memory, GPU and disk use are held in memory and never saved. Two more things are read, used at once and not kept with a process:
+Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history. Two more things are read, used at once and not kept with a process:
 
 - **The arguments of browsers, editors and similar programs**, to tell a window from an extension or a language server. Only that label is kept. The list of programs is in [`roles.rs`](crates/collectors/src/process/roles.rs). The arguments of other programs are not read.
 - **The path of a program's file**, to find its display name and icon while you look at a process list.

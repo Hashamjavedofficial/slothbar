@@ -26,16 +26,19 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
 | Network totals per minute | Tested | Automated tests in CI |
+| History levels, retention, backup and recovery | Tested, short real run | Lint only until CI runs |
+| Data plans, forecasts and alerts | Tested, real alert to a stand-in service | Windows alerts go through the tray icon: written, not run on Windows |
+| CSV, JSON and PDF reports | Tested, real files | Lint only until CI runs |
 | Command line tool | Real | CI sample only |
 | Basic window | Real, on a virtual display | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 
 | Taskbar strip, floating widget and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
-| Showing a notification, starting at sign-in | Missing | Windows: written, not run on Windows, and nothing in the program uses them yet. macOS: missing |
+| Showing a notification, starting at sign-in | Missing | Windows: written, not run on Windows. Only data limit alerts use them. macOS: missing |
 
 ## What does not exist yet
 
-Settings screen, quotas, reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
+Settings screen, screens for usage, plans and reports, email reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
 
 ## Next
 

@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 34 | 15 | 14 | 43 | 0 | 5 | 1 |
-| macOS | 37 | 23 | 22 | 20 | 0 | 8 | 2 |
-| Linux | 30 | 26 | 17 | 2 | 31 | 6 | 0 |
+| Windows | 24 | 15 | 14 | 53 | 0 | 5 | 1 |
+| macOS | 27 | 23 | 22 | 30 | 0 | 8 | 2 |
+| Linux | 20 | 26 | 17 | 2 | 41 | 6 | 0 |
 
 ## Reading the tables
 
@@ -59,18 +59,18 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | NET-06 | Local IPv4 and IPv6, gateway, DNS, link speed, connection type | 4 | v0.2.0 | Implemented | In progress | Tested | All | None known | — | — |
 | NET-07 | Wi-Fi name and signal strength | 4 | v0.2.0 | Researching | Researching | In progress | All | Windows 11 24H2 and macOS require location consent for Wi-Fi details | [Wi-Fi](PLATFORM_SUPPORT.md#wi-fi-details) | — |
 | NET-08 | Optional public IP address and change alerts | 10 | v0.4.0 | Planned | Planned | Planned | All | Off by default. Contacts a chosen service | — | — |
-| NET-09 | Session, daily, weekly, monthly, yearly and custom totals with peaks and averages | 9 | v0.3.0 | In progress | In progress | In progress | All | None known | — | — |
+| NET-09 | Session, daily, weekly, monthly, yearly and custom totals with peaks and averages | 9 | v0.3.0 | In progress | In progress | In progress | All | The overlay shows today and the plan. A full screen is missing | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 
 ## Usage, quotas and reports
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| QTA-01 | Daily, weekly, monthly and custom billing cycles with timezone and week start | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| QTA-02 | Separate, combined and unlimited quotas | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| QTA-03 | Alerts at 50, 75, 90 and 100 percent, once per period | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| QTA-04 | Remaining data, recommended daily use and forecast with stated inputs | 9 | v0.3.0 | Planned | Planned | Planned | All | Hidden when coverage is low | — | — |
-| QTA-05 | CSV, JSON and PDF export | 9 | v0.3.0 | Planned | Planned | Planned | All | PDF library to be chosen | — | — |
-| QTA-06 | Scheduled local reports, optional email through a user-supplied service | 10 | v0.7.0 | Planned | Planned | Planned | All | Email off by default | — | — |
+| QTA-01 | Daily, weekly, monthly and custom billing cycles with timezone and week start | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| QTA-02 | Separate, combined and unlimited quotas | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| QTA-03 | Alerts at 50, 75, 90 and 100 percent, once per period | 9 | v0.3.0 | Implemented | Implemented | Tested | All | Windows shows them through the tray icon | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| QTA-04 | Remaining data, recommended daily use and forecast with stated inputs | 9 | v0.3.0 | Implemented | Implemented | Tested | All | Hidden when coverage is low | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| QTA-05 | CSV, JSON and PDF export | 9 | v0.3.0 | Implemented | Implemented | Tested | All | PDF text is limited to Western European characters | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| QTA-06 | Scheduled local reports, optional email through a user-supplied service | 10 | v0.7.0 | In progress | In progress | In progress | All | Reports work. Email is not built and will be off by default | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 
 ## Per-application network
 
@@ -89,7 +89,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 |---|---|---|---|---|---|---|---|---|---|---|
 | IQ-01 | Latency, jitter and packet loss to user-chosen targets | 10 | v0.4.0 | Implemented | Implemented | Tested | All | Active probes are optional | — | — |
 | IQ-02 | Gateway, DNS and remote failure told apart | 10 | v0.4.0 | Implemented | In progress | Tested | All | Uncertain when evidence is thin | — | — |
-| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage | — | — |
+| IQ-03 | Outage history and connection uptime | 10 | v0.4.0 | In progress | In progress | In progress | All | Sleep is not an outage. Outages and uptime are saved, and no screen shows them yet | — | — |
 | IQ-04 | Manual and scheduled speed tests with data limits | 10 | v0.4.0 | Researching | Researching | Researching | All | Needs an authorized or self-hosted endpoint | — | — |
 | IQ-05 | Comparison with a user-entered internet plan | 10 | v0.4.0 | Planned | Planned | Planned | All | None known | — | — |
 
@@ -137,7 +137,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | Planned | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | 24 h needs durable history (phase 9) | — | — |
+| OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 | OVL-05 | GPU overlay with engines, applications and device selection | 6 | v0.2.0 | Implemented | In progress | In progress | All | See HW-05 and HW-06 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
 | OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
 | OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | In progress | In progress | In progress | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
@@ -149,7 +149,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 |---|---|---|---|---|---|---|---|---|---|---|
 | INS-01 | One view of an application across CPU, GPU, RAM, VRAM, disk and network | 7 | v0.2.0 | Implemented | In progress | Tested | All | Missing providers are explained | — | — |
 | INS-02 | Child processes, uptime and safe handling of reused process IDs | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | In progress | In progress | In progress | All | Only when history recording was on | — | — |
+| INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | In progress | In progress | In progress | All | Only when history recording was on. The screen is missing | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 | INS-04 | Synchronized graph cursors across metrics | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | INS-05 | Confirmed process actions | 7 | v0.2.0 | Planned | Planned | Planned | All | Never automatic | — | — |
 
@@ -171,11 +171,11 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| HIS-01 | SQLite history with one-minute, one-hour and one-day levels | 9 | v0.3.0 | In progress | In progress | In progress | All | None known | — | — |
-| HIS-02 | Byte totals conserved across aggregation and restart | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| HIS-03 | Migrations, integrity checks, backup and restore | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| HIS-04 | Storage size, retention and confirmed deletion | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| HIS-05 | Opt-in per-process history | 9 | v0.3.0 | Planned | Planned | Planned | All | Privacy notice and storage limit | — | — |
+| HIS-01 | SQLite history with one-minute, one-hour and one-day levels | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| HIS-02 | Byte totals conserved across aggregation and restart | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| HIS-03 | Migrations, integrity checks, backup and restore | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| HIS-04 | Storage size, retention and confirmed deletion | 9 | v0.3.0 | Implemented | Implemented | Tested | All | None known | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
+| HIS-05 | Opt-in per-process history | 9 | v0.3.0 | Implemented | Implemented | Tested | All | Privacy notice and storage limit | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 
 ## Advanced
 

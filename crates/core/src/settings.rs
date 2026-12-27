@@ -13,6 +13,7 @@ use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
 use crate::source::SourceId;
 use crate::units::UnitFormat;
+use crate::usage::UsageSettings;
 
 /// The settings format written by this version.
 pub const SETTINGS_VERSION: u32 = 1;
@@ -33,9 +34,9 @@ pub struct Settings {
     pub reduced_motion: bool,
     /// Whether to hide addresses and other identifying connection details in every view.
     pub privacy_mode: bool,
-    /// Whether to keep measuring applications while no view needs them, so that an earlier moment
-    /// can be explained. Off by default, because it costs processor time and is a record of what
-    /// the user ran.
+    /// Whether to keep measuring applications while no view needs them and to save the busiest
+    /// ones, so that an earlier moment can be explained. Off by default, because it costs
+    /// processor time and is a record of what the user ran.
     pub application_history: bool,
     /// Units for bytes and rates.
     pub units: UnitFormat,
@@ -49,6 +50,8 @@ pub struct Settings {
     pub layout: Layout,
     /// How each overlay was left.
     pub overlays: OverlaySettings,
+    /// Usage history, data plans and reports.
+    pub usage: UsageSettings,
     /// Saved profiles, by unique name.
     pub profiles: Vec<Profile>,
 }
@@ -109,6 +112,7 @@ impl Default for Settings {
             quality: QualitySettings::default(),
             layout: Layout::default(),
             overlays: OverlaySettings::default(),
+            usage: UsageSettings::default(),
             profiles: Vec::new(),
         }
     }

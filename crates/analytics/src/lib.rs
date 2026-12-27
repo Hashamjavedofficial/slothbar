@@ -3,10 +3,18 @@
 //! Billing periods, quotas, forecasts and report queries belong here. This crate is pure: it
 //! reads no clock, file or database.
 
+pub mod calendar;
+pub mod quota;
+pub mod report;
+pub mod usage;
+pub mod view;
+
 use std::time::Duration;
 
+use serde::Serialize;
+
 /// A half-open range of UTC milliseconds: `start` is included and `end` is not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct TimeRange {
     start: i64,
     end: i64,

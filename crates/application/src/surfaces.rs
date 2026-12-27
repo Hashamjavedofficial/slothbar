@@ -5,18 +5,19 @@ use std::cell::OnceCell;
 use slothbar_collectors::SystemAppCatalog;
 use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
-use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
 use slothbar_platform::geometry::place_overlay;
 use slothbar_theme::{Density, Mode};
-use slothbar_ui::overlay::{Action, DataUsage, Inputs, Overlays, Series};
+use slothbar_ui::overlay::{Action, Inputs, Overlays, Series};
+use slothbar_usage::UsageService;
 
 use crate::background::Background;
+use crate::recorded::{Recorded, data_usage};
 use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
 pub struct Surfaces {
     overlays: Overlays,
-    usage: DataUsage,
+    recorded: Recorded,
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
@@ -24,22 +25,12 @@ pub struct Surfaces {
 
 impl Surfaces {
     pub fn new(background: &Background) -> Self {
-        fn missing<T>() -> Reading<T> {
-            Unavailable::new(UnavailableKind::Unsupported)
-                .with_detail("This version does not add up usage yet")
-                .into()
-        }
         Self {
             overlays: Overlays::new(
                 background.engine.demand(),
                 background.settings.overlays.clone(),
             ),
-            usage: DataUsage {
-                today: missing(),
-                period: missing(),
-                period_name: String::new(),
-                quota_left: missing(),
-            },
+            recorded: Recorded::default(),
             catalog: OnceCell::new(),
         }
     }
@@ -109,15 +100,24 @@ impl Surfaces {
         density: Density,
     ) -> bool {
         let snapshot = background.engine.snapshot();
+        let now = background.clock.now();
+        if self.overlays.is_open()
+            && let Some(usage) = &background.usage
+        {
+            self.recorded.update(usage, &snapshot, now);
+        }
+        let view = background.usage.as_ref().map(UsageService::view);
+        let recorded = &self.recorded;
         let history = |series: &Series| {
-            background.engine.with_history(|history| {
+            let live = background.engine.with_history(|history| {
                 match series {
                     Series::Metric(metric) => history.series(*metric),
                     Series::Gpu(device) => history.gpu(device),
                 }
                 .map(|series| series.iter().copied().collect())
                 .unwrap_or_default()
-            })
+            });
+            recorded.before(series, live, now)
         };
         let catalog = self.overlays.is_open().then(|| {
             self.catalog.get_or_init(|| {
@@ -132,14 +132,14 @@ impl Surfaces {
             context,
             &Inputs {
                 snapshot: &snapshot,
-                now: background.clock.now(),
+                now,
                 settings: &background.settings,
                 mode,
                 density,
                 history: &history,
                 activity: Some(&background.activity),
                 catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
-                usage: &self.usage,
+                usage: &data_usage(view.as_deref()),
             },
         );
         if !self.overlays.is_open() {
