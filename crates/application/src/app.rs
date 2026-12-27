@@ -378,9 +378,14 @@ impl App {
                 context.request_repaint();
             }
         }
-        let requests = self.background.borrow_mut().poll();
-        for request in requests {
-            self.serve(context, request);
+        // An overlay that opened while this window closes would close with it. What the user asks
+        // for now waits for the next window, or for the next frame if this one stays.
+        let close_requested = context.input(|input| input.viewport().close_requested());
+        if !self.closing && !close_requested {
+            let requests = self.background.borrow_mut().poll();
+            for request in requests {
+                self.serve(context, request);
+            }
         }
         match self.dialogs.answer() {
             Some(Answer::Import(settings)) => self.window.settings.propose_import(*settings),
@@ -399,7 +404,7 @@ impl App {
         if self.closing {
             return;
         }
-        if context.input(|input| input.viewport().close_requested()) {
+        if close_requested {
             if STAYS_HIDDEN && self.background.borrow().tray_available() {
                 context.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.set_hidden(context, true);
