@@ -3,7 +3,7 @@
 //! Units are part of each field's name or documentation. Percentages run from 0 to 100. A field
 //! that some systems cannot measure is a [`Reading`], so its absence always has a reason.
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -697,6 +697,31 @@ impl TcpState {
     pub const fn is_open(self) -> bool {
         matches!(self, Self::Opening | Self::Established | Self::Closing)
     }
+}
+
+/// The addresses that other computers see. Personal data: hide them in privacy mode and never store
+/// them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAddressSample {
+    /// The IPv4 address.
+    pub v4: Reading<Ipv4Addr>,
+    /// The IPv6 address. Many connections have none.
+    pub v6: Reading<Ipv6Addr>,
+    /// When the service last answered, in milliseconds since the Unix epoch.
+    pub checked_at: Option<i64>,
+    /// The latest change since monitoring began. `at` identifies it.
+    pub change: Option<PublicAddressChange>,
+}
+
+/// A public address that was replaced by another one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublicAddressChange {
+    /// When it was noticed, in milliseconds since the Unix epoch.
+    pub at: i64,
+    /// The previous address.
+    pub from: IpAddr,
+    /// The new address.
+    pub to: IpAddr,
 }
 
 /// Internet quality from active probes. Times are in milliseconds since the Unix epoch.

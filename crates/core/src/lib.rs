@@ -21,6 +21,7 @@ pub mod sampling;
 pub mod settings;
 pub mod snapshot;
 pub mod source;
+pub mod speed;
 pub mod units;
 
 pub use activity::{ActivityLog, ActivityRecorder};
