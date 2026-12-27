@@ -1,118 +1,182 @@
 //! Views.
 //!
-//! Views only read a snapshot. They never collect, query a database or block.
+//! Views only read a [`View`] and return [`Action`]s, which the application carries out. They
+//! never collect, query a database, write a file or block.
 
+pub mod cells;
+pub mod compact;
+pub mod controls;
+pub mod dashboard;
+pub mod floating;
+pub mod onboarding;
 pub mod overlay;
+pub mod settings;
+pub mod table;
+pub mod timeline;
+pub mod value;
+pub mod window;
 
-use slothbar_core::layout::Metric;
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+use jiff::tz::TimeZone;
+use slothbar_core::activity::ActivityLog;
+use slothbar_core::layout::{Metric, Placement};
+use slothbar_core::sample::ProcessKey;
 use slothbar_core::settings::Settings;
-use slothbar_core::{Reading, Snapshot, Timestamp};
-use slothbar_theme::tokens::space;
-use slothbar_widgets::{missing_text, strip};
+use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
+use slothbar_theme::Palette;
 
-/// Draws the overview and returns the metric the user activated, if any.
-pub fn overview(
-    ui: &mut egui::Ui,
-    snapshot: &Snapshot,
-    now: Timestamp,
-    settings: &Settings,
-) -> Option<Metric> {
-    let activated = strip(ui, &settings.layout, snapshot, now, settings);
-    if let Some(error) = &snapshot.recording_error {
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            format!("History is not being saved: {error}"),
-        );
+pub use timeline::Points;
+pub use window::{MainWindow, Page};
+
+/// Everything a view may read.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    /// The latest measurements.
+    pub snapshot: &'a Snapshot,
+    /// The current time.
+    pub now: Timestamp,
+    /// The user's settings.
+    pub settings: &'a Settings,
+    /// Colors of the current theme.
+    pub palette: &'static Palette,
+    /// Recorded values of a metric since a moment, from oldest to newest.
+    pub history: &'a dyn Fn(Metric, Timestamp) -> Points,
+    /// What was running at earlier moments.
+    pub activity: &'a ActivityLog,
+    /// The computer and the application itself.
+    pub host: &'a Host,
+}
+
+impl View<'_> {
+    /// The right edge of every graph: the time of the latest measurement. Graphs therefore move
+    /// one step per sample and stand still in between.
+    #[must_use]
+    pub fn edge(&self) -> Timestamp {
+        let slots = &self.snapshot.slots;
+        [
+            slots.cpu.attempted_at,
+            slots.memory.attempted_at,
+            slots.network.attempted_at,
+            slots.gpu.attempted_at,
+            slots.disk_activity.attempted_at,
+        ]
+        .into_iter()
+        .flatten()
+        .max_by_key(|at| at.monotonic)
+        .unwrap_or(self.now)
     }
-    ui.separator();
-    egui::ScrollArea::vertical()
-        .auto_shrink(false)
-        .show(ui, |ui| {
-            network(ui, snapshot, settings);
-            ui.add_space(space::LG);
-            processes(ui, snapshot, settings);
-        });
-    activated
-}
 
-fn network(ui: &mut egui::Ui, snapshot: &Snapshot, settings: &Settings) {
-    ui.strong("Network");
-    let network = match &snapshot.network.reading {
-        Reading::Available(network) => network,
-        Reading::Unavailable(reason) => {
-            explain(ui, reason);
-            return;
-        }
-    };
-    ui.weak(&network.selection.explanation);
-    egui::Grid::new("interfaces")
-        .striped(true)
-        .num_columns(3)
-        .show(ui, |ui| {
-            for interface in &network.interfaces {
-                ui.label(&interface.name);
-                let rate = interface.rate();
-                for value in [
-                    rate.clone().map(|rate| rate.received),
-                    rate.map(|rate| rate.transmitted),
-                ] {
-                    ui.monospace(match value {
-                        Reading::Available(value) => settings.units.rate(value),
-                        Reading::Unavailable(reason) => missing_text(reason.kind).to_owned(),
-                    });
-                }
-                ui.end_row();
-            }
-        });
-}
+    /// The usual time between two measurements of `topic`, at the slower of the power sources.
+    #[must_use]
+    pub fn interval(&self, topic: Topic) -> Duration {
+        let sampling = &self.settings.sampling;
+        sampling
+            .interval(topic, false)
+            .max(sampling.interval(topic, true))
+    }
 
-fn processes(ui: &mut egui::Ui, snapshot: &Snapshot, settings: &Settings) {
-    const ROWS: usize = 12;
-    ui.strong("Busiest processes");
-    let table = match &snapshot.processes.reading {
-        Reading::Available(table) => table,
-        Reading::Unavailable(reason) => {
-            explain(ui, reason);
-            return;
-        }
-    };
-    let mut rows: Vec<_> = table.processes.iter().collect();
-    let cpu = |reading: &Reading<f32>| reading.value().copied().unwrap_or(-1.0);
-    rows.sort_by(|a, b| {
-        cpu(&b.cpu)
-            .total_cmp(&cpu(&a.cpu))
-            .then(b.memory.cmp(&a.memory))
-            .then(a.key.cmp(&b.key))
-    });
-    egui::Grid::new("processes")
-        .striped(true)
-        .num_columns(4)
-        .show(ui, |ui| {
-            for heading in ["Name", "CPU", "Memory", "PID"] {
-                ui.weak(heading);
-            }
-            ui.end_row();
-            for process in rows.into_iter().take(ROWS) {
-                ui.label(&*process.name);
-                ui.monospace(match &process.cpu {
-                    Reading::Available(percent) => format!("{percent:.1}%"),
-                    Reading::Unavailable(reason) => missing_text(reason.kind).to_owned(),
-                });
-                ui.monospace(settings.units.memory(process.memory));
-                ui.monospace(process.key.pid.to_string());
-                ui.end_row();
-            }
-        });
-}
-
-fn explain(ui: &mut egui::Ui, reason: &slothbar_core::Unavailable) {
-    ui.label(
-        reason
-            .detail
-            .as_deref()
-            .unwrap_or(missing_text(reason.kind)),
-    );
-    if let Some(recovery) = &reason.recovery {
-        ui.weak(&**recovery);
+    /// Whether anything can measure `metric` in this build.
+    #[must_use]
+    pub fn measures(&self, metric: Metric) -> bool {
+        value::topic(metric).is_none_or(|topic| self.host.topics.contains(&topic))
     }
 }
+
+/// What the views need to know about the computer and the application.
+#[derive(Clone, Debug)]
+pub struct Host {
+    /// The application's version.
+    pub version: String,
+    /// The time zone for displayed times.
+    pub time_zone: TimeZone,
+    /// Topics that have a collector.
+    pub topics: BTreeSet<Topic>,
+    /// Positions that do not work here, with the reason in words a user can read.
+    pub unavailable_placements: Vec<(Placement, String)>,
+    /// Identity and name of each display that is not the primary one.
+    pub secondary_monitors: Vec<(String, String)>,
+    /// Whether the application starts at sign-in, or why that cannot be set here.
+    pub autostart: Reading<bool>,
+    /// Whether the application inspector can be opened.
+    pub inspector: bool,
+    /// Whether monitoring is paused.
+    pub paused: bool,
+    /// Where settings and history are kept.
+    pub data_folder: Option<String>,
+    /// Things that went wrong and that the user should know.
+    pub notices: Vec<Notice>,
+}
+
+impl Host {
+    /// Why metrics cannot be placed at `placement`, or `None` if they can.
+    #[must_use]
+    pub fn placement_problem(&self, placement: Placement) -> Option<&str> {
+        self.unavailable_placements
+            .iter()
+            .find(|(unavailable, _)| *unavailable == placement)
+            .map(|(_, reason)| reason.as_str())
+    }
+
+    /// Where a metric appears in practice. A position on the taskbar that does not exist here
+    /// falls back to the floating widget, so the metric is never lost.
+    #[must_use]
+    pub fn effective(&self, placement: Placement) -> Placement {
+        if self.placement_problem(placement).is_none() {
+            placement
+        } else if self.placement_problem(Placement::Floating).is_none() {
+            Placement::Floating
+        } else {
+            Placement::Hidden
+        }
+    }
+}
+
+/// A message at the top of the window that stays until it is dealt with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    /// The message.
+    pub text: String,
+    /// The label of a button that helps, and what it does.
+    pub remedy: Option<(String, Box<Action>)>,
+}
+
+/// Something the user asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Use and save these settings.
+    Change(Box<Settings>),
+    /// Open the overlay of a metric.
+    OpenOverlay(Metric),
+    /// Open the inspector on the application that contains this process.
+    Inspect(ProcessKey),
+    /// Pause or resume all measurements.
+    SetPaused(bool),
+    /// Start at sign-in, or stop doing so.
+    SetAutostart(bool),
+    /// Forget which applications were running.
+    ClearApplicationHistory,
+    /// Ask where to save the settings, and save them without anything specific to this computer.
+    ExportSettings,
+    /// Ask for a settings file and show what it contains before using it.
+    ChooseImport,
+    /// Keep a copy of the unreadable settings file and write a new one.
+    ReplaceSettingsFile,
+    /// Resize the window for the compact dashboard, or back.
+    SetCompact {
+        /// Whether to show the compact dashboard.
+        compact: bool,
+        /// Whether it stays above other windows.
+        on_top: bool,
+    },
+    /// Remove the notice at this position.
+    DismissNotice(usize),
+    /// Close the application.
+    Quit,
+}
+
+#[cfg(test)]
+pub(crate) mod testing;
+#[cfg(test)]
+mod tests;
