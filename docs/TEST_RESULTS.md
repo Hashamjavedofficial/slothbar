@@ -119,7 +119,9 @@ The tests cover a restart, a speed that was not measured, a full disk, deletion 
 | Typing fast right after opening loses the second letter, "xvfb" becomes "xfb" (12 ms between keys, not at 60 ms) | Every letter arrives |
 | The speed test shows 39.7 to 40.8 Mbit/s up, in three runs, while the server receives a steady 50 Mbit/s | About 50 Mbit/s |
 
-**The first two were corrected afterwards.** With real key presses under Openbox and sample data, Escape closed only the menu, and a word typed at 12 ms between keys arrived complete. A drag that starts on a title button no longer moves the window, which an automatic test checks. `cargo test --workspace`: 469 passed, 0 failed, 3 ignored. The tester has not repeated the check yet.
+**The first two were corrected afterwards.** With real key presses under Openbox and sample data, Escape closed only the menu, and a word typed at 12 ms between keys arrived complete. A drag that starts on a title button no longer moves the window, which an automatic test checks. `cargo test --workspace`: 469 passed, 0 failed, 3 ignored.
+
+The independent tester repeated the check by hand under Openbox with a release build of commit 1defb98d. Escape closed only the menu, and a second Escape the overlay (2 of 2 tries). The word arrived complete at 5, 12 and 60 ms between keys (6 of 6). Dragging from the open, pin and close buttons left the window in place, dragging the title moved it, and plain clicks on pin and close worked.
 
 **Not tested:** Windows, a second display, the public address services on the internet, and pictures of the GPU overlay with a real GPU.
 
