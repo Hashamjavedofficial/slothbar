@@ -115,7 +115,7 @@ Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubunt
 | `--background`, with the floating widget that Linux shows by default | 0.14% (0.13 to 0.16) | 120 MB | 39 MB | 33 | 174 |
 | Dashboard and floating widget | 1.32% (1.30 to 1.43) | 126 MB | 41 MB | 33 | 304 |
 
-**Most of the memory of a window is the graphics library.** An allocation trace of the earlier, simpler window found about 5 MB from SlothBar and egui in a heap of 49 MB. The software renderer's program code adds about 56 MB of resident memory. So making SlothBar's own data smaller cannot bring a window under the budget. Drawing in another way might. The real laptop has a graphics driver instead of this renderer, and its share was not measured.
+**Most of the memory of a window is the graphics library.** An allocation trace of the earlier, simpler window found about 5 MB from SlothBar and egui in a heap of 49 MB. The program code of the software renderer adds about 64 MB of resident memory (54 MB LLVM, 10 MB Mesa). So making SlothBar's own data smaller cannot bring a window under the budget. Drawing in another way might. The real laptop has a graphics driver instead of this renderer, and its share was not measured.
 
 **The dashboard draws too often.** Each collector keeps its own time, so their results arrive spread over the second and each one causes a new frame. In a trial build, collectors with the same interval measured at the same moment:
 
