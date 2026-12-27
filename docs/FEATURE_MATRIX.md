@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 13 | 13 | 17 | 63 | 0 | 5 | 1 |
+| Windows | 12 | 13 | 18 | 63 | 0 | 5 | 1 |
 | macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
-| Linux | 10 | 21 | 20 | 2 | 53 | 6 | 0 |
+| Linux | 9 | 21 | 21 | 2 | 53 | 6 | 0 |
 
 ## Reading the tables
 
@@ -192,8 +192,8 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | Planned | Planned | In progress | All | Hosted runners are too noisy for final figures | — | — |
-| PERF-02 | Regression checks and 30 min to 24 h trials | 12 | v0.9.0 | Planned | Planned | Planned | All | Needs controlled hardware | — | — |
+| PERF-01 | Published measurements against the resource budgets | 3 | v0.1.0 | In progress | Planned | In progress | All | Hosted runners are too noisy for final figures | [Measurements](PERFORMANCE.md) | — |
+| PERF-02 | Regression checks and 30 min to 24 h trials | 12 | v0.9.0 | Planned | Planned | In progress | All | Needs controlled hardware | [Tool](PERFORMANCE.md#how-to-measure) | — |
 | SEC-01 | No account, telemetry or unexpected connection, and a published connection list | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | None known | — | — |
 | SEC-02 | Core works without administrator rights | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | Some detail is unavailable | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | SEC-03 | Secrets kept in the operating system credential store | 10 | v0.4.0 | Planned | Planned | Planned | All | Linux needs a Secret Service provider | — | — |

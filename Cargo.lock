@@ -3459,6 +3459,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "slothbar-bench"
+version = "0.1.0-dev"
+dependencies = [
+ "clap",
+ "egui",
+ "serde",
+ "serde_json",
+ "slothbar-collectors",
+ "slothbar-core",
+ "slothbar-hardware",
+ "slothbar-native",
+ "slothbar-network",
+ "slothbar-storage",
+ "slothbar-theme",
+ "slothbar-ui",
+ "slothbar-widgets",
+ "sysinfo",
+ "tempfile",
+]
+
+[[package]]
 name = "slothbar-cli"
 version = "0.1.0-dev"
 dependencies = [

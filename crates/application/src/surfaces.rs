@@ -1,6 +1,7 @@
 //! Connects the overlays and the inspector to the engine, the settings and the main window.
 
 use std::cell::OnceCell;
+use std::time::Instant;
 
 use slothbar_collectors::SystemAppCatalog;
 use slothbar_core::apps::AppCatalog;
@@ -15,7 +16,7 @@ use slothbar_ui::overlay::{Action, Inputs, Overlays, Place, Series};
 use slothbar_ui::window::Section;
 use slothbar_usage::UsageService;
 
-use crate::app::Destination;
+use crate::app::{Destination, TIMING};
 use crate::background::Background;
 use crate::recorded::{data_usage, step_before};
 use crate::tray::Anchor;
@@ -26,6 +27,8 @@ pub struct Surfaces {
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
+    /// When the overlay that is about to appear was asked for.
+    opening: Option<Instant>,
 }
 
 impl Surfaces {
@@ -36,6 +39,7 @@ impl Surfaces {
                 background.settings.overlays.clone(),
             ),
             catalog: OnceCell::new(),
+            opening: None,
         }
     }
 
@@ -48,6 +52,7 @@ impl Surfaces {
         background: &Background,
         place: impl FnOnce(egui::Vec2) -> Option<Place>,
     ) -> bool {
+        self.opening = Some(Instant::now());
         let place = place(self.overlays.size(metric));
         let has_one = self
             .overlays
@@ -154,6 +159,13 @@ impl Surfaces {
             self.catalog.take();
         }
         self.mark_open(background);
+        if let Some(asked) = self.opening.take()
+            && self.is_open()
+        {
+            // Drawing includes showing the finished frame.
+            let took = asked.elapsed();
+            tracing::debug!(target: TIMING, ?took, "an overlay is shown");
+        }
         let mut destination = None;
         for action in actions {
             match action {

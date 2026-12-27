@@ -26,6 +26,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Traffic accounting that handles counter resets, wraps, sleep, replaced adapters and VPN copies.
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
+- `slothbar-bench`, which measures processor time, memory, start time and overlays in a repeatable way. Not part of a release.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
 - A main window with an overview, pages for network, processor, memory, graphics, storage and sensors and applications, one time axis for every graph, and a compact form.
 - A first launch that asks what to show, how to measure and whether to start at sign-in.
