@@ -261,12 +261,18 @@ impl GpuProvider for NvidiaGpus {
     }
 
     fn read(&mut self, now: Timestamp) -> Result<Vec<GpuDevice>, CollectorError> {
-        let missing =
-            || CollectorError::Unsupported("The NVIDIA driver is not installed".to_owned());
-        if self.missing {
-            return Err(missing());
-        }
         let (entries, can_sleep) = Self::entries();
+        // Without such a device, a missing driver is nothing to tell anyone about.
+        let missing = if entries.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(CollectorError::Unsupported(
+                "NVIDIA's own driver is not installed".to_owned(),
+            ))
+        };
+        if self.missing {
+            return missing;
+        }
         if can_sleep {
             let suspended = entries.iter().all(|path| is_suspended(path));
             let resting = self
@@ -295,7 +301,7 @@ impl GpuProvider for NvidiaGpus {
             self.missing = self.library.is_none();
         }
         let Some(library) = &self.library else {
-            return Err(missing());
+            return missing;
         };
         let count = library
             .device_count()

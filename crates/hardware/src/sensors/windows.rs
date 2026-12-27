@@ -29,39 +29,43 @@ impl Source {
 
     pub(super) fn read(&mut self) -> Result<Vec<Sensor>, CollectorError> {
         let mut sensors = Vec::new();
-        let failed = |_| CollectorError::Failed("Could not read the sensors".to_owned());
-        if let Some((query, counter)) = &mut self.zones {
-            query.collect().map_err(failed)?;
-            query
-                .read(*counter, |name, value| {
-                    if name != "_Total" {
-                        sensors.push(sensor(
-                            name,
-                            format!("Thermal zone {}", zone_name(name)),
-                            SensorKind::Temperature,
-                            celsius(value),
-                        ));
-                    }
-                })
-                .map_err(failed)?;
-        }
-        if let Some((query, counter)) = &mut self.meters {
-            query.collect().map_err(failed)?;
-            query
-                .read(*counter, |name, milliwatts| {
-                    if name != "_Total" {
-                        sensors.push(sensor(
-                            name,
-                            name.replace('_', " "),
-                            SensorKind::Power,
-                            Some((milliwatts / 1000.0) as f32),
-                        ));
-                    }
-                })
-                .map_err(failed)?;
+        let zones = read(&mut self.zones, |name, value| {
+            sensors.push(sensor(
+                name,
+                format!("Thermal zone {}", zone_name(name)),
+                SensorKind::Temperature,
+                celsius(value),
+            ));
+        });
+        let meters = read(&mut self.meters, |name, milliwatts| {
+            sensors.push(sensor(
+                name,
+                name.replace('_', " "),
+                SensorKind::Power,
+                Some((milliwatts / 1000.0) as f32),
+            ));
+        });
+        // One kind that fails must not hide the other.
+        if sensors.is_empty() && (zones.is_err() || meters.is_err()) {
+            return Err(CollectorError::Failed(
+                "Could not read the sensors".to_owned(),
+            ));
         }
         Ok(sensors)
     }
+}
+
+/// Calls `each` with the instances of a counter. There are none if this computer lacks it.
+fn read(source: &mut Option<(Query, Counter)>, mut each: impl FnMut(&str, f64)) -> io::Result<()> {
+    let Some((query, counter)) = source else {
+        return Ok(());
+    };
+    query.collect()?;
+    query.read(*counter, |name, value| {
+        if name != "_Total" {
+            each(name, value);
+        }
+    })
 }
 
 fn sensor(name: &str, label: String, kind: SensorKind, value: Option<f32>) -> Sensor {
