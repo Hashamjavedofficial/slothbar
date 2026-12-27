@@ -27,12 +27,14 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Battery | Tested with fixtures. The test machine has none | Not run |
 | Network totals per minute | Tested | Automated tests in CI |
 | Command line tool | Real | CI sample only |
-| Basic window | Real, on a virtual display | Not opened yet |
+| Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
+| Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
+| Floating widget | Real, on a virtual display with one screen | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 
 ## What does not exist yet
 
-Taskbar strip, tray icon, settings screen, quotas, reports, speeds per application, speed tests, public IP address, notifications, start at login, packages and releases.
+Taskbar strip, tray icon, history page, quotas, reports, speeds per application, speed tests, public IP address, notifications, start at login, packages and releases.
 
 ## Next
 

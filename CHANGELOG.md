@@ -20,7 +20,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Slower sampling on battery power, and an early second sample so that rates appear soon after a view opens.
 - Network totals per minute in a local SQLite database.
 - `slothbar-cli`, which prints capabilities, adapters and samples as JSON.
-- A basic window that shows live readings and the busiest processes.
+- A main window with an overview, pages for network, processor, memory, graphics, storage and sensors and applications, one time axis for every graph, and a compact form.
+- A first launch that asks what to show, how to measure and whether to start at sign-in.
+- Settings for appearance, layout, measuring and network, with six presets, live preview, drag and drop or arrow keys, and Apply, Cancel and Reset.
+- Profiles, and settings that can be exported and imported.
+- A floating widget that stays on the desktop without the main window.
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - Privacy mode in the network overlay, which hides addresses.

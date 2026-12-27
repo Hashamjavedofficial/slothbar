@@ -55,6 +55,8 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
+- **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
+- **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
 - **Time ranges** are half-open, and stored time is UTC.
 
@@ -75,4 +77,4 @@ If writing fails, up to a day of rows for ten adapters stays in memory and the w
 
 One per collector, one aggregator and the window's own threads. An idle worker waits on a condition variable. There is no async runtime, because every collector is a short blocking call.
 
-`Background` in `crates/application` owns the engine, history, settings and tray icon. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. Without a tray icon, closing the window quits, so that SlothBar never runs out of reach.
+`Background` in `crates/application` owns the engine, history, settings and tray icon. It lives in `main`, so closing the window frees the window and its graphics memory while monitoring goes on. On macOS the window is hidden and not closed, because the menu bar needs the event loop. The floating widget and pinned overlays then continue in an event loop of their own, whose main window is one transparent pixel off the screen. Without a tray icon or the floating widget, closing the window quits, so that SlothBar never runs out of reach.

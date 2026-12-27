@@ -14,7 +14,7 @@
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
-| Closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
+| Without a tray icon or the floating widget, closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
 | Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
@@ -25,8 +25,10 @@
 | Today's traffic, the period's traffic and the quota in the network overlay are missing | They read "Not reported" | Connect them to recorded history (phase 9) |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays open where the desktop puts them | They are not next to the clicked metric yet | Use the position that the taskbar strip reports |
-| Pinned overlays blink when the main window closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
+| Overlays opened from the tray or the main window open where the desktop puts them | They are not next to the clicked metric. From the floating widget they are | Use the position that the taskbar strip reports |
+| Pinned overlays and the floating widget blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
+| Closing the main window discards layout changes that were not applied | They have to be made again | Ask before closing |
+| Overlay sizes and pins from an imported settings file apply after a restart | Until then the overlays keep their own | Pass them to the open overlays |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 
 ## Accepted advisory

@@ -11,9 +11,10 @@ Only the latest code on `main` is supported until the first release.
 | Data | Where | Contents |
 |---|---|---|
 | Settings | `settings.toml` | Your choices. No secrets |
+| Unreadable settings | A copy next to `settings.toml` | Your earlier file, kept when SlothBar could not read it and you replaced it |
 | History | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
 
-Both files are in a [folder on your computer](README.md#settings-and-data). History is not deleted automatically yet. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). History is not deleted automatically yet. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
 Process names and their processor, memory, GPU and disk use are held in memory and never saved. Two more things are read, used at once and not kept with a process:
 
@@ -26,7 +27,7 @@ Your IP addresses, gateway, name servers and the endpoints of open connections a
 
 ## Connections
 
-SlothBar contacts nobody unless you turn on the internet quality checks (`quality.enabled` in `settings.toml`, or `slothbar-cli quality`). They are off by default. While they are on, each round makes these connections:
+SlothBar contacts nobody unless you turn on the internet quality checks (Settings > Network, or `slothbar-cli quality`). They are off by default. While they are on, each round makes these connections:
 
 | Destination | What is sent | Purpose |
 |---|---|---|

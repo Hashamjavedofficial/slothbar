@@ -37,7 +37,7 @@ The command line tool prints JSON. It uses the same engine as the window.
 | macOS | `~/Library/Application Support/SlothBar` |
 | Linux | `$XDG_DATA_HOME/slothbar`, or `~/.local/share/slothbar` |
 
-The window reads `settings.toml` from that folder if it exists, and saves network totals per minute in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
+SlothBar keeps your settings and profiles in `settings.toml` in that folder, and saves network totals per minute in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
 
 SlothBar makes no network connections unless you turn on its internet quality checks. [Security and privacy](SECURITY.md) has the details.
 

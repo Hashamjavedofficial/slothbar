@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 39 | 20 | 14 | 33 | 0 | 5 | 1 |
-| macOS | 37 | 23 | 22 | 20 | 0 | 8 | 2 |
-| Linux | 30 | 26 | 17 | 2 | 31 | 6 | 0 |
+| Windows | 31 | 20 | 15 | 40 | 0 | 5 | 1 |
+| macOS | 29 | 23 | 23 | 27 | 0 | 8 | 2 |
+| Linux | 24 | 24 | 18 | 2 | 38 | 6 | 0 |
 
 ## Reading the tables
 
@@ -126,7 +126,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | TSK-06 | Collision detection, reflow and automatic floating fallback | 5 | v0.2.0 | Researching | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Researching | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Planned | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Planned | Planned | Researching | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Implemented | Implemented | Tested | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | Planned | Planned | Researching | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | Researching | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |
 
@@ -157,15 +157,15 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| WID-01 | Position, order, spacing, font, color, icon, label and graph per metric | 8 | v0.2.0 | Planned | Planned | Researching | All | Positions vary by platform | — | — |
-| WID-02 | Six presets plus Custom | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| WID-03 | Drag and drop with keyboard alternative, live preview, apply, cancel and reset | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| WID-04 | Profiles, import and export without secrets | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
-| WID-05 | Disk, temperature, battery, latency, quota and clock widgets | 10 | v0.7.0 | Planned | Planned | Planned | All | Each needs its collector | — | — |
-| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Planned | Planned | Planned | All | Pages arrive with their features | — | — |
-| DSH-02 | First launch and onboarding | 8 | v0.2.0 | Planned | Planned | Planned | All | None known | — | — |
+| WID-01 | Position, order, spacing, font, color, icon, label and graph per metric | 8 | v0.2.0 | In progress | In progress | In progress | All | The floating widget follows them. The taskbar strip follows in TSK-02 and TSK-03 | — | — |
+| WID-02 | Six presets plus Custom | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| WID-03 | Drag and drop with keyboard alternative, live preview, apply, cancel and reset | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| WID-04 | Profiles, import and export without secrets | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| WID-05 | Disk, temperature, battery, latency, quota and clock widgets | 10 | v0.7.0 | In progress | In progress | In progress | All | Quota waits for history | — | — |
+| DSH-01 | Overview, compact dashboard and detail pages | 7 | v0.2.0 | Implemented | Implemented | Tested | All | The history page arrives with history | — | — |
+| DSH-02 | First launch and onboarding | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | DSH-03 | Historical comparison of two time ranges | 9 | v0.3.0 | Planned | Planned | Planned | All | None known | — | — |
-| DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
+| DSH-04 | Light, dark, system and high-contrast themes, two densities | 8 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 
 ## History and storage
 
