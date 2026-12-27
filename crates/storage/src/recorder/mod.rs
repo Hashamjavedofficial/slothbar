@@ -18,7 +18,7 @@ use slothbar_core::{
 use slothbar_notifications::{AlertKey, Ledger};
 
 use crate::history::{Batch, MetricKey, MetricMinute};
-use crate::{DeleteScope, History, SpanKind, StorageError, StorageSize, TrafficMinute};
+use crate::{DeleteScope, History, SpanKind, StorageError, StorageSize, TrafficMinute, recovery};
 use applications::ApplicationMinute;
 use spans::{MAX_GAP, Seen, SpanTracker, off_between};
 
@@ -150,6 +150,13 @@ impl Recorder {
         options: RecorderOptions,
         uptime: impl Fn() -> Option<Uptime> + Send + 'static,
     ) -> Self {
+        // They can contain what was meant to expire. Only the recorder's process writes copies, and
+        // it starts here.
+        if let Some(path) = &history.path
+            && let Err(error) = recovery::remove_unfinished_copies(path)
+        {
+            tracing::warn!(%error, "an unfinished copy of the history stays");
+        }
         if let Err(error) = history.close_outages() {
             tracing::warn!(%error, "outages of an earlier run stay open");
         }
