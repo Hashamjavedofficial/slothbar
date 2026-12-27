@@ -43,14 +43,14 @@ The first frame of a list with 500 processes takes about 3 ms to lay out, and la
 
 ### 27 December 2026, dashboard and floating widget
 
-Release build on the same kind of virtual machine (4 logical processors) with software drawing and one-second sampling. One run of 20 seconds each, in one session. The dashboard was measured first.
+Release build on the same kind of virtual machine (4 logical processors) with software drawing and one-second sampling. Two sessions with one run of 12 seconds each. The dashboard was measured first.
 
 | Situation | CPU | Resident memory | Of which private | Threads |
 |---|---|---|---|---|
-| Overview and floating widget open | 1.09% | 123 MB | 40 MB | 26 |
-| Only the floating widget, after an overlay was opened and the main window closed | 0.16% | 134 MB | 54 MB | 26 |
+| Overview and floating widget open | 1.19% and 1.23% | 125 MB | 40 MB | 26 |
+| Only the floating widget, after an overlay was opened and the main window closed | 0.17% in both | 136 MB | 54 MB | 26 |
 
-**How to read this:** the open dashboard is slightly over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. One run cannot tell memory kept for reuse from a leak, so this needs a longer test.
+**How to read this:** the open dashboard is over the processor budget, and both are over the memory budget. As in the first baseline, software drawing is part of both numbers. Private memory did not fall when the main window closed. Runs this short cannot tell memory kept for reuse from a leak, so this needs a longer test.
 
 ### 27 December 2026, hardware collectors
 

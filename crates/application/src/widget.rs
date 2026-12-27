@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use egui::{
-    Pos2, Rect, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
+    PointerState, Pos2, Rect, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel,
+    pos2, vec2,
 };
 use slothbar_core::Topic;
 use slothbar_platform::Shell;
@@ -167,6 +168,10 @@ impl Widget {
         }
         if outcome.drag {
             context.send_viewport_cmd(ViewportCommand::StartDrag);
+            // The system takes over the pointer and may keep the release to itself. Without this,
+            // the next press would count as part of this drag and do nothing.
+            context.stop_dragging();
+            context.input_mut(|input| input.pointer = PointerState::default());
         }
         let (outer, monitor, focused, time) = context.input(|input| {
             let viewport = input.viewport();

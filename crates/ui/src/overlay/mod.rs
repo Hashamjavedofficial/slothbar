@@ -15,7 +15,7 @@ mod window;
 
 use std::time::Duration;
 
-use egui::{Rect, Vec2, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId, vec2};
+use egui::{Rangef, Rect, Vec2, ViewportBuilder, ViewportClass, ViewportCommand, ViewportId, vec2};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::applications::{Application, group};
 use slothbar_core::apps::AppCatalog;
@@ -37,7 +37,8 @@ use window::Window;
 const SAME_CLICK: Duration = Duration::from_millis(250);
 
 /// While a window opens, the desktop can move the focus back and forth. Losing it this soon is not
-/// a click somewhere else, so the overlay asks for it again.
+/// a click somewhere else, so the overlay asks for it again. It also asks again if the desktop has
+/// not given it the focus at all, because without it neither Escape nor a click elsewhere closes it.
 const SETTLING: Duration = Duration::from_millis(500);
 
 /// A history that a graph can show.
@@ -282,13 +283,7 @@ impl Overlays {
         // Stay beside the overlay it was opened from.
         let position = self.windows.iter().find_map(|window| {
             let opener = window.outer_rect.filter(|_| window.focused)?;
-            let gap = tokens::GAP_TO_TASKBAR;
-            let left = opener.left() - gap - size.x;
-            let x = if left >= window.monitor_left {
-                left
-            } else {
-                opener.right() + gap
-            };
+            let x = beside(opener.x_range(), size.x, window.monitor);
             Some(egui::pos2(x, (opener.bottom() - size.y).max(0.0)))
         });
         let mut window = Window::new(
@@ -471,13 +466,13 @@ impl Overlays {
             return;
         }
         for window in &mut self.windows {
-            if !window.was_focused || window.pinned || window.closing {
+            if window.pinned || window.closing {
                 continue;
             }
             let shown_since = *window.shown_since.get_or_insert(now);
             if now.elapsed_since(shown_since) < SETTLING {
                 window.focus_requested = true;
-            } else {
+            } else if window.was_focused {
                 window.closing = true;
                 self.lost_focus = Some((window.kind, now));
             }
@@ -496,6 +491,29 @@ impl Overlays {
         let preferences = window.preferences(self.size_of(window.kind));
         if preferences != self.preferences.view(window.kind) {
             self.preferences.views.insert(window.kind, preferences);
+        }
+    }
+}
+
+/// The left edge of a window of `width` next to `opener`: at its left, at its right, or over it if
+/// neither side has room.
+fn beside(opener: Rangef, width: f32, monitor: Option<Rangef>) -> f32 {
+    let gap = tokens::GAP_TO_TASKBAR;
+    let (left, right) = (opener.min - gap - width, opener.max + gap);
+    let Some(monitor) = monitor else {
+        return left.max(0.0);
+    };
+    if left >= monitor.min {
+        left
+    } else if right + width <= monitor.max {
+        right
+    } else {
+        // The larger gap covers less of the overlay.
+        let at_left = opener.min - monitor.min >= monitor.max - opener.max;
+        if at_left {
+            monitor.min
+        } else {
+            (monitor.max - width).max(monitor.min)
         }
     }
 }

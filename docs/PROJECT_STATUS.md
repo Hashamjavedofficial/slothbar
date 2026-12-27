@@ -29,12 +29,16 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Command line tool | Real | CI sample only |
 | Main window, first launch, settings, profiles | Real, on a virtual display | Not opened yet |
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
-| Floating widget | Real, on a virtual display with one screen | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
+
+| Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
+| Taskbar strip and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Starting at sign-in | Missing | Windows: written, with a switch in Settings, not run on Windows. macOS: missing |
+| Showing a notification | Missing | Windows: written, not run on Windows, and nothing in the program uses it yet. macOS: missing |
 
 ## What does not exist yet
 
-Taskbar strip, tray icon, history page, quotas, reports, speeds per application, speed tests, public IP address, notifications, start at login, packages and releases.
+History page, quotas, reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
 
 ## Next
 
@@ -42,6 +46,6 @@ Taskbar strip, tray icon, history page, quotas, reports, speeds per application,
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. Build the network strip and tray icon.
+5. Try the strip and tray icon on that computer, with several displays and scales.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

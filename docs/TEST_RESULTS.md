@@ -9,18 +9,18 @@ Only checks that were run are listed. A passing build proves that the code compi
 | Check | Result |
 |---|---|
 | `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
-| `cargo test --workspace` | 249 passed, 0 failed |
+| `cargo test --workspace` | 283 passed, 0 failed, together with the taskbar strip |
 | Every page with readings, before the first reading, with missing readings and paused | Drawn without an unnamed control or a missing character |
 | Every page in light, dark and high contrast, wide and narrow | Looked at with sample data |
 | First launch, then restart | Settings were saved and used |
 | Close the main window with the floating widget open, and reopen it from the widget's menu | Worked in a window manager (Openbox) |
-| Drag the widget, restart | It came back at the same place |
+| Drag the widget four times in a row, restart | Its place was saved each time, and it came back there |
 | Click a metric in the widget, with and without the main window | Its overlay opened beside the widget |
 | `scripts/smoke_window.sh` with the release build | Passed |
 
-**Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen, and sliders had no name for screen readers.
+**Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
 
-**Not tested:** Windows and macOS, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+**Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
 
 ## 27 December 2026, overlays and inspector
 
@@ -37,7 +37,11 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Found and fixed while running it:** an open overlay redrew without a pause and used a whole processor core, and it could close itself while it was opening because the focus moved.
 
-**Not tested:** Windows and macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
+**Windows build under Wine 9, sample data only:** the CPU overlay opened, and clicking a program opened the inspector beside it. Wine drew a title bar over the overlays' own title row, so that row still has to be looked at on real Windows. The full application stops under Wine, because Wine lacks a performance counter function that SlothBar uses.
+
+**Application names and icons:** tested with a stand-in catalog. The real lookup exists only on Windows and has not been seen in an overlay yet.
+
+**Not tested:** real Windows, macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
 
 ## 27 December 2026, first baseline
 
@@ -130,6 +134,8 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 | The taskbar slides out of the display and back | The strip hid and came back within 1.3 seconds |
 | The floating widget is dragged | It stayed there, and the position was saved |
 | A metric is clicked | Its overlay opened beside it, and the metric was marked |
+
+**Found in review and fixed, not tested on a scaled display:** the thread that measures the taskbar got positions for a scale of 100% on every display, because the program had not told Windows that it handles scaling.
 
 **Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
 

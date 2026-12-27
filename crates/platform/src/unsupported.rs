@@ -8,6 +8,8 @@ use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError, WindowOnlyShell};
 
+pub(crate) const fn prepare_process() {}
+
 pub(crate) fn shell() -> Box<dyn Shell> {
     Box::new(WindowOnlyShell)
 }

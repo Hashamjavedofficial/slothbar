@@ -80,6 +80,8 @@ pub struct App {
     widget: Widget,
     dialogs: Dialogs,
     appearance: Option<(Mode, Density, bool)>,
+    /// The page in the last frame.
+    last_page: Option<Page>,
     /// Size of the window before it became compact.
     full_size: Option<egui::Vec2>,
 }
@@ -117,6 +119,7 @@ impl App {
             widget: Widget::default(),
             dialogs: Dialogs::default(),
             appearance: None,
+            last_page: None,
             full_size: None,
         };
         if let Some(destination) = main_window {
@@ -265,6 +268,13 @@ impl App {
             topics.extend(widget::topics(&background));
         }
         background.measure(topics);
+        // Free space on the taskbar changes, and these pages show where metrics can go.
+        let page = self.window.page();
+        let shows_places = matches!(page, Page::Onboarding | Page::Settings(Section::Layout));
+        if shows_places && self.last_page != Some(page) {
+            background.read_desktop();
+        }
+        self.last_page = Some(page);
         let appearance = appearance(&background.settings, context);
         if self.appearance != Some(appearance) {
             let (mode, density, reduced_motion) = appearance;

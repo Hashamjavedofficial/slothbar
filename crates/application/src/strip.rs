@@ -232,11 +232,12 @@ impl StripContent for Content {
         let (mut shown, groups) = {
             let inputs = lock(&self.inputs);
             let mut layout = inputs.settings.layout.clone();
-            if !layout.floating.visible {
-                for item in &mut layout.items {
-                    if item.placement == Placement::Floating {
-                        item.placement = Placement::Hidden;
-                    }
+            // The first launch asks what to show, so nothing appears before it is completed.
+            let onboarded = inputs.settings.onboarded;
+            let floating = layout.floating.visible;
+            for item in &mut layout.items {
+                if !onboarded || (!floating && item.placement == Placement::Floating) {
+                    item.placement = Placement::Hidden;
                 }
             }
             let mut shown = cells(
@@ -363,6 +364,13 @@ mod tests {
 
     use super::*;
 
+    /// Inputs after the first launch.
+    fn inputs() -> Inputs {
+        let mut inputs = Inputs::default();
+        inputs.settings.onboarded = true;
+        inputs
+    }
+
     fn content(inputs: &Arc<Mutex<Inputs>>, engine: &Engine) -> Content {
         Content {
             view: engine.view(),
@@ -383,7 +391,7 @@ mod tests {
     #[test]
     fn only_shown_metrics_are_measured_and_an_equal_update_changes_nothing() {
         let engine = Engine::builder().start().expect("starts");
-        let inputs = Arc::new(Mutex::new(Inputs::default()));
+        let inputs = Arc::new(Mutex::new(inputs()));
         let mut content = content(&inputs, &engine);
         let first = content.update();
         assert_eq!(
@@ -403,11 +411,26 @@ mod tests {
     }
 
     #[test]
+    fn the_floating_widget_can_be_hidden_and_nothing_shows_before_the_first_launch() {
+        let engine = Engine::builder().start().expect("starts");
+        let inputs = Arc::new(Mutex::new(inputs()));
+        let mut content = content(&inputs, &engine);
+        lock(&inputs).settings.layout.items[0].placement = Placement::Floating;
+        assert!(content.update().groups.contains(&Placement::Floating));
+        lock(&inputs).settings.layout.floating.visible = false;
+        let shown = content.update().groups;
+        assert!(!shown.contains(&Placement::Floating) && !shown.is_empty());
+        lock(&inputs).settings.onboarded = false;
+        assert_eq!(content.update().groups, []);
+        assert_eq!(engine.demand().consumers(Topic::Network), 0);
+    }
+
+    #[test]
     fn pausing_never_leaves_a_value_that_looks_current() {
         let engine = Engine::builder().start().expect("starts");
         let inputs = Arc::new(Mutex::new(Inputs {
             paused: true,
-            ..Inputs::default()
+            ..inputs()
         }));
         let mut content = content(&inputs, &engine);
         content.update();
@@ -418,7 +441,7 @@ mod tests {
     #[test]
     fn pictures_name_every_target() {
         let engine = Engine::builder().start().expect("starts");
-        let inputs = Arc::new(Mutex::new(Inputs::default()));
+        let inputs = Arc::new(Mutex::new(inputs()));
         let mut content = content(&inputs, &engine);
         content.update();
         for edge in [None, Some(Edge::Bottom), Some(Edge::Left)] {

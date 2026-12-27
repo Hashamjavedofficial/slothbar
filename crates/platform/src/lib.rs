@@ -13,7 +13,7 @@ pub mod surface;
 pub mod tray;
 
 // Each module provides `shell`, `create_tray`, `create_strip`, `autostart`, `claim_instance`,
-// `notify` and `taskbar_theme`.
+// `notify`, `prepare_process` and `taskbar_theme`.
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
 mod os;
@@ -25,6 +25,14 @@ use geometry::{Edge, Rect};
 use serde::{Deserialize, Serialize};
 use slothbar_core::layout::Placement;
 use thiserror::Error;
+
+/// Prepares the process for the desktop. Call it first in `main`, before any thread or window.
+///
+/// Without it, Windows reports positions as if every display had a scale of 100%, and the strip
+/// would be in the wrong place on all others.
+pub fn prepare_process() {
+    os::prepare_process();
+}
 
 /// One display.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

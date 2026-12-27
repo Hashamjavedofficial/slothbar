@@ -281,7 +281,9 @@ pub struct Floating {
     pub arrangement: Arrangement,
     /// Opacity as a percentage, within [`Floating::OPACITY`].
     pub opacity: u8,
-    /// Its top left corner in logical pixels of the virtual desktop, once it has been moved.
+    /// Its top left corner on the virtual desktop, once it has been moved. It is in logical pixels
+    /// as the system counts them. Windows has no such unit for several displays, so there it is
+    /// physical pixels divided by the scale of the primary display.
     pub position: Option<[i32; 2]>,
 }
 

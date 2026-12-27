@@ -1,6 +1,6 @@
 //! The floating widget on the desktop.
 
-use egui::{Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Popup, Pos2, Rect, Sense, SetOpenCommand, Ui, Vec2, pos2, vec2};
 use slothbar_core::layout::{Layout, MetricItem, Placement};
 use slothbar_theme::tokens::space;
 use slothbar_widgets::compact::{Detail, StripStyle, StripView, Throttle};
@@ -71,7 +71,11 @@ pub fn show(ui: &mut Ui, view: &View<'_>, state: &mut State) -> Outcome {
         outcome.size = shown.response.rect.size();
     }
     outcome.drag = background.drag_started();
-    let menu = background.context_menu(|ui| menu(ui, view, &mut outcome));
+    // Anywhere on the widget, also on a metric.
+    let asked = ui.input(|input| input.pointer.secondary_clicked());
+    let menu = Popup::context_menu(&background)
+        .open_memory(asked.then_some(SetOpenCommand::Bool(true)))
+        .show(|ui| menu(ui, view, &mut outcome));
     if menu.is_some() {
         // A menu cannot leave its window, so the window grows for it.
         outcome.menu = true;

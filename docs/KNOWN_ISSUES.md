@@ -29,8 +29,8 @@
 | Today's traffic, the period's traffic and the quota in the network overlay are missing | They read "Not reported" | Connect them to recorded history (phase 9) |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays opened from the tray or the main window open where the desktop puts them | They are not next to the clicked metric. From the floating widget they are | Use the position that the taskbar strip reports |
-| Pinned overlays and the floating widget blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
+| Overlays open beside the metric only from the Windows strip and the floating widget | From the window and the tray, the desktop chooses the place | The same for the macOS menu bar and Linux panels where they report a position |
+| Pinned overlays, and the floating widget on macOS and Linux, blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | Closing the main window discards layout changes that were not applied | They have to be made again | Ask before closing |
 | Overlay sizes and pins from an imported settings file apply after a restart | Until then the overlays keep their own | Pass them to the open overlays |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |

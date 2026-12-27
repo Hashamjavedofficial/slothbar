@@ -1,5 +1,9 @@
 //! Connects the overlays and the inspector to the engine, the settings and the main window.
 
+use std::cell::OnceCell;
+
+use slothbar_collectors::SystemAppCatalog;
+use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{OverlayKind, OverlaySettings};
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
@@ -19,6 +23,9 @@ use crate::tray::Anchor;
 pub struct Surfaces {
     overlays: Overlays,
     usage: DataUsage,
+    /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
+    /// that thread could not start.
+    catalog: OnceCell<Option<SystemAppCatalog>>,
 }
 
 impl Surfaces {
@@ -39,6 +46,7 @@ impl Surfaces {
                 period_name: String::new(),
                 quota_left: missing(),
             },
+            catalog: OnceCell::new(),
         }
     }
 
@@ -74,6 +82,9 @@ impl Surfaces {
     /// Closes what is not pinned and prepares the rest for another window.
     pub fn window_closed(&mut self, background: &mut Background) {
         self.overlays.move_to_new_context();
+        if !self.overlays.is_open() {
+            self.catalog.take();
+        }
         self.mark_open(background);
         self.save(background);
     }
@@ -119,6 +130,15 @@ impl Surfaces {
                 .unwrap_or_default()
             })
         };
+        let catalog = self.overlays.is_open().then(|| {
+            self.catalog.get_or_init(|| {
+                let waker = background.waker.clone();
+                SystemAppCatalog::start(move || waker.wake())
+                    .map_err(|error| tracing::warn!(%error, "no application names"))
+                    .ok()
+            })
+        });
+        let catalog = catalog.and_then(Option::as_ref);
         let actions = self.overlays.show(
             context,
             &Inputs {
@@ -129,10 +149,13 @@ impl Surfaces {
                 density,
                 history: &history,
                 activity: Some(&background.activity),
-                catalog: None,
+                catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
                 usage: &self.usage,
             },
         );
+        if !self.overlays.is_open() {
+            self.catalog.take();
+        }
         self.mark_open(background);
         let mut destination = None;
         for action in actions {

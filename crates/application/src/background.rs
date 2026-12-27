@@ -475,6 +475,7 @@ impl Background {
             if displaced {
                 self.host.notices.push(notice);
             }
+            self.read_desktop();
         }
     }
 
