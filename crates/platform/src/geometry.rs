@@ -126,6 +126,8 @@ pub enum Edge {
 ///
 /// The overlay's left edge lines up with the anchor, or its top edge on a taskbar at the side. It
 /// stays `gap` pixels inside `work_area` and shrinks if that leaves less than the requested size.
+/// A floating anchor can leave no room on that side. The overlay then opens on another side of it,
+/// and covers it only if no side has room.
 #[must_use]
 pub fn place_overlay(
     anchor: Rect,
@@ -137,13 +139,20 @@ pub fn place_overlay(
     let usable = work_area.inset(gap);
     let width = size.0.clamp(0, usable.width);
     let height = size.1.clamp(0, usable.height);
-    let (x, y) = match edge {
-        Edge::Bottom => (anchor.x, anchor.y - gap - height),
-        Edge::Top => (anchor.x, anchor.bottom() + gap),
-        Edge::Left => (anchor.right() + gap, anchor.y),
-        Edge::Right => (anchor.x - gap - width, anchor.y),
+    let away_from = |edge: Edge| {
+        let (x, y) = match edge {
+            Edge::Bottom => (anchor.x, anchor.y - gap - height),
+            Edge::Top => (anchor.x, anchor.bottom() + gap),
+            Edge::Left => (anchor.right() + gap, anchor.y),
+            Edge::Right => (anchor.x - gap - width, anchor.y),
+        };
+        Rect::new(x, y, width, height).moved_into(usable)
     };
-    Rect::new(x, y, width, height).moved_into(usable)
+    [edge, Edge::Left, Edge::Right, Edge::Bottom, Edge::Top]
+        .into_iter()
+        .map(away_from)
+        .find(|place| !place.overlaps(anchor))
+        .unwrap_or_else(|| away_from(edge))
 }
 
 #[cfg(test)]
@@ -213,6 +222,24 @@ mod tests {
         let anchor = Rect::new(1860, 900, 60, 50);
         let placed = place_overlay(anchor, (400, 500), Edge::Right, right, 8);
         assert_eq!((placed.right(), placed.bottom()), (1852, 1072));
+    }
+
+    #[test]
+    fn never_covers_the_floating_widget_it_belongs_to() {
+        // The user can drag the widget anywhere, also where an overlay fits neither above nor
+        // below it.
+        for y in (0..WORK_AREA.height - 59).step_by(20) {
+            for x in [0, 880, 1759] {
+                let widget = Rect::new(x, y, 161, 59);
+                let edge = if y > WORK_AREA.height / 2 {
+                    Edge::Bottom
+                } else {
+                    Edge::Top
+                };
+                let placed = place_overlay(widget, (420, 560), edge, WORK_AREA, 8);
+                assert!(!placed.overlaps(widget), "{placed:?} covers {widget:?}");
+            }
+        }
     }
 
     #[test]

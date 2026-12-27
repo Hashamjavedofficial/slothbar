@@ -10,18 +10,17 @@
 | A program of your account could replace the helper for these speeds before you allow it | It would get administrator rights | [Explained in SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows). A signature and an installation for all users would help |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
-| Speed test results are kept only in memory | They are gone after a restart | A table in the history |
 | Speed tests, the public address and the Wi-Fi name can be set only in `settings.toml` | No buttons yet | The dashboard |
 | A Measurement Lab test uses one connection | Very fast or distant connections can show less than several parallel downloads would | By design of that test. A LibreSpeed test uses four |
 | Speed tests do not notice metered connections on Linux and macOS | A scheduled test could use paid data | Leave the schedule off there, or set a low limit |
 | An outage shorter than the check interval can be missed, and its start is known only to within one interval | Outage times are approximate | By design. Shorter intervals can be set |
 | Networks that block pings and direct connections, such as some company networks | Internet quality says that it cannot tell | Enter an address inside the allowed network, with a port |
-| A target entered by name can be counted as lost if looking up its name takes almost a second | On a very slow connection this can look like an outage | Enter an address instead. Keeping the address between rounds would fix it |
 | The time since an adapter connected is missing if it was connected before SlothBar started | Only the first connection after a start | By design. The systems do not report it in one common way |
 | An answer that takes longer than about 1.8 seconds counts as lost | A connection that is slower than that looks broken | By design. A round must end before SlothBar can quit |
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
+| On Linux, a data folder path over 86 characters on a system without `XDG_RUNTIME_DIR` leaves no place for the socket between copies | Starting SlothBar again does not open its window. A second copy still never records | Use a shorter path |
 | Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
 | The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
 | The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
@@ -29,25 +28,27 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with one display and the taskbar at the bottom | Other edges, several displays and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
-| An open overlay takes about 120 MB of private memory on Windows and needs 0.25 to 0.5 seconds to open | Over the budget of 75 MB and 100 ms | Find out what the graphics driver takes, and compare other ways to draw |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges, metrics on a second display and an Explorer restart ran only with a stand-in taskbar | More tests on real Windows 11 |
+| An open overlay takes about 120 MB of private memory on Windows and needs 0.13 to 0.5 seconds to open. About 20 MB stay after it closes | Over the budgets of 75 MB, 100 ms and 35 MB in the background | Find out what the graphics driver takes, and compare other ways to draw |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
-| Old days are UTC days | For periods more than two years ago, a day at the edge can include hours of its neighbor. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
+| Old hours and days are UTC hours and days | For periods more than two years ago, a day at the edge can include hours of its neighbor. In time zones that are not whole hours from UTC, such as India, it can include part of an hour after 35 days. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
 | A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
-| Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
+| On Windows, total GPU use and processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, disks, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
 | Graphs in overlays combine saved minutes with live measurements | For the time before SlothBar started, each minute is a flat line at its average | By design |
 | Overlays list the applications of a past moment only for the last hour | Older moments have no list there, even with application history on | Read saved application history in the overlays |
-| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph | By design |
+| In the 24 hour range of the dashboard each point is the average of a minute | A short spike looks lower than in a shorter range | By design |
+| The reports page writes dates in English and chosen dates as year-month-day | No local date format | Translations |
+| Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph, and are pending until the first minute is saved | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
@@ -60,4 +61,4 @@
 
 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) (medium) affects `zbus` before 6.9, which the Linux accessibility bridge brings in. Another program in the same desktop session could disconnect SlothBar's link to a screen reader until SlothBar restarts. It does not expose data, and Windows and macOS builds do not contain it.
 
-No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. Three related "unmaintained" notices (RUSTSEC-2026-0370, 0371 and 0372) have the same cause. All four exceptions are in `deny.toml` and must go as soon as an update is available.
+No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. The exception is in `deny.toml` and must go as soon as an update is available.

@@ -144,6 +144,20 @@ const MIGRATIONS: &[&str] = &[
         value INTEGER NOT NULL
     ) STRICT, WITHOUT ROWID;
 ",
+    // Speeds are bits per second. NULL means that there was no measurement.
+    "
+    CREATE TABLE speed_test (
+        finished_ms INTEGER PRIMARY KEY,
+        scheduled INTEGER NOT NULL,
+        server TEXT NOT NULL,
+        download REAL,
+        upload REAL,
+        latency_ms REAL,
+        received INTEGER NOT NULL CHECK (received >= 0),
+        transmitted INTEGER NOT NULL CHECK (transmitted >= 0),
+        limited INTEGER NOT NULL
+    ) STRICT;
+",
 ];
 
 pub(crate) fn version(connection: &Connection) -> Result<u32, StorageError> {

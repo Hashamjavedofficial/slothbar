@@ -420,10 +420,12 @@ impl Engine {
     /// Stops every worker, flushes the sinks and returns topics whose collector did not stop
     /// within `timeout`. Dropping the engine does the same with a two-second timeout.
     pub fn shutdown(mut self, timeout: Duration) -> Vec<Topic> {
-        self.stop(timeout)
+        self.finish(timeout)
     }
 
-    fn stop(&mut self, timeout: Duration) -> Vec<Topic> {
+    /// Does the same as [`Self::shutdown`] when the engine cannot be moved. It measures nothing
+    /// afterwards.
+    pub fn finish(&mut self, timeout: Duration) -> Vec<Topic> {
         self.demand.stop();
         let deadline = Instant::now() + timeout;
         let mut stuck = Vec::new();
@@ -449,7 +451,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        self.stop(Duration::from_secs(2));
+        self.finish(Duration::from_secs(2));
     }
 }
 

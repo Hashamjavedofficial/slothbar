@@ -8,6 +8,7 @@ use std::time::Duration;
 use slothbar_core::activity::ActivitySample;
 use slothbar_core::engine::metric_values;
 use slothbar_core::sample::{InterfaceSample, Outage};
+use slothbar_core::speed::SpeedTestResult;
 use slothbar_core::units::bytes_per_second;
 use slothbar_core::usage::Retention;
 use slothbar_core::{
@@ -104,6 +105,8 @@ pub(crate) struct State {
     outages: BTreeMap<i64, Pending<Outage>>,
     /// Outages that started earlier were deleted. The collector still lists them.
     outages_from: i64,
+    /// Speed tests that are not written yet.
+    speed_tests: Vec<SpeedTestResult>,
 
     minute: Option<i64>,
     /// Rows of earlier minutes have left memory. Writing to them again needs a new session key.
@@ -160,6 +163,7 @@ impl Recorder {
             quality_spans: SpanTracker::default(),
             outages: BTreeMap::new(),
             outages_from: i64::MIN,
+            speed_tests: Vec::new(),
             minute: None,
             closed_before: i64::MIN,
             first_update: None,
@@ -189,6 +193,24 @@ impl Recorder {
     /// Returns an error when the write fails. The rows stay pending.
     pub fn write(&self) -> Result<(), StorageError> {
         self.state().write_before(i64::MAX)
+    }
+
+    /// Saves the result of a speed test.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the write fails. The result stays pending and is written with the
+    /// next measurements.
+    pub fn save_speed_test(&self, result: &SpeedTestResult) -> Result<(), StorageError> {
+        let mut state = self.state();
+        state.speed_tests.push(result.clone());
+        let batch = Batch {
+            speed_tests: state.speed_tests.clone(),
+            ..Batch::default()
+        };
+        state.history.write(&batch)?;
+        state.speed_tests.clear();
+        Ok(())
     }
 
     /// Runs `query` on the database that is being written. Recording waits meanwhile, so use
@@ -289,9 +311,12 @@ impl ObservationSink for Recorder {
 impl State {
     fn observe(&mut self, update: &Update) {
         let minute = update.at.unix_millis.div_euclid(60_000);
-        if minute < self.closed_before {
+        // A slow collector can be one minute behind, but not more.
+        let behind = |current: i64| minute < current.saturating_sub(1);
+        if minute < self.closed_before || self.minute.is_some_and(behind) {
             // The wall clock moved back. A new key stops this minute from replacing one that was
-            // already written.
+            // already written. Nothing more is added under the old key, so all of it is written
+            // with the next minute.
             self.session.0 += 1;
             self.closed_before = i64::MIN;
             self.minute = None;
@@ -482,9 +507,11 @@ impl State {
     }
 
     fn write_before(&mut self, minute: i64) -> Result<(), StorageError> {
-        fn rows<K, T: Clone>(rows: &Rows<K, T>, before: i64) -> Vec<T> {
+        fn rows<K, T: Clone>(rows: &Rows<K, T>, before: i64, current: SessionId) -> Vec<T> {
             rows.iter()
-                .filter(|((minute, ..), pending)| pending.dirty && *minute < before)
+                .filter(|((minute, session, _), pending)| {
+                    pending.dirty && (*minute < before || *session != current)
+                })
                 .map(|(_, pending)| pending.row.clone())
                 .collect()
         }
@@ -495,8 +522,8 @@ impl State {
                 .map(|sample| (self.session, sample)),
         );
         let mut batch = Batch {
-            traffic: rows(&self.traffic, minute),
-            metrics: rows(&self.metrics, minute),
+            traffic: rows(&self.traffic, minute, self.session),
+            metrics: rows(&self.metrics, minute, self.session),
             activity,
             spans: self.traffic_spans.to_write(),
             outages: self
@@ -505,6 +532,7 @@ impl State {
                 .filter(|pending| pending.dirty)
                 .map(|pending| pending.row)
                 .collect(),
+            speed_tests: self.speed_tests.clone(),
             state: Vec::new(),
         };
         batch.spans.extend(self.application_spans.to_write());
@@ -527,6 +555,7 @@ impl State {
         self.traffic_spans.written();
         self.application_spans.written();
         self.quality_spans.written();
+        self.speed_tests.clear();
         for pending in self.outages.values_mut() {
             pending.dirty = false;
         }
@@ -554,6 +583,8 @@ impl State {
         while self.outages.len() > MAX_PENDING {
             self.outages.pop_first();
         }
+        let excess = self.speed_tests.len().saturating_sub(MAX_PENDING);
+        self.speed_tests.drain(..excess);
         let excess = self.activity.len().saturating_sub(MAX_PENDING_ACTIVITY);
         self.activity.drain(..excess);
     }
@@ -584,6 +615,7 @@ impl State {
                 self.forget_applications();
                 self.traffic_spans.clear();
                 self.quality_spans.clear();
+                self.speed_tests.clear();
                 self.forget_outages(i64::MAX);
             }
             DeleteScope::Before(moment) => {
@@ -596,6 +628,8 @@ impl State {
                 self.traffic_spans.start_at(*moment);
                 self.application_spans.start_at(*moment);
                 self.quality_spans.start_at(*moment);
+                self.speed_tests
+                    .retain(|result| result.finished_at >= *moment);
                 self.forget_outages(*moment);
             }
             DeleteScope::Source(source) => {
@@ -626,7 +660,7 @@ impl State {
 /// Marks rows before `written` as saved, and drops those that can no longer change.
 fn clean<K: Ord, T>(rows: &mut Rows<K, T>, written: i64, keep_from: i64, current: SessionId) {
     rows.retain(|(minute, session, _), pending| {
-        if *minute < written {
+        if *minute < written || *session != current {
             pending.dirty = false;
         }
         pending.dirty || (*minute >= keep_from && *session == current)

@@ -1,8 +1,9 @@
-use slothbar_core::{Reading, Timestamp};
+use slothbar_core::{CollectorError, Reading, Timestamp};
 
 use super::Extra;
 
 pub(super) const MEASURES_FREQUENCY: bool = false;
+pub(super) const MEASURES_USE: bool = false;
 
 pub(super) struct Detail;
 
@@ -11,12 +12,13 @@ impl Detail {
         Self
     }
 
-    pub(super) fn read(&mut self, _: Timestamp) -> Extra {
-        Extra {
+    pub(super) fn read(&mut self, _: Timestamp) -> Result<Extra, CollectorError> {
+        Ok(Extra {
+            busy: None,
             frequencies: None,
             temperature: Reading::unsupported(),
             power: Reading::unsupported(),
-        }
+        })
     }
 }
 

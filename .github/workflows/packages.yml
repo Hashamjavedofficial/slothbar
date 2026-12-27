@@ -47,7 +47,7 @@ jobs:
           "$(command -v python3 || command -v python)" -m venv "$RUNNER_TEMP/icons"
           python=$(ls "$RUNNER_TEMP"/icons/{bin/python,Scripts/python.exe} 2> /dev/null || true)
           "$python" -m pip install --quiet --requirement scripts/brand/requirements.txt
-          npm install --prefix scripts/brand --ignore-scripts --no-audit --no-fund
+          npm ci --prefix scripts/brand --ignore-scripts --no-audit --no-fund
           "$python" scripts/brand/build.py
 
       - name: Build and package for Windows

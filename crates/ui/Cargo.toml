@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 egui.workspace = true
 jiff.workspace = true
+slothbar-analytics.workspace = true
 slothbar-core.workspace = true
 slothbar-theme.workspace = true
 slothbar-widgets.workspace = true

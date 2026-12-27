@@ -5,7 +5,8 @@ use std::time::Duration;
 use rusqlite::{OptionalExtension, Row, params};
 use slothbar_core::activity::{ActivityRow, ActivitySample, Omitted};
 use slothbar_core::sample::{InterfaceKind, Outage, ProcessKey};
-use slothbar_core::{SourceId, Timestamp};
+use slothbar_core::speed::{SpeedTestResult, SpeedTestTrigger};
+use slothbar_core::{Reading, SourceId, Timestamp, Unavailable, UnavailableKind};
 
 use crate::history::{MetricKey, parse_cause, parse_ending, parse_kind};
 use crate::{History, Span, SpanKind, StorageError};
@@ -339,6 +340,50 @@ impl History {
                     until: row.get(1)?,
                     cause: parse_cause(row.get_ref(2)?.as_str()?),
                     end: parse_ending(row.get_ref(3)?.as_str()?),
+                })
+            })?
+            .collect::<Result<_, _>>()
+            .map_err(StorageError::from)
+    }
+
+    /// Speed tests that finished during `from..to`, oldest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub fn speed_tests(&self, from: i64, to: i64) -> Result<Vec<SpeedTestResult>, StorageError> {
+        let measured = |value: Option<f64>| {
+            value.map_or_else(
+                || {
+                    Unavailable::new(UnavailableKind::Error)
+                        .with_detail("This test did not measure it")
+                        .into()
+                },
+                Reading::Available,
+            )
+        };
+        self.connection
+            .prepare_cached(
+                "SELECT finished_ms, scheduled, server, download, upload, latency_ms,
+                        received, transmitted, limited
+                 FROM speed_test WHERE finished_ms >= ?1 AND finished_ms < ?2
+                 ORDER BY finished_ms",
+            )?
+            .query_map([from, to], |row| {
+                Ok(SpeedTestResult {
+                    finished_at: row.get(0)?,
+                    trigger: if row.get(1)? {
+                        SpeedTestTrigger::Scheduled
+                    } else {
+                        SpeedTestTrigger::Manual
+                    },
+                    server: row.get(2)?,
+                    download: measured(row.get(3)?),
+                    upload: measured(row.get(4)?),
+                    latency_millis: measured(row.get(5)?),
+                    received: unsigned(row.get(6)?),
+                    transmitted: unsigned(row.get(7)?),
+                    limited: row.get(8)?,
                 })
             })?
             .collect::<Result<_, _>>()

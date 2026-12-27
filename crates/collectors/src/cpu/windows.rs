@@ -1,12 +1,14 @@
-use slothbar_core::{Reading, Timestamp, Unavailable, UnavailableKind};
+use slothbar_core::{CollectorError, Reading, Timestamp, Unavailable, UnavailableKind};
 use slothbar_native::counters::{Counter, Query};
-use slothbar_native::processors;
+use slothbar_native::processors::{self, ProcessorTimes};
 
-use super::Extra;
+use super::{Busy, Extra};
 
 pub(super) const MEASURES_FREQUENCY: bool = true;
+pub(super) const MEASURES_USE: bool = true;
 
 pub(super) struct Detail {
+    times: Vec<ProcessorTimes>,
     clock: Option<Clock>,
     power: Option<(Query, Counter)>,
 }
@@ -22,13 +24,15 @@ struct Clock {
 impl Detail {
     pub(super) fn new() -> Self {
         Self {
+            times: Vec::new(),
             clock: Clock::open().ok(),
             power: open_power().ok(),
         }
     }
 
-    pub(super) fn read(&mut self, _: Timestamp) -> Extra {
-        Extra {
+    pub(super) fn read(&mut self, _: Timestamp) -> Result<Extra, CollectorError> {
+        Ok(Extra {
+            busy: Some(self.busy()?),
             frequencies: self.clock.as_mut().and_then(Clock::read),
             temperature: Unavailable::new(UnavailableKind::Unsupported)
                 .with_detail("Windows gives the processor temperature only to drivers")
@@ -37,7 +41,46 @@ impl Detail {
                 Some((query, counter)) => package_power(query, *counter),
                 None => no_power(),
             },
-        }
+        })
+    }
+}
+
+impl Detail {
+    /// Processor use since the previous call.
+    fn busy(&mut self) -> Result<Busy, CollectorError> {
+        let times = processors::times()
+            .map_err(|_| CollectorError::Failed("Could not read processor times".to_owned()))?;
+        let before = std::mem::replace(&mut self.times, times);
+        Ok(busy(&before, &self.times))
+    }
+}
+
+fn busy(before: &[ProcessorTimes], after: &[ProcessorTimes]) -> Busy {
+    // Processors can be added while the computer runs.
+    if before.len() != after.len() {
+        return Busy {
+            total: f32::NAN,
+            each: vec![f32::NAN; after.len()],
+        };
+    }
+    let spent: Vec<_> = before
+        .iter()
+        .zip(after)
+        .map(|(before, after)| {
+            (
+                after.idle.saturating_sub(before.idle),
+                after.total.saturating_sub(before.total),
+            )
+        })
+        .collect();
+    // Without any time in between, this divides by zero and gives no number.
+    let percent = |(idle, total): (u64, u64)| (100.0 - idle as f64 / total as f64 * 100.0) as f32;
+    let whole = spent
+        .iter()
+        .fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1));
+    Busy {
+        total: percent(whole),
+        each: spent.into_iter().map(percent).collect(),
     }
 }
 
@@ -122,6 +165,24 @@ pub(super) fn speed_classes() -> Option<Vec<u32>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn use_is_the_time_without_idling() {
+        let times = |list: &[(u64, u64)]| -> Vec<_> {
+            list.iter()
+                .map(|&(idle, total)| ProcessorTimes { idle, total })
+                .collect()
+        };
+        let before = times(&[(100, 200), (0, 50)]);
+        let after = times(&[(110, 240), (40, 90)]);
+        let measured = busy(&before, &after);
+        assert_eq!(measured.each, [75.0, 0.0]);
+        assert!((measured.total - 37.5).abs() < 0.001);
+
+        assert!(busy(&after, &after).total.is_nan());
+        let first = busy(&[], &after);
+        assert!(first.total.is_nan() && first.each.len() == 2);
+    }
 
     #[test]
     fn totals_are_not_processors() {

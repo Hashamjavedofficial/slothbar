@@ -16,7 +16,7 @@ use super::graph::Series;
 use super::inspector::Inspector;
 use super::paint::{Canvas, background};
 use super::table::TableState;
-use super::{Action, Inputs, Shared, content, inspector, view};
+use super::{Action, Inputs, SETTLING, Shared, content, inspector, view};
 
 /// Width of the invisible border that resizes the window.
 const EDGE: f32 = 5.0;
@@ -45,14 +45,33 @@ pub(crate) struct Window {
     pub outer_rect: Option<Rect>,
     /// The left and right edge of the window's display.
     pub monitor: Option<Rangef>,
+    /// Physical pixels per point on the window's display.
+    pub scale: Option<f32>,
     pub focused: bool,
     pub was_focused: bool,
     pub focus_requested: bool,
     pub closing: bool,
+    /// Whether the user closed it here, and not by turning to something else.
+    pub dismissed: bool,
+    /// The open surface that this one was opened from.
+    pub opener: Option<ViewportId>,
+    /// Physical pixels per point where it should open, until it is known to be in the right place.
+    place_scale: Option<f32>,
+    grab: Grab,
     /// When it was first drawn, in the engine's time.
     pub shown_since: Option<Timestamp>,
     opened_at: Option<f64>,
     _demand: Vec<DemandGuard>,
+}
+
+/// Moving or resizing by the window manager.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Grab {
+    None,
+    /// Asked for at this time.
+    Started(Timestamp),
+    /// It took the focus and has not returned it.
+    Held,
 }
 
 /// Resampling thousands of points on every pointer movement would be wasteful.
@@ -67,7 +86,7 @@ impl Window {
         kind: OverlayKind,
         preferences: OverlayPreferences,
         opening_size: Vec2,
-        position: Option<Pos2>,
+        (position, place_scale): (Option<Pos2>, Option<f32>),
         demand: Vec<DemandGuard>,
         id: ViewportId,
     ) -> Self {
@@ -87,10 +106,15 @@ impl Window {
             reopened_size: None,
             outer_rect: None,
             monitor: None,
+            scale: None,
             focused: false,
             was_focused: false,
             focus_requested: true,
             closing: false,
+            dismissed: false,
+            opener: None,
+            place_scale,
+            grab: Grab::None,
             shown_since: None,
             opened_at: None,
             _demand: demand,
@@ -103,6 +127,8 @@ impl Window {
         self.reopened_size = self.size.or(self.reopened_size);
         self.focused = false;
         self.was_focused = false;
+        self.place_scale = self.scale;
+        self.grab = Grab::None;
         self.opened_at = None;
         self.shown_since = None;
     }
@@ -147,7 +173,8 @@ impl Window {
         self.shown_since.get_or_insert(shared.inputs.now);
         let separate = class != ViewportClass::EmbeddedWindow;
         if separate {
-            self.track_window(ui);
+            self.track_window(ui, shared.inputs.now);
+            self.correct_position(ui, shared.inputs.now);
         }
         if std::mem::take(&mut self.focus_requested) && separate {
             ui.ctx().send_viewport_cmd(ViewportCommand::Focus);
@@ -175,12 +202,59 @@ impl Window {
             view::show(self, &mut canvas, shared);
         }
         self.shortcuts(ui, shared.actions);
-        if separate {
-            resize_edges(ui, rect);
+        if separate && resize_edges(ui, rect) {
+            self.grab = Grab::Started(shared.inputs.now);
         }
     }
 
-    fn track_window(&mut self, ui: &Ui) {
+    /// A window is created with the scale of the display where the system would have put it. On a
+    /// display with another scale, its position in points then means other pixels, so it is moved
+    /// once its real scale is known.
+    fn correct_position(&mut self, ui: &Ui, now: Timestamp) {
+        let (Some(scale), Some(wanted)) = (self.place_scale, self.position) else {
+            return;
+        };
+        let Some(actual) = self.outer_rect else {
+            return;
+        };
+        let current = ui.pixels_per_point();
+        let wanted = wanted.to_vec2() * scale / current;
+        if (actual.min.to_vec2() - wanted).length() <= 1.5 {
+            self.place_scale = None;
+        } else if self
+            .shown_since
+            .is_some_and(|since| now.elapsed_since(since) < SETTLING)
+        {
+            ui.ctx()
+                .send_viewport_cmd(ViewportCommand::OuterPosition(wanted.to_pos2()));
+        } else {
+            // The desktop wants it elsewhere.
+            self.place_scale = None;
+        }
+    }
+
+    /// Whether it lacks the focus only because the user is moving or resizing it. Some window
+    /// managers take the focus for as long as that lasts.
+    pub fn is_grabbed(&self) -> bool {
+        matches!(self.grab, Grab::Held)
+    }
+
+    fn track_grab(&mut self, now: Timestamp) {
+        self.grab = match self.grab {
+            Grab::Started(at) if !self.focused => {
+                if now.elapsed_since(at) < SETTLING {
+                    Grab::Held
+                } else {
+                    Grab::None
+                }
+            }
+            Grab::Held if self.focused => Grab::None,
+            grab => grab,
+        };
+    }
+
+    fn track_window(&mut self, ui: &Ui, now: Timestamp) {
+        self.scale = Some(ui.pixels_per_point());
         ui.input(|input| {
             let viewport = input.viewport();
             self.focused = viewport.focused.unwrap_or(false);
@@ -198,6 +272,7 @@ impl Window {
                 self.closing = true;
             }
         });
+        self.track_grab(now);
     }
 
     /// Starts partly visible, so that the first frame already shows the readings.
@@ -228,10 +303,14 @@ impl Window {
         }
     }
 
-    /// Closes the surface because the user asked for it here.
+    /// Closes the surface because the user asked for it here. The focus goes back to where the
+    /// surface was opened from.
     pub fn dismiss(&mut self, actions: &mut Vec<Action>) {
         self.closing = true;
-        actions.push(Action::ReturnFocus);
+        self.dismissed = true;
+        if self.opener.is_none() {
+            actions.push(Action::ReturnFocus);
+        }
     }
 
     /// Draws the pin and close buttons at the right end of the title row, and `extra` buttons
@@ -276,14 +355,19 @@ impl Window {
     }
 
     /// Lets the user move the window by its title row. Draw the buttons after this.
-    pub fn drag_area(canvas: &Canvas<'_>, height: f32) {
+    pub fn drag_area(&mut self, canvas: &Canvas<'_>, height: f32, now: Timestamp) {
         let area = Rect::from_min_size(canvas.rect.min, vec2(canvas.rect.width(), height));
         let id = canvas.ui.scope_id().with("move");
-        if canvas.ui.interact(area, id, Sense::DRAG).drag_started() {
+        // Sensing clicks too makes this wait for movement. Otherwise pressing a button of the title
+        // row would already start to move the window, because buttons sense no drags.
+        let sense = Sense::CLICK | Sense::DRAG;
+        if canvas.ui.interact(area, id, sense).drag_started() {
             canvas
                 .ui
                 .ctx()
                 .send_viewport_cmd(ViewportCommand::StartDrag);
+            self.grab = Grab::Started(now);
+            forget_press(canvas.ui.ctx());
         }
     }
 }
@@ -297,8 +381,15 @@ pub(crate) fn default_size(kind: OverlayKind) -> Vec2 {
     }
 }
 
-/// The window has no frame, so its edges resize it here.
-fn resize_edges(ui: &Ui, rect: Rect) {
+/// The system takes over the pointer and may keep the release of the button to itself. Without
+/// this, the next press would count as part of this drag and do nothing.
+fn forget_press(ctx: &egui::Context) {
+    ctx.stop_dragging();
+    ctx.input_mut(|input| input.pointer = egui::PointerState::default());
+}
+
+/// The window has no frame, so its edges resize it here. Returns whether that just began.
+fn resize_edges(ui: &Ui, rect: Rect) -> bool {
     use ResizeDirection as To;
     let (min, max) = (rect.min, rect.max);
     let corner = |at: Pos2| Rect::from_center_size(at, Vec2::splat(EDGE * 4.0)).intersect(rect);
@@ -336,6 +427,7 @@ fn resize_edges(ui: &Ui, rect: Rect) {
             CursorIcon::ResizeNeSw,
         ),
     ];
+    let mut began = false;
     for (direction, area, cursor) in edges {
         let id = ui
             .scope_id()
@@ -344,6 +436,50 @@ fn resize_edges(ui: &Ui, rect: Rect) {
         if response.drag_started() {
             ui.ctx()
                 .send_viewport_cmd(ViewportCommand::BeginResize(direction));
+            began = true;
+            forget_press(ui.ctx());
         }
+    }
+    began
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_focus_lost_right_after_a_grab_belongs_to_it() {
+        let at = |millis| Timestamp {
+            unix_millis: 0,
+            monotonic: Duration::from_millis(millis),
+        };
+        let mut window = Window::new(
+            OverlayKind::Cpu,
+            OverlaySettings::default().view(OverlayKind::Cpu),
+            Vec2::splat(400.0),
+            (None, None),
+            Vec::new(),
+            ViewportId::ROOT,
+        );
+        window.grab = Grab::Started(at(1000));
+        window.focused = true;
+        window.track_grab(at(1010));
+        assert!(!window.is_grabbed());
+        window.focused = false;
+        window.track_grab(at(1020));
+        assert!(window.is_grabbed());
+        // However long the user holds it.
+        window.track_grab(at(60_000));
+        assert!(window.is_grabbed());
+        window.focused = true;
+        window.track_grab(at(60_010));
+        window.focused = false;
+        window.track_grab(at(60_020));
+        assert!(!window.is_grabbed());
+
+        // Windows moves a window without taking its focus.
+        window.grab = Grab::Started(at(1000));
+        window.track_grab(at(5000));
+        assert!(!window.is_grabbed());
     }
 }

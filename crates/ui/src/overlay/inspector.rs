@@ -29,8 +29,8 @@ const FOOTER_HEIGHT: f32 = 26.0;
 const LANE_HEIGHT: f32 = 41.0;
 /// A lane this low still fits its name and value on one line.
 const MIN_LANE_HEIGHT: f32 = 21.0;
-/// Room for the table's header and three rows.
-const MIN_TABLE_HEIGHT: f32 = 104.0;
+/// Room for the table's search box, its header and three rows.
+const MIN_TABLE_HEIGHT: f32 = 134.0;
 /// Narrower than this, the ranges get a row of their own.
 const WIDE: f32 = 480.0;
 /// Longer ranges need recorded history, which holds one hour.
@@ -175,7 +175,10 @@ impl Inspector {
         }
         let first_look = self.looked_at.is_none();
         self.looked_at = measured;
-        let current = apps.iter().find(|app| app.contains(process));
+        let current = apps
+            .iter()
+            .find(|app| app.contains(process))
+            .filter(|app| !self.has_ended(app));
         self.running = current.is_some();
         if let (Some(app), Some(at)) = (current, measured) {
             if first_look {
@@ -195,6 +198,13 @@ impl Inspector {
             self.app = Some(app);
             self.seen_at = Some(at);
         }
+    }
+
+    /// Linux lists a program that has ended until its parent asks for the result. Its memory is
+    /// already gone then.
+    fn has_ended(&self, now: &Application) -> bool {
+        let before = self.app.as_ref().map_or(0, |app| app.usage.memory);
+        now.usage.memory == 0 && before > 0
     }
 
     /// Fills the graphs from the record of the last hour.
@@ -227,7 +237,10 @@ impl Inspector {
         {
             return;
         }
-        if let Some(value) = lane.total(apps) {
+        let had_memory = points.last().is_some_and(|(_, value)| *value > 0.0);
+        if let Some(value) = lane.total(apps)
+            && !(lane == Lane::Memory && value == 0.0 && had_memory)
+        {
             points.push((at, value));
         }
         let expired = points.partition_point(|(then, _)| {
@@ -320,7 +333,7 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
 fn header(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Shared<'_>) {
     let p = canvas.p;
     let top = canvas.rect.top();
-    Window::drag_area(canvas, HEADER_HEIGHT);
+    window.drag_area(canvas, HEADER_HEIGHT, shared.inputs.now);
     let (buttons_left, _, _) = window.title_buttons(canvas, shared.actions, &[]);
     let wide = canvas.rect.width() >= WIDE;
     let mut text_right = buttons_left - space::SM;

@@ -21,6 +21,30 @@ Only checks that were run are listed. A passing build proves that the code compi
 
 **Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
 
+## 27 December 2026, reports and data plans
+
+**Linux x64** (virtual machine, virtual display with one screen, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace` | 423 passed, 0 failed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `x86_64-pc-windows-gnu`, without the tests |
+| Reports page with 34 days of made-up minutes in the database, one day and four hours of each night without measurements | The table showed 83% measured for full days. The forecast was hidden at 79%, as the 80% rule asks |
+| A day without measurements | Shown as "Not measured" and as blank cells, not as zero |
+| Timeline of 24 hours with the same data | The hours without measurements are gaps. The day before can be drawn behind it |
+| Adding, changing and deleting a data plan, choosing dates, deleting history and restoring a backup | Automated tests of the window. Limits count only after saving, and deleting and restoring ask first |
+| Saving a report from the page | An automated test wrote the CSV file. The folder dialog itself was not tested |
+
+**Not tested:** Windows and macOS, the folder dialog, the restore of a backup from the running window, and a screen reader.
+
+## 27 December 2026, saved speed tests
+
+Same Linux x64 virtual machine. `cargo test --workspace`: 414 passed, 0 failed. Clippy passed for Linux and `x86_64-pc-windows-gnu`.
+
+The tests cover a restart, a speed that was not measured, a full disk, deletion and retention. The release window upgraded a version 2 database with a day of made-up traffic, and kept a copy of it.
+
+**Not tested:** a real speed test whose result the running window saved, and anything on Windows or macOS.
+
 ## 27 December 2026, dashboard, settings and floating widget
 
 **Linux x64** (virtual machine, virtual display with one screen, software drawing):
@@ -40,6 +64,22 @@ Only checks that were run are listed. A passing build proves that the code compi
 **Found and fixed while running it:** the widget's place was not saved after a drag, its menu was cut off at the edge of the screen and did not open on a metric, every second drag did nothing, and sliders had no name for screen readers.
 
 **Not tested:** Windows and macOS, the Windows strip with these settings, a real GPU, the file dialogs for export and import, start at sign-in, several displays, display scaling, and a screen reader.
+
+## 27 December 2026, overlay corrections after the independent check
+
+**Linux x64** (virtual machine, Openbox, sample data), by the author of the overlays. The independent check has not been repeated yet.
+
+| Check | Result |
+|---|---|
+| Move an unpinned overlay by its title row, and resize it at an edge and a corner, several times in a row | Stays open, and every drag takes effect |
+| Down twice and Enter right after opening | Opens the inspector of the second application |
+| Escape in the inspector, then again | Closes the inspector, then the overlay |
+| A click elsewhere | Closes an unpinned overlay |
+| Buttons in the title row, also right after moving the window | Work at the first click |
+| Painted text at every overlay size, theme and scale in the tests, also with busy GPU engines, 3 decimals and a past moment | No overlap, nothing under the minimum contrast |
+| Network overlay with a public address and a running speed test | Shown, with a button to stop. Real lookups and speed tests were not started from the overlay |
+
+**Not tested:** the corrected position on a second display with another scale, which needs such a computer, and all of this on Windows.
 
 ## 27 December 2026, independent check of the strip, tray, overlays and inspector
 
@@ -71,7 +111,7 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 
 `cargo test --workspace`: 414 passed, 0 failed, 3 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
 
-**Found and not fixed yet:**
+**Found and corrected afterwards**, see "overlay corrections after the independent check":
 
 | Fault | Expected |
 |---|---|
@@ -83,11 +123,73 @@ The programs were built from commit 0d6c6f5, and the automatic tests ran on comm
 | Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
 | The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
 
-**Fixed since:** the connection time "Up" counted from when SlothBar first saw the adapter. It is now left out unless SlothBar saw it connect.
+**Found and corrected:** "Up" counted from when SlothBar first saw the adapter. It now appears only for a connection that SlothBar saw begin.
 
-**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale.
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale. The code was changed afterwards, still untried.
 
 **Not tested in this check:** Windows itself, several displays, mixed scaling, the high contrast mode of Windows, a screen reader and touch. The first usable preview is not complete until these and the other taskbar edges have been tried on real Windows.
+
+## 27 December 2026, independent check of security, recovery and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual display, software drawing, no GPU, sensors or battery).
+
+| Check | Result |
+|---|---|
+| Every file version in the history searched for credentials, private paths, mail and hardware addresses | None found |
+| Workflow actions compared with their release tags | All four match. Read-only token, no secrets |
+| `cargo deny check` | Passed. Three of the four exceptions no longer matched anything and are removed |
+| System calls of the window for 25 seconds, quality checks off | No internet socket was opened and no program was started |
+| The same with quality checks on | Name server and ping sockets only, as listed in [SECURITY.md](../SECURITY.md#connections) |
+| No network at all, quality checks on | Keeps running and says that no network is connected |
+| An ordinary user who sees no other processes and no `/sys` | Every topic gives a value or a reason |
+| 21 settings files with extreme, wrong or missing values | No crash, and the file was never overwritten |
+| Killed 12 times at random moments | Database intact, no saved byte lost |
+| Damaged or cut database, damaged backup too, newer database, read-only folder, broken settings | Recovered or reported |
+| Clock ahead by 3 years, or wrong from the start (1971, 2100) | Old history kept |
+| Desktop without a tray, window closed | SlothBar ended and had saved its data |
+| DEB on Ubuntu 24.04: install, replace while running, remove | Passed. Only the user's data stayed |
+| RPM on Fedora 43: install, verify, replace, remove | Passed, without checking dependencies |
+| AppImage | Started |
+| `cargo check` for `aarch64-apple-darwin` and `aarch64-unknown-linux-gnu` | Passed. Nothing was run there |
+
+**Found and fixed since:** with an empty or missing `history.db`, history started again although a good backup existed. After the clock was set back in the first minute, nothing was saved until it had caught up. Other users of the computer could read the data folder. Ending by a signal on Linux, as at sign-out, lost up to a minute of traffic. With a very long path of the data folder, a second copy could start and count traffic twice. New tests cover all five.
+
+**Not tested:** anything on Windows or a Mac, the Windows installer, a real power loss, real sleep, GNOME and KDE Plasma, and runs longer than three minutes.
+
+## 27 December 2026, independent history check
+
+**Linux x64** (virtual machine), commit b070e7e. The checks try to lose, double or misdate saved data.
+
+| Check | Expected | Result |
+|---|---|---|
+| The recorder killed at 668 random moments while it writes, rolls up and backs up | Nothing lost after a confirmed write, nothing doubled, no damage | Passed |
+| A real file system that fills up while recording, making a backup, upgrading from version 1 and saving settings | Error shown, old files intact, all bytes there after space is free | Passed |
+| 107,640 periods in all 598 time zones, half of them close to a clock change, against a separate calculation in Python | Equal | Equal |
+| 75 reports on random history at all three levels in 14 time zones, against sums from the database made in Python | Equal bytes, coverage and uncertain bytes in CSV, equal totals in JSON and PDF | Equal |
+| A plan that renews on the 30th, through 29 February 2028. A clock that visits the next month and returns | Right totals, no repeated alert | Passed |
+| Random rollups with late rows, and deletions against their preview | Equal to the byte | Equal |
+
+The new tests cover the last two rows. Five faults put into the code on purpose were each caught.
+
+**Found and not fixed yet:**
+
+| Fault | Effect |
+|---|---|
+| A clock at least ten years ahead for over ten minutes | All history is deleted |
+| Restoring a backup twice | The history that was replaced first is gone, although the application keeps a copy after one restore |
+| A second damaged database | It replaces the first one that was set aside |
+| Starting with a full disk | Nothing is recorded until SlothBar starts again, also after space is free |
+| A mistake in `settings.toml`, with minutes kept longer than the default of 35 days | After ten minutes with default settings, 33,777 of 40,938 saved minutes had become 3,941 hours for good. No bytes were lost |
+| A clock that starts in the past and is then corrected | The years between count as "computer off", so gaps look known and forecasts are not held back |
+| Restoring a backup from before an alert | The alert appears again |
+| Two reports on different plans for the same period and folder | The second overwrites the first |
+| More than 12 scheduled reports missed | Only the latest 12 are written, without a message |
+| Deleting old history after the clock was once set back | The remaining time can look unmeasured. Traffic is not affected |
+| The computer moves to another time zone while SlothBar runs | Days keep the old zone until SlothBar starts again |
+
+**Found and fixed since:** a recovery that stopped halfway or found the disk full left an empty history, and later an empty backup. Two copies could count the same traffic if `instance.sock` was missing. Signing out on Linux lost up to a minute.
+
+**Not tested:** Windows and macOS, a real loss of power, real sleep, and changing the clock of a real computer. The clock faults were shown with a simulated clock.
 
 ## 27 December 2026, independent accuracy check
 
@@ -253,9 +355,20 @@ Release build of commit 07e680f on a Windows 11 Pro laptop (build 26200) with on
 | Windows after the overlay has closed | Strip and tray only | Not checked in these runs. Under Wine, the invisible parent stayed. Fixed afterwards |
 | Quitting | Within 6 seconds after the message that Windows sends at sign-out | As expected in all three runs |
 
-The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. They have not run on real Windows yet. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
+The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing is left after three rounds of opening and closing, and a message to every window on the system is answered within 0.11 seconds. Processor time and memory are in [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-first-runs-on-real-windows).
 
-**Not tested:** Escape on Windows, an Explorer restart, a taskbar that hides itself or sits on another edge, several displays, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Second run, 28 December 2026,** commit a8612c5 on the same laptop with three displays, all at 110%, and a taskbar on each:
+
+| Check | Expected | Result |
+|---|---|---|
+| Strip on the main taskbar | As in the first run | Visible after 0.68 seconds. It covered none of the 37 items found on that taskbar |
+| The other two taskbars | No strip, because no metric is placed there | As expected |
+| Five rounds of opening and closing the CPU overlay, twice with Escape | It closes, and the focus returns | As expected in all five |
+| Windows that Alt+Tab would list | None | None, by the style of the windows. The list itself was not opened |
+| Windows after the overlay has closed | Strip and tray only | As expected in all five |
+| Every window of SlothBar answers messages | Within 2 seconds | As expected, with and without an overlay |
+
+**Not tested on real Windows:** an Explorer restart, a taskbar that hides itself or sits on another edge, metrics on a second display, mixed scaling, changes in Settings while the strip is visible, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 
@@ -302,6 +415,18 @@ The two fixes were tested under Wine: neither window can be in Alt+Tab, nothing 
 | AppImage | Its window opened. The bundled libraries were used |
 
 **Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**Ending and starting again**, with the application on a virtual display:
+
+| Check | Result |
+|---|---|
+| 20 MB downloaded, then `SIGKILL` 3 seconds later | The minute is missing from history, as expected after a crash |
+| The same with `SIGTERM`, which Linux sends at sign-out | The whole amount was saved |
+| `SIGTERM` with and without a window | Ended with exit code 0 within 0.1 seconds and removed its socket |
+| Data folder path of 135 characters: second start with `XDG_RUNTIME_DIR` | The first copy opened its window |
+| The same without `XDG_RUNTIME_DIR` | The second copy ended without recording. The first did not open its window |
+
+**Found by testers and fixed:** a start while the previous copy was closing failed, a long path let two copies record the same traffic, and `SIGTERM` lost up to a minute of history. Tests cover the first two, and `scripts/smoke_window.sh` covers a clean end. The matching step for macOS, which ends programs inside their event loop, has not run.
 
 **The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
 
@@ -357,3 +482,19 @@ Processor power had the same fault as the disks and is corrected too. No test ma
 On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
 
 Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.
+
+## 27 December 2026, names cut inside a letter and processor use on Windows
+
+**Linux x64:** a program with a long Cyrillic name showed no memory and no connections, because Linux cuts names after 15 bytes, even inside a letter. Both are read again, and the full name is shown. Two regression tests cover it.
+
+**Windows code under Wine 9**, not on Windows: processor use now comes from the system's processor times and needs no performance counters. Before, damaged counters left it missing, and Wine stopped the program.
+
+| Busy threads of 4 | The kernel's own count | SlothBar, eight readings |
+|---|---|---|
+| None | 0.4% | 0% to 0.7% |
+| One | 25.6% | 25.3% to 26.5%, once 32.2% |
+| Four | 100% | 100% |
+
+The single 32.2% was probably time spent waiting for the disk, which Wine counts as busy. An independent check saw the same effect, with and without that time in the kernel's figure.
+
+**Not tested:** the new source on real Windows, and computers with more than 64 logical processors, which use a different system call.

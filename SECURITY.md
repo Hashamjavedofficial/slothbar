@@ -15,12 +15,13 @@ Only the latest code on `main` is supported until the first release.
 | Traffic history | `history.db` | Bytes, measured time and peak speed per network adapter and minute, with the adapter's name |
 | Reading history | `history.db` | Average and highest value per minute of the readings that were being measured, such as processor use, and when the computer was asleep or off. `usage.record_metrics = false` turns the readings off |
 | Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
+| Speed tests | `history.db` | Only when you run or schedule tests: the time, the speeds, the amount of data and the server's name |
 | Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
 | Sent alerts | `history.db` | Which data limit alerts were shown |
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
 | Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-These files are in a [folder on your computer](README.md#settings-and-data). By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). On Linux and macOS only your user can open it. A folder that you choose with `SLOTHBAR_DATA_DIR` keeps its permissions if it exists already. By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
 Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history. Two more things are read, used at once and not kept with a process:
 
@@ -48,7 +49,7 @@ Turned on in Settings > Network, or for one run with `slothbar-cli quality`. Eac
 
 A round runs every 10 seconds, or every 20 in Maximum efficiency mode, and three seconds after a failed one. With the default targets a round transfers about 1.5 KB in both directions, or roughly 13 MB a day. The checks also run while no window shows them, because an outage would otherwise go unnoticed.
 
-As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Results stay in memory.
+As with any connection, the other side sees your public IP address. The checks send no other information about you or your computer. Latency and outages are saved in the history.
 
 ### Speed tests
 
@@ -63,7 +64,7 @@ A test takes about 20 seconds and transfers as much as your connection can carry
 
 You start every test yourself unless you set `speed_test.per_day`, which allows up to four automatic tests a day at random times. Automatic tests are skipped while Windows says that the connection is metered. Linux and macOS are not asked, so do not schedule tests on a connection that is paid by volume there.
 
-Results stay in memory for now. They contain the time, the speeds, the amount of data and the server's name, and no address of yours.
+Results are saved in the history for ten years by default, and deleted with it. They contain the time, the speeds, the amount of data and the server's name, and no address of yours.
 
 ### Public address
 

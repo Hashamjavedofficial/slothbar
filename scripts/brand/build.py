@@ -1,7 +1,7 @@
 """Rebuild every brand asset. From the repository root:
 
     pip install -r scripts/brand/requirements.txt
-    npm install --prefix scripts/brand
+    npm ci --prefix scripts/brand
     python scripts/brand/build.py
 """
 import io, json, pathlib, subprocess, tempfile

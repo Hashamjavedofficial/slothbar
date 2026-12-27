@@ -12,7 +12,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 |---|---|---|
 | Engine: scheduling, isolation, demand, pause, shutdown | Tested | Automated tests in CI |
 | CPU use per core, frequency, load, uptime | Real, compared with the kernel's counters under load | CI sample only |
-| CPU core types, temperature and power | Tested with fixtures. The test machine has none | Windows: written, not run on Windows. No temperature there. macOS: missing |
+| CPU core types, temperature and power | Tested with fixtures. The test machine has none | Windows: power shown on one computer, not compared. No temperature there. macOS: missing |
 | Memory, installed and cached memory, compression, pressure | Real, compared with system tools | Windows: partly run under Wine. macOS: used and total only |
 | Adapter rates, automatic selection, VPN copies excluded | Real, no VPN present | CI sample only |
 | Adapter types, addresses, gateway and link speed from the system | Real | Windows written and partly run under Wine, not run on Windows. macOS: addresses only |
@@ -24,7 +24,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Process list with CPU, memory, threads, disk use and role in a browser or editor | Real | Windows: partly run under Wine. macOS: CPU and memory only |
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
-| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: the device list ran under Wine, the counters did not run anywhere. macOS: total use only |
+| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use shown on one computer, not compared. The rest was not looked at there. macOS: total use only |
 | Network speed per application | Missing | Windows: written, run under Wine with made-up events, not run on Windows. macOS: missing |
 | GPU use per application | Missing | Windows: written, not run on Windows. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
@@ -38,7 +38,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
-| Taskbar strip | Missing | Windows: run on one Windows 11 computer with one display, other situations only under Wine. macOS: missing |
+| Taskbar strip | Missing | Windows: run on one Windows 11 computer with one and three displays, other situations only under Wine. macOS: missing |
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
 | One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
@@ -47,7 +47,7 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 
 ## What does not exist yet
 
-Email reports, a button for speeds per application, and releases. Usage totals, data plans, reports, speed tests and the public address have no screen yet.
+Email reports, a button for speeds per application, and releases. Speed tests and the public address appear in the network overlay, but can only be set up in the settings file so far.
 
 ## Next
 

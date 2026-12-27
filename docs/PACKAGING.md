@@ -18,7 +18,7 @@ By hand, first draw the icons. They are not kept in the repository. This needs P
 
 ```sh
 pip install -r scripts/brand/requirements.txt
-npm install --prefix scripts/brand
+npm ci --prefix scripts/brand
 python3 scripts/brand/build.py
 ```
 

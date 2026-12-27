@@ -11,7 +11,7 @@ use crate::source::SourceId;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UsageSettings {
-    /// The IANA time zone that decides where a day starts, such as `Asia/Karachi`. The system's
+    /// The IANA time zone that decides where a day starts, such as `Asia/Tashkent`. The system's
     /// zone if not set.
     pub time_zone: Option<String>,
     /// The first day of a week.

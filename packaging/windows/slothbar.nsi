@@ -121,11 +121,10 @@ Section "Uninstall"
     Delete "$LOCALAPPDATA\SlothBar\settings.toml"
     ; Files that SlothBar could not read, such as settings.unreadable-1.toml.
     Delete "$LOCALAPPDATA\SlothBar\settings.*.toml"
-    Delete "$LOCALAPPDATA\SlothBar\history.db"
-    Delete "$LOCALAPPDATA\SlothBar\history.db-shm"
-    Delete "$LOCALAPPDATA\SlothBar\history.db-wal"
-    ; Copies such as history.backup.db.
-    Delete "$LOCALAPPDATA\SlothBar\history.*.db"
+    ; The database with its working files, such as history.db-wal and history.db.new.
+    Delete "$LOCALAPPDATA\SlothBar\history.db*"
+    ; Copies such as history.backup.db, with theirs.
+    Delete "$LOCALAPPDATA\SlothBar\history.*.db*"
     Delete "$LOCALAPPDATA\SlothBar\instance.lock"
     RMDir "$LOCALAPPDATA\SlothBar"
     keep:

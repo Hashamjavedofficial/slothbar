@@ -4,7 +4,7 @@
 
 SlothBar is being built for one moment: your computer slows down, you click the busy metric on the taskbar, see which program is responsible, and get back to work.
 
-> **Early development.** There is no release to download yet. The measurement engine, a command line tool, a window with settings and the overlays work today, and so does the Linux tray icon. The Windows taskbar strip has run on one Windows 11 computer so far, and the macOS menu bar has not run on a Mac. Data plans, alerts and reports work through the settings file and the command line, and have no screens yet. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
+> **Early development.** There is no release to download yet. The measurement engine, a command line tool, a window with settings and the overlays work today, and so does the Linux tray icon. The Windows taskbar strip has run on one Windows 11 computer so far, and the macOS menu bar has not run on a Mac. Speed tests and the public address appear in the network overlay, but can only be set up in the settings file so far. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
 
 ## What it will be
 
@@ -57,7 +57,7 @@ A plan in `settings.toml` counts traffic against a limit and warns at 50, 75, 90
 application_history = false      # true saves which applications were busy
 
 [usage]
-time_zone = "Asia/Karachi"       # left out: the system's time zone
+time_zone = "Europe/Berlin"      # left out: the system's time zone
 
 [usage.reports]
 enabled = true
