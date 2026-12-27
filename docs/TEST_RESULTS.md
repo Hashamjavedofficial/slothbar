@@ -2,6 +2,51 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, independent check of the strip, tray, overlays and inspector
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), release build with live readings:
+
+| Check | Result |
+|---|---|
+| Click opens, a second click closes, another metric switches, a click elsewhere closes, a pinned overlay stays | Worked. 10 fast clicks and double clicks left nothing open and no second copy |
+| Overlay on screen after a click, while another build used the processor | 21 to 133 ms |
+| 240 openings | 25 threads and 12 open files before and after |
+| A known busy program | First in the CPU and memory lists. Its group opens to 3 processes |
+| A program that ends and starts again while its inspector is open | Marked as closed, with a link to the new one. Never swapped in |
+| Reading further down the list for 5 seconds | The list kept its place |
+| Size after closing and opening | Remembered |
+| Display scale of 150% | Text and layout correct |
+
+**Windows release build under Wine 9** with a stand-in taskbar at 100% scaling, on a changed copy without UI Automation:
+
+| Check | Result |
+|---|---|
+| Taskbar at each edge, centered and left-aligned icons, 4 and 22 applications | No overlap. Metrics without space moved to the floating widget and back |
+| Taskbar process ends and returns | The metrics moved to the floating widget, and were back on the taskbar 2.5 seconds after it returned |
+| A window over the whole display, and a taskbar that slides away | The strip hid and came back |
+| Changing from one overlay to another | Old one gone and new one visible within 0.1 seconds |
+| Dragging the floating widget, also past the edge of the display | Stayed on the display. Same place after a restart |
+| Menu: pause, resume, quit | Worked. Paused metrics show a dash. Quit took about 0.2 seconds |
+
+`cargo test --workspace`: 333 passed, 0 failed, 2 ignored. New tests measure the finished picture of the strip: contrast of labels and values, a visible difference between states in every theme, and a common baseline at seven scales.
+
+**Found and not fixed yet:**
+
+| Fault | Expected |
+|---|---|
+| Escape in the inspector also closes the overlay it came from | One step back |
+| After opening, the arrow keys do nothing. The list is 16 presses of Tab away | The list can be used at once |
+| Moving or resizing an overlay that is not pinned closes it (Linux) | It stays open |
+| The floating widget covers part of its own overlay when it is at mid-height | It opens beside the widget |
+| A selected past moment is shown together with current clock speed, temperature, use of today and similar values | Values of that moment, or a label |
+| Text runs into other text: thread captions at 340 points, GPU engines at 100%, values with 3 decimals, and the inspector at 340×560 with a past moment | Everything can be read |
+| The "?" symbol for unattributed traffic has a contrast of 2.86 (dark) and 1.32 (high contrast) | At least 4.5 |
+| "Up" counts from when SlothBar first saw the adapter | The time of the connection, or a label that says so |
+
+**Read in the code and not tried:** an overlay may open at the wrong place on a second display with another scale. Changing "always on top" for the floating widget has an effect only after it was hidden.
+
+**Not tested:** Windows itself. That includes the first usable preview on a real taskbar, real transparency, several displays, mixed scaling, the high contrast mode of Windows, a screen reader, touch and Alt+Tab.
+
 ## 27 December 2026, independent accuracy check
 
 **Linux x64** (virtual machine, 4 logical processors, no GPU, sensors, battery or Wi-Fi). A separate program read the kernel's counters every 20 to 50 ms while `slothbar-cli` ran.

@@ -9,6 +9,8 @@ use slothbar_theme::Mode;
 
 use super::*;
 
+mod states;
+
 struct Series(History<f64>);
 
 impl HistorySource for Series {
