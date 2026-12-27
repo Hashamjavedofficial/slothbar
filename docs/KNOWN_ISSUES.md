@@ -15,7 +15,12 @@
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | History grows without limit | About 1,400 small rows per adapter and day | Aggregation and retention in phase 9 |
 | Closing the window quits | No background monitoring | Works once a system has a tray icon (phase 4) |
-| Cached and compressed memory, core types and thread counts are "n/a" | Missing detail | Native collectors |
+| On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
+| CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
+| Windows counters for the GPU, processor clock and power, disks and thermal zones have not run on real Windows | They may be missing or wrong there | Compare them with Task Manager before the first release |
+| On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
+| On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
+| Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
 
 ## Accepted advisory
 

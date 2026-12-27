@@ -28,6 +28,19 @@ The network collector alone, measured the same way after adapter types and route
 
 **Not measured:** startup, overlay latency, disk writes, wakeups, battery use, and anything on Windows or macOS.
 
+### 27 December 2026, hardware collectors
+
+Release build on a similar virtual machine (4 logical processors at 2.6 GHz, about 90 processes). One run of 30 seconds each after a 5-second warm-up, two at a time.
+
+| Program | CPU | Resident memory | Of which private |
+|---|---|---|---|
+| `slothbar-cli stream cpu memory gpu sensors battery` | 0.02% | 3.8 MB | 0.5 MB |
+| `slothbar-cli stream cpu memory gpu disk processes` | 0.05% | 4.1 MB | 0.8 MB |
+
+Every collector was then opened and closed 60 times within 30 seconds. Open files stayed at 4 and threads at 10. Private memory rose from 0.7 to 0.9 MB, and more slowly towards the end. After closing, 10 seconds passed without measurable processor time.
+
+The machine had no GPU, sensors or battery, so those collectors only found nothing. This says nothing about Windows.
+
 ## Rules
 
 - Measure release builds, and record the commit, system, hardware, sampling settings and duration.

@@ -32,7 +32,7 @@ All three systems are built and tested from the first implementation.
 | Other users' or protected processes | Limited | Limited | Limited |
 | Per-application network rates | Performance Log Users or administrator | To prove | Capabilities such as `CAP_BPF`, or root |
 | Wi-Fi name and signal details | Location consent on 24H2 and later | Location Services | None expected, to prove |
-| CPU package power | To prove | To prove | Root on patched systems |
+| CPU package power | None, where the computer has the counters. To prove | To prove | Root on patched systems |
 | CPU temperature | Often unavailable without a driver | To prove | Usually through hwmon, to prove |
 
 ## Windows taskbar

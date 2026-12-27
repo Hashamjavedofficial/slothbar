@@ -1,0 +1,47 @@
+# What the numbers mean
+
+System tools often show different numbers for the same thing. This page says what SlothBar measures, where it comes from, and why it can differ. A reading that is not available is shown as missing, with a reason, and never as zero.
+
+## Processor
+
+| Number | Meaning |
+|---|---|
+| Use | Share of time in which processors were not idle. 100% means that every logical processor was busy |
+| Use of a process | The same scale. A process that keeps one of eight processors busy shows 12.5% |
+| Frequency on Windows | Rated speed times the current performance, so it can be above the rated speed |
+| Temperature | Linux: the package sensor. Windows: not available without a driver, which SlothBar does not ship |
+| Power | Whole packages. Windows: the `Energy Meter` counters, where the computer has them. Linux: energy counters that only an administrator can read |
+
+**Task Manager can differ:** it shows "utility", which also weighs the clock speed. It reads higher while a processor boosts and lower while it saves power.
+
+## Memory
+
+| Number | Meaning |
+|---|---|
+| Installed | What is built in. The total is slightly lower, because the hardware reserves some |
+| Used | Total minus what programs could get without swapping. File caches are therefore not "used" |
+| Cached on Windows | Standby and modified pages, as Task Manager adds them up |
+| Compressed | What the compressed pages occupy, not their original size |
+| Pressure on Windows | The system's own low-memory signal, so it knows only "normal" and "critical" |
+| Pressure on Linux | From the share of time in which programs waited for memory |
+| Memory of a process | Includes shared pages, so adding up processes gives too much. The private part can be added up |
+
+## Graphics
+
+- **Use is that of the busiest engine**, as in Task Manager. Engines for 3D, video and copying work at the same time, so adding them up would mean nothing.
+- **Use of an application** is read in the same way, per engine and device.
+- **Memory of a process** comes from a Windows counter that [can be too high on some Windows 10 versions](https://learn.microsoft.com/troubleshoot/windows-client/performance/gpu-process-memory-counters-report-wrong-value).
+- **Temperature, clock, power and fan** come from Windows or the graphics driver. Power on Windows is available for NVIDIA only.
+- **A laptop's second graphics processor may sleep.** After ten seconds without work, SlothBar stops asking for its temperature, clock, power and fan, because the question can keep it awake.
+
+## Disks
+
+- **Activity** is the share of time in which the disk had at least one request.
+- **Read and write rates of a process** count every kind of file on Windows, including network files. On Linux they count what came from or went to a disk.
+- **Hard disk temperatures** are not read on Linux, because asking can keep a disk from spinning down.
+
+## Sensors and batteries
+
+- **Thermal zones on Windows** are places that the computer's maker chose. A zone is not the processor's own temperature, and some computers report a fixed number.
+- **Battery power** is negative while discharging.
+- **Battery health** is the full capacity now against the capacity by design, at most 100%.
