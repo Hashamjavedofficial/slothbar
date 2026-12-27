@@ -31,7 +31,7 @@
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
 | No keyboard shortcut moves the focus to the strip | Keyboard users reach the metrics through the tray menu and the window | Needs a setting for the shortcut |
-| Old days are UTC days | For periods more than two years ago, a day at the edge can include hours of its neighbor. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
+| Old hours and days are UTC hours and days | For periods more than two years ago, a day at the edge can include hours of its neighbor. In time zones that are not whole hours from UTC, such as India, it can include part of an hour after 35 days. Reports show how many bytes are affected | By design. The default retention keeps hours for two years |
 | A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
