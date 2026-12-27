@@ -691,10 +691,16 @@ impl StripHost {
         });
         self.shared.push(StripEvent::Activated {
             metric,
-            anchor: Rect {
-                x: surface.bounds.x + target.area.x,
-                y: surface.bounds.y + target.area.y,
-                ..target.area
+            // The widget stays above overlays, so one that started at the metric could be partly
+            // covered by the rest of the widget.
+            anchor: if surface.wanted.place.is_floating() {
+                surface.bounds
+            } else {
+                Rect {
+                    x: surface.bounds.x + target.area.x,
+                    y: surface.bounds.y + target.area.y,
+                    ..target.area
+                }
             },
             edge,
             monitor,
