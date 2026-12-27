@@ -2,6 +2,24 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, third check of the history
+
+The rules for deleting old history, checked again after their correction. Linux x64, with simulated dates.
+
+| Check | Result |
+|---|---|
+| 336 random calendars of up to 39 starts with a correct clock and breaks of up to 59 days, starting the program again each time | Application history went at the first cleanup after it was due. Traffic went by the third day of use |
+| 336 random calendars in which the date is sometimes years off, at most twice in a row | No traffic was deleted before its time |
+| Six faults planted in the rules | All six were caught by the tests |
+| The recorder killed at 1,478 random moments | No saved byte lost or doubled |
+| A scheduled report for a period that was also exported into the same folder | Both files stay |
+
+`cargo test --workspace` with the new tests: 508 passed, 0 failed.
+
+**Found:** copies of the history that are made before a restore keep application history after its 7 days are over, and so does application history that was recorded while the date was in the future. Both are in the [known issues](KNOWN_ISSUES.md).
+
+**Not tested:** Windows, macOS and a real computer whose clock is changed.
+
 ## 27 December 2026, closing with unsaved changes
 
 Same Linux x64 virtual machine. In the release window, a changed layout was not applied and the window was closed with the keyboard. SlothBar asked first. After "Close without saving", the window closed and the floating widget stayed. Automated tests cover the same for data plans, staying in the window, and other services for the public address.

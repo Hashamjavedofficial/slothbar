@@ -38,6 +38,8 @@
 | Traffic measured while the clock is wrong is saved under the wrong date | It counts towards the wrong day or billing period | There is no reliable way to find the right date later. Deleting all history removes it |
 | After a break of more than three days, old traffic and metrics are kept until the third day of use | They stay a little longer than chosen, and for good if every break is longer than 60 days | By design, so that a wrong clock deletes nothing. Application history goes on time |
 | A clock that is years ahead on three days of use in a row is trusted | Old history expires too early. Application history goes within an hour of recording | There is no reliable way to tell this from a real change |
+| Copies of the history made before a restore or an update, or of a damaged file, are never cleaned up | If application history was on, they still contain it after its 7 days | Deleting history in SlothBar removes the copies |
+| Application history recorded while the date was in the future stays until that date has passed | The names of programs from that time are kept for longer than chosen | Deleting application history removes it |
 | If SlothBar ends while the date is wrong and starts again after it was corrected, the time between can count as "computer off" | Gaps look known, and a forecast is not held back | The time asleep is certain only within one run |
 | At most 100 missed scheduled reports are written after a break | Older ones must be exported by hand. The window says so | By design, so that a wrong clock does not fill the folder |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
