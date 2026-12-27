@@ -126,6 +126,9 @@ impl Shortcut {
                 if modifiers.count() == 0 {
                     return Err("Hold at least Ctrl, Alt or Shift with it");
                 }
+                if number == 4 && modifiers.alt && modifiers.count() == 1 {
+                    return Err("Alt+F4 closes windows");
+                }
             }
         }
         Ok(Self { modifiers, key })
@@ -304,6 +307,7 @@ mod tests {
             "Ctrl+S",
             "Shift+A",
             "F5",
+            "Alt+F4",
             "Ctrl+Alt+F25",
             "Ctrl+Alt+F0",
             "Ctrl+Alt+",

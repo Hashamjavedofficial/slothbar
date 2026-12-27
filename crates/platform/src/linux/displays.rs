@@ -53,7 +53,7 @@ impl LinuxShell {
 }
 
 /// Whether windows open on Wayland. The window library decides in the same way.
-fn on_wayland() -> bool {
+pub(super) fn on_wayland() -> bool {
     ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
         .iter()
         .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))

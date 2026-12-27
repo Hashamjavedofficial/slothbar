@@ -8,6 +8,7 @@ use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::reading::{Unavailable, UnavailableKind};
 use slothbar_core::sampling::SamplingMode;
 use slothbar_core::settings::{InterfaceSelection, Settings, SpeedTestServer, ThemeChoice};
+use slothbar_core::shortcut::ShortcutAction;
 use slothbar_core::speed::{SpeedTestPhase, SpeedTestProgress, SpeedTestTrigger};
 use slothbar_core::units::RateUnit;
 use slothbar_core::usage::{Cycle, DataPlan, ReportFormat};
@@ -60,7 +61,7 @@ fn order(settings: &Settings) -> Vec<Metric> {
         .collect()
 }
 
-const PAGES: [Page; 15] = [
+const PAGES: [Page; 16] = [
     Page::Onboarding,
     Page::Compact,
     Page::Dashboard(Tab::Timeline),
@@ -70,6 +71,7 @@ const PAGES: [Page; 15] = [
     Page::Dashboard(Tab::Reports),
     Page::Settings(Section::General),
     Page::Settings(Section::Layout),
+    Page::Settings(Section::Shortcuts),
     Page::Settings(Section::Measuring),
     Page::Settings(Section::Network),
     Page::Settings(Section::Plans),
@@ -827,4 +829,76 @@ fn a_screen_reader_can_choose_sections_and_presets() {
     );
     let developer = harness.get_by_label("Developer");
     assert_eq!(developer.accesskit_node().is_selected(), Some(true));
+}
+
+#[test]
+fn a_shortcut_is_the_combination_that_the_user_presses() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Settings(Section::Shortcuts));
+    let mut harness = desk.harness([972.0, 900.0]);
+    harness.run();
+    let both = Modifiers::CTRL | Modifiers::ALT;
+    let shortcut = |harness: &Harness<'_, Desk>, action| {
+        let shortcut = harness.state().settings.shortcuts.get(action);
+        shortcut.map(|shortcut| shortcut.to_string())
+    };
+    let (window, cpu) = (
+        ShortcutAction::OpenWindow,
+        ShortcutAction::OpenMetric(Metric::Cpu),
+    );
+    click(&mut harness, "Open SlothBar: Choose");
+    assert!(harness.state().window.records_shortcut());
+    // Something that other programs need is refused with the reason.
+    harness.key_press_modifiers(Modifiers::CTRL, Key::S);
+    harness.run();
+    assert!(!harness.state().window.records_shortcut());
+    assert!(words(&harness).contains("Hold at least two of Ctrl, Alt and Shift with it."));
+    assert_eq!(shortcut(&harness, window), None);
+    click(&mut harness, "Open SlothBar: Choose");
+    harness.key_press_modifiers(both, Key::S);
+    harness.run();
+    assert_eq!(shortcut(&harness, window).as_deref(), Some("Ctrl+Alt+S"));
+
+    // The same one for another action is moved only after a question.
+    click(&mut harness, "CPU: Choose");
+    harness.key_press_modifiers(both, Key::S);
+    harness.run();
+    assert_eq!(shortcut(&harness, cpu), None);
+    assert!(words(&harness).contains("belongs to"));
+    click(&mut harness, "Use it here");
+    assert_eq!(shortcut(&harness, cpu).as_deref(), Some("Ctrl+Alt+S"));
+    assert_eq!(shortcut(&harness, window), None);
+
+    // Esc keeps the old one, and so does leaving the button.
+    click(&mut harness, "CPU: Ctrl+Alt+S");
+    harness.key_press(Key::Escape);
+    harness.run();
+    assert!(!harness.state().window.records_shortcut());
+    assert_eq!(shortcut(&harness, cpu).as_deref(), Some("Ctrl+Alt+S"));
+    click(&mut harness, "CPU: Ctrl+Alt+S");
+    click(&mut harness, "GPU: Choose");
+    harness.key_press_modifiers(both, Key::F5);
+    harness.run();
+    let gpu = ShortcutAction::OpenMetric(Metric::Gpu);
+    assert_eq!(shortcut(&harness, gpu).as_deref(), Some("Ctrl+Alt+F5"));
+    click(&mut harness, "Remove the one for CPU");
+    assert_eq!(shortcut(&harness, cpu), None);
+}
+
+#[test]
+fn a_shortcut_that_does_not_work_says_why() {
+    let mut desk = Desk::new();
+    let taken = "Windows or another program already uses Ctrl+Alt+S.";
+    let ctrl_alt_s = "Ctrl+Alt+S".parse().expect("valid");
+    let window = ShortcutAction::OpenWindow;
+    desk.settings.shortcuts.set(window, Some(ctrl_alt_s));
+    desk.host.shortcuts = Ok(vec![(window, taken.to_owned())]);
+    desk.window.open(Page::Settings(Section::Shortcuts));
+    let mut harness = desk.harness(SIZE);
+    harness.run();
+    assert!(words(&harness).contains(taken));
+    harness.state_mut().host.shortcuts = Err("Shortcuts are not available here.".to_owned());
+    harness.run();
+    let shown = words(&harness);
+    assert!(shown.contains("not available here") && !shown.contains("Open SlothBar"));
 }

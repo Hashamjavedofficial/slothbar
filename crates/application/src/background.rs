@@ -14,6 +14,7 @@ use jiff::tz::TimeZone;
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::Placement;
 use slothbar_core::settings::Settings;
+use slothbar_core::shortcut::{ShortcutAction, Shortcuts};
 use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::{
     Clock, DemandGuard, Engine, Reading, SessionId, Snapshot, SystemClock, Topic, Unavailable,
@@ -25,6 +26,7 @@ use slothbar_platform::awake::uptime;
 use slothbar_platform::bell::Bell;
 use slothbar_platform::end::EndRequest;
 use slothbar_platform::instance::{self, Claim, Instance};
+use slothbar_platform::shortcut::{self, ShortcutListener};
 use slothbar_platform::tray::Wake;
 use slothbar_platform::{Shell, ShellError};
 use slothbar_storage::{History, Recorder, RecorderOptions, Recovery, load_settings};
@@ -154,6 +156,11 @@ pub struct Background {
     settings_known: bool,
     tray: Option<TrayIcon>,
     strip: Option<TaskbarStrip>,
+    shortcuts: Option<Box<dyn ShortcutListener>>,
+    /// Whether the shortcuts are off while the user presses a new one.
+    shortcuts_held: bool,
+    /// Whether to tell the user about shortcuts that do not work. The settings show it at once.
+    tell_shortcut_problems: bool,
     /// The answer of the desktop, while it is awaited.
     desktop: Option<Receiver<Desktop>>,
     instance: Option<Box<dyn Instance>>,
@@ -284,6 +291,10 @@ impl Background {
         let autostart = std::env::current_exe()
             .map_err(|error| ShellError::System(error.to_string()))
             .and_then(|executable| autostart::for_executable(&executable));
+        let mut shortcuts = shortcut::listen(waker.as_wake());
+        if let Ok(listener) = &mut shortcuts {
+            listener.set(&settings.shortcuts);
+        }
         let host = Host {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             time_zone: TimeZone::system(),
@@ -293,11 +304,21 @@ impl Background {
             autostart: autostart
                 .as_deref()
                 .map_or_else(|error| unavailable(error).into(), autostart_state),
+            shortcuts: match &shortcuts {
+                Ok(_) => Ok(Vec::new()),
+                Err(ShellError::Unsupported(reason)) => {
+                    Err(format!("Shortcuts are not available here. {reason}."))
+                }
+                Err(error) => Err(format!("Shortcuts are not available: {error}.")),
+            },
             inspector: true,
             paused: false,
             data_folder: directory.map(|directory| directory.display().to_string()),
             notices,
         };
+        let shortcuts = shortcuts
+            .map_err(|error| tracing::info!(%error, "no shortcuts"))
+            .ok();
         let mut background = Self {
             engine,
             clock,
@@ -315,6 +336,9 @@ impl Background {
             recorded: Recorded::default(),
             usage_problems: Vec::new(),
             strip: None,
+            shortcuts,
+            shortcuts_held: false,
+            tell_shortcut_problems: true,
             desktop: None,
             instance: only,
             end,
@@ -400,6 +424,14 @@ impl Background {
         }
         if let Some(strip) = &self.strip {
             strip.set_settings(&settings);
+        }
+        if settings.shortcuts != self.settings.shortcuts {
+            self.tell_shortcut_problems = false;
+            if let Some(shortcuts) = &mut self.shortcuts
+                && !self.shortcuts_held
+            {
+                shortcuts.set(&settings.shortcuts);
+            }
         }
         let recorded = |settings: &Settings| {
             let Settings {
@@ -639,6 +671,7 @@ impl Background {
             requests = tray.poll();
         }
         self.poll_strip(&mut requests);
+        self.poll_shortcuts(&mut requests);
         match self.desktop.as_ref().map(Receiver::try_recv) {
             Some(Ok(desktop)) => {
                 self.host.unavailable_placements = desktop.unavailable_placements;
@@ -693,6 +726,43 @@ impl Background {
             );
         }
         requests
+    }
+
+    /// Turns the shortcuts off while the user presses a new one, and on again afterwards.
+    pub fn hold_shortcuts(&mut self, hold: bool) {
+        if self.shortcuts_held == hold {
+            return;
+        }
+        self.shortcuts_held = hold;
+        if let Some(shortcuts) = &mut self.shortcuts {
+            if hold {
+                shortcuts.set(&Shortcuts::default());
+            } else {
+                shortcuts.set(&self.settings.shortcuts);
+            }
+        }
+    }
+
+    fn poll_shortcuts(&mut self, requests: &mut Vec<Request>) {
+        let Some(shortcuts) = &mut self.shortcuts else {
+            return;
+        };
+        requests.extend(shortcuts.poll().into_iter().map(|action| match action {
+            // Without metrics on the taskbar, the window has them.
+            ShortcutAction::FocusStrip | ShortcutAction::OpenWindow => Request::Open,
+            ShortcutAction::OpenMetric(metric) => Request::Overlay(metric, None),
+        }));
+        let problems = shortcuts.problems();
+        if self.host.shortcuts.as_ref().ok() == Some(&problems) {
+            return;
+        }
+        if self.tell_shortcut_problems {
+            for (_, reason) in &problems {
+                self.report(format!("A keyboard shortcut does not work. {reason}"));
+            }
+            self.tell_shortcut_problems = false;
+        }
+        self.host.shortcuts = Ok(problems);
     }
 
     fn poll_strip(&mut self, requests: &mut Vec<Request>) {
@@ -750,6 +820,7 @@ impl Background {
     pub fn shutdown(&mut self) {
         self.waker.set_strip(None);
         self.strip = None;
+        self.shortcuts = None;
         self.tray = None;
         self.demand.clear();
         self.usage = None;

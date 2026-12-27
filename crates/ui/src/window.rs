@@ -26,6 +26,8 @@ pub enum Section {
     General,
     /// The taskbar strip and the floating widget.
     Layout,
+    /// Keyboard shortcuts that work everywhere.
+    Shortcuts,
     /// How often things are measured.
     Measuring,
     /// Adapters and internet quality.
@@ -42,9 +44,10 @@ pub enum Section {
 
 impl Section {
     /// Every section, in order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::General,
         Self::Layout,
+        Self::Shortcuts,
         Self::Measuring,
         Self::Network,
         Self::Plans,
@@ -59,6 +62,7 @@ impl Section {
         match self {
             Self::General => "General",
             Self::Layout => "Taskbar and widget",
+            Self::Shortcuts => "Keyboard shortcuts",
             Self::Measuring => "Measuring",
             Self::Network => "Network",
             Self::Plans => "Data plans and reports",
@@ -136,6 +140,12 @@ impl MainWindow {
     pub fn may_close(&mut self, settings: &Settings) -> bool {
         self.asks_to_close = self.settings.unsaved(settings).is_some();
         !self.asks_to_close
+    }
+
+    /// Whether the next keys are a new shortcut, so that the ones in use must not act.
+    #[must_use]
+    pub fn records_shortcut(&self) -> bool {
+        self.page == Page::Settings(Section::Shortcuts) && self.settings.records_shortcut()
     }
 
     /// Moves the shared time cursor to a moment, or back to now.

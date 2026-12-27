@@ -293,6 +293,7 @@ fn host() -> Host {
         )],
         secondary_monitors: Vec::new(),
         autostart: Reading::Available(false),
+        shortcuts: Ok(Vec::new()),
         inspector: true,
         paused: false,
         data_folder: Some("/data/slothbar".to_owned()),
