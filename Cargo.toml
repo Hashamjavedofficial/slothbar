@@ -15,6 +15,7 @@ publish = false
 slothbar-core = { path = "crates/core" }
 slothbar-collectors = { path = "crates/collectors" }
 slothbar-network = { path = "crates/network" }
+slothbar-platform = { path = "crates/platform" }
 slothbar-hardware = { path = "crates/hardware" }
 slothbar-storage = { path = "crates/storage" }
 slothbar-theme = { path = "crates/theme" }

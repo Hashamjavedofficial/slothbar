@@ -1,0 +1,301 @@
+//! Everything that keeps running while no window is open.
+//!
+//! [`Background`] lives in `main` and outlasts the window. Closing the window frees its graphics
+//! memory, while the engine, the recorder and the tray icon continue. See [`Background::wait`].
+
+use std::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use slothbar_core::settings::Settings;
+use slothbar_core::{Clock, DemandGuard, Engine, SessionId, SystemClock, Topic};
+use slothbar_network::{NetworkCollector, SharedSelection};
+use slothbar_platform::ShellError;
+use slothbar_platform::instance::{self, Claim, Instance};
+use slothbar_platform::tray::Wake;
+use slothbar_storage::{History, TrafficRecorder, load_settings};
+
+use crate::tray::{Request, TrayIcon};
+
+/// How long the tray may be missing before the window opens instead. A desktop takes a few seconds
+/// to show its tray at sign-in, and to bring it back when its shell restarts.
+const TRAY_GRACE: Duration = Duration::from_secs(15);
+
+/// Wakes whichever part of the application is waiting: the open window, or `main`.
+#[derive(Clone, Default)]
+pub struct Waker {
+    shared: Arc<WakerState>,
+}
+
+#[derive(Default)]
+struct WakerState {
+    pending: Mutex<Pending>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Pending {
+    woken: bool,
+    window: Option<egui::Context>,
+}
+
+impl Waker {
+    /// Reports a change. Several changes close together cause one repaint.
+    pub fn wake(&self) {
+        let mut pending = self.lock();
+        pending.woken = true;
+        if let Some(window) = &pending.window {
+            window.request_repaint_after(Duration::from_millis(50));
+        }
+        drop(pending);
+        self.shared.changed.notify_all();
+    }
+
+    /// Sets the window that repaints on a change.
+    pub fn set_window(&self, window: Option<egui::Context>) {
+        self.lock().window = window;
+    }
+
+    /// Waits for a change since the last wait, or until `deadline`.
+    fn wait(&self, deadline: Option<Instant>) {
+        let mut pending = self.lock();
+        while !pending.woken {
+            pending = match deadline {
+                None => self
+                    .shared
+                    .changed
+                    .wait(pending)
+                    .unwrap_or_else(PoisonError::into_inner),
+                Some(deadline) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    self.shared
+                        .changed
+                        .wait_timeout(pending, left)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+            };
+        }
+        pending.woken = false;
+    }
+
+    fn as_wake(&self) -> Wake {
+        let waker = self.clone();
+        Arc::new(move || waker.wake())
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Pending> {
+        self.shared
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Connects the engine, storage, settings and tray.
+pub struct Background {
+    /// The measurement engine.
+    pub engine: Engine,
+    /// The clock that the engine uses.
+    pub clock: Arc<dyn Clock>,
+    /// The user's settings.
+    pub settings: Settings,
+    /// Problems found while starting, for the window to show.
+    pub notice: Option<String>,
+    /// Wakes the window or `main`.
+    pub waker: Waker,
+    tray: Option<TrayIcon>,
+    instance: Option<Box<dyn Instance>>,
+    paused: bool,
+    // The tray shows the transfer rate and history records it, so this topic is always measured.
+    _network: DemandGuard,
+}
+
+impl Background {
+    /// Starts monitoring. Returns `None` if another copy is running, after asking it to open.
+    pub fn start() -> Result<Option<Self>, Box<dyn Error + Send + Sync>> {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let waker = Waker::default();
+        let mut notices = Vec::new();
+        let directory = data_directory().map_err(|error| notices.push(error)).ok();
+
+        let mut only = None;
+        if let Some(directory) = &directory {
+            match instance::claim(directory, waker.as_wake()) {
+                Ok(Claim::Only(instance)) => only = Some(instance),
+                Ok(Claim::AlreadyRunning) => return Ok(None),
+                Err(error @ ShellError::Unsupported(_)) => tracing::info!(%error, "single copy"),
+                Err(error) => tracing::warn!(%error, "another copy may be running"),
+            }
+        }
+
+        let settings = directory
+            .as_deref()
+            .map_or_else(Settings::default, |directory| {
+                load_settings(&directory.join("settings.toml")).unwrap_or_else(|error| {
+                    notices.push(format!("Using default settings: {error}"));
+                    Settings::default()
+                })
+            });
+
+        let selection = SharedSelection::default();
+        selection.set(settings.network.clone());
+        let on_change = waker.clone();
+        let mut builder = Engine::builder()
+            .clock(Arc::clone(&clock))
+            .sampling(settings.sampling.clone())
+            .collectors(slothbar_collectors::all())
+            .collectors(slothbar_hardware::all())
+            .collector(NetworkCollector::new(selection))
+            .on_change(move || on_change.wake());
+        if let Some(directory) = &directory {
+            match open_history(directory) {
+                Ok(history) => {
+                    let session = SessionId(clock.now().unix_millis);
+                    builder = builder.sink(TrafficRecorder::new(history, session));
+                }
+                Err(error) => notices.push(format!("History is not being saved: {error}")),
+            }
+        }
+        let engine = builder.start()?;
+        let network = engine.request(Topic::Network);
+        Ok(Some(Self {
+            engine,
+            clock,
+            settings,
+            notice: (!notices.is_empty()).then(|| notices.join(" ")),
+            waker,
+            tray: None,
+            instance: only,
+            paused: false,
+            _network: network,
+        }))
+    }
+
+    /// Creates the tray icon if there is none. On macOS, call this once the event loop runs.
+    pub fn show_tray(&mut self) {
+        if self.tray.is_none() {
+            self.tray = TrayIcon::new(self.clock.now(), self.waker.as_wake())
+                .map_err(|error| tracing::info!(%error, "no tray icon"))
+                .ok();
+        }
+    }
+
+    /// Whether the user can bring SlothBar back after its window closes.
+    pub fn tray_available(&self) -> bool {
+        self.tray.as_ref().is_some_and(TrayIcon::available)
+    }
+
+    /// Updates the tray and returns what the user asked for since the last call. Pausing is
+    /// handled here.
+    pub fn poll(&mut self) -> Vec<Request> {
+        let mut requests = Vec::new();
+        if let Some(tray) = &mut self.tray {
+            requests = tray.poll();
+        }
+        if requests.contains(&Request::TogglePause) {
+            self.paused = !self.paused;
+            self.engine.set_paused(self.paused);
+            requests.retain(|request| *request != Request::TogglePause);
+        }
+        if let Some(instance) = &mut self.instance
+            && instance.open_requested()
+        {
+            requests.push(Request::Open);
+        }
+        if let Some(tray) = &mut self.tray {
+            tray.update(
+                &self.engine.snapshot(),
+                self.clock.now(),
+                &self.settings,
+                self.paused,
+            );
+        }
+        requests
+    }
+
+    /// Waits without a window until the user asks for something other than pausing. Asks to open
+    /// the window if the tray stays unavailable, because SlothBar could not be reached otherwise.
+    pub fn wait(&mut self) -> Vec<Request> {
+        let mut missing_since = None;
+        loop {
+            let requests = self.poll();
+            if !requests.is_empty() {
+                return requests;
+            }
+            let deadline = if self.tray_available() {
+                missing_since = None;
+                // Wake up even if the collector hangs, to show that the reading is old.
+                let max_age = self.settings.sampling.max_age(Topic::Network);
+                (!self.paused).then(|| Instant::now() + max_age)
+            } else {
+                let since = *missing_since.get_or_insert_with(Instant::now);
+                if since.elapsed() >= TRAY_GRACE {
+                    return vec![Request::Open];
+                }
+                Some(since + TRAY_GRACE)
+            };
+            self.waker.wait(deadline);
+        }
+    }
+
+    /// Stops measuring, saves what was counted and removes the tray icon.
+    pub fn shutdown(self) {
+        drop(self.tray);
+        self.engine.shutdown(Duration::from_secs(2));
+    }
+}
+
+/// The folder for settings and history, created if needed. `SLOTHBAR_DATA_DIR` overrides it.
+fn data_directory() -> Result<PathBuf, String> {
+    let directory = match std::env::var_os("SLOTHBAR_DATA_DIR") {
+        Some(directory) => PathBuf::from(directory),
+        None => {
+            default_data_directory().ok_or("No home folder was found, so nothing will be saved.")?
+        }
+    };
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("The data folder could not be created: {error}."))?;
+    Ok(directory)
+}
+
+fn default_data_directory() -> Option<PathBuf> {
+    let absolute = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    if cfg!(windows) {
+        absolute("LOCALAPPDATA").map(|path| path.join("SlothBar"))
+    } else if cfg!(target_os = "macos") {
+        std::env::home_dir().map(|home| home.join("Library/Application Support/SlothBar"))
+    } else {
+        absolute("XDG_DATA_HOME")
+            .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")))
+            .map(|path| path.join("slothbar"))
+    }
+}
+
+fn open_history(directory: &Path) -> Result<History, slothbar_storage::StorageError> {
+    History::open(&directory.join("history.db"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wake_before_the_wait_is_not_lost() {
+        let waker = Waker::default();
+        waker.wake();
+        waker.wait(None);
+
+        let started = Instant::now();
+        waker.wait(Some(started + Duration::from_millis(20)));
+        assert!(started.elapsed() >= Duration::from_millis(20));
+    }
+}
