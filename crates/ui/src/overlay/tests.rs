@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use egui::accesskit::Node;
-use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, pos2, vec2};
+use egui::epaint::ClippedShape;
+use egui::{Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, ViewportId, pos2, vec2};
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::apps::{AppCatalog, AppDetails, AppIcon};
 use slothbar_core::layout::Metric;
@@ -23,6 +24,8 @@ use super::{Action, DataUsage, Inputs, Overlays, Series};
 
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
+
+mod layout;
 
 const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
 const CHROME: u32 = 8_832;
@@ -44,6 +47,14 @@ struct Screen {
     now: Timestamp,
     actions: Vec<Action>,
     nodes: Vec<Node>,
+    mode: Mode,
+    usage: DataUsage,
+    /// Physical pixels per point.
+    scale: f32,
+    /// Which earlier moment to select after opening a surface.
+    look_back: Option<Duration>,
+    /// What the last frame painted.
+    shapes: Vec<ClippedShape>,
 }
 
 impl Screen {
@@ -66,6 +77,11 @@ impl Screen {
             now,
             actions: Vec::new(),
             nodes: Vec::new(),
+            mode: Mode::Light,
+            usage: DataUsage::default(),
+            scale: 1.0,
+            look_back: None,
+            shapes: Vec::new(),
         }
     }
 
@@ -91,12 +107,15 @@ impl Screen {
     }
 
     fn frame(&mut self, events: Vec<Event>) {
-        let input = RawInput {
+        let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))),
             time: Some(self.now.monotonic.as_secs_f64()),
             events,
             ..RawInput::default()
         };
+        if let Some(viewport) = input.viewports.get_mut(&ViewportId::ROOT) {
+            viewport.native_pixels_per_point = Some(self.scale);
+        }
         self.now.monotonic += Duration::from_millis(16);
         let history = |series: &Series| {
             (-600..0)
@@ -111,17 +130,16 @@ impl Screen {
                 })
                 .collect()
         };
-        let usage = DataUsage::default();
         let inputs = Inputs {
             snapshot: &self.snapshot,
             now: self.now,
             settings: &self.settings,
-            mode: Mode::Light,
+            mode: self.mode,
             density: Density::Compact,
             history: &history,
             activity: self.activity.as_ref(),
             catalog: self.catalog.as_deref(),
-            usage: &usage,
+            usage: &self.usage,
             speed_test: &self.speed_test,
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
@@ -130,6 +148,7 @@ impl Screen {
         });
         // Nothing here has a texture to update.
         output.textures_delta.clear();
+        self.shapes = output.shapes;
         if let Some(update) = output.platform_output.accesskit_update {
             self.nodes = update.nodes.into_iter().map(|(_, node)| node).collect();
         }
@@ -448,6 +467,36 @@ fn escape_goes_back_one_step_at_a_time() {
     screen.press(Key::Escape, Modifiers::NONE);
     assert!(!screen.overlays.is_open());
     assert!(screen.actions.contains(&Action::ReturnFocus));
+}
+
+#[test]
+fn escape_in_the_inspector_goes_back_to_the_overlay_it_came_from() {
+    let mut screen = Screen::open(Metric::Cpu);
+    screen.overlays.inspect(chrome());
+    screen.frame(Vec::new());
+    // Here both share one keyboard. On a desktop only the inspector receives the key.
+    let mut windows = screen.overlays.windows.iter_mut();
+    let inspector = windows
+        .find(|window| window.kind == OverlayKind::Inspector)
+        .expect("the inspector is open");
+    inspector.dismiss(&mut screen.actions);
+    screen.frame(Vec::new());
+
+    assert_eq!(screen.overlays.windows.len(), 1);
+    assert_eq!(screen.overlays.open_metric(), Some(Metric::Cpu));
+    // An overlay without the focus closes, so giving it to the taskbar closes both.
+    assert!(!screen.actions.contains(&Action::ReturnFocus));
+}
+
+#[test]
+fn the_arrow_keys_reach_the_applications_right_after_opening() {
+    for metric in METRICS {
+        let mut screen = Screen::open(metric);
+        screen.press(Key::ArrowDown, Modifiers::NONE);
+        screen.press(Key::ArrowDown, Modifiers::NONE);
+        let selected = screen.shows("row 1 of") || screen.shows("row 2 of");
+        assert!(selected, "{metric:?}: {:#?}", screen.labels());
+    }
 }
 
 #[test]

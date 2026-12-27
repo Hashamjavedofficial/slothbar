@@ -216,6 +216,24 @@ mod tests {
     }
 
     #[test]
+    fn never_covers_the_floating_widget_it_belongs_to() {
+        // The user can drag the widget anywhere, also where an overlay fits neither above nor
+        // below it.
+        for y in (0..WORK_AREA.height - 59).step_by(20) {
+            for x in [0, 880, 1759] {
+                let widget = Rect::new(x, y, 161, 59);
+                let edge = if y > WORK_AREA.height / 2 {
+                    Edge::Bottom
+                } else {
+                    Edge::Top
+                };
+                let placed = place_overlay(widget, (420, 560), edge, WORK_AREA, 8);
+                assert!(!placed.overlaps(widget), "{placed:?} covers {widget:?}");
+            }
+        }
+    }
+
+    #[test]
     fn shrinks_to_a_small_work_area() {
         let work_area = Rect::new(0, 0, 300, 200);
         for edge in [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right] {
