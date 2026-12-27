@@ -83,5 +83,5 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb libxkbcommon-x11-0 libgl1-mesa-dri libegl1 libgl1
+          sudo apt-get install --yes --no-install-recommends xvfb libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0
           bash scripts/smoke_window.sh ./target/release/slothbar

@@ -80,7 +80,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb libgl1-mesa-dri ./dist/*.deb
+          sudo apt-get install --yes --no-install-recommends xvfb ./dist/*.deb
           slothbar-cli sample cpu memory network > /dev/null
           bash scripts/smoke_window.sh /usr/bin/slothbar
           sudo apt-get remove --yes slothbar

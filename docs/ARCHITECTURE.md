@@ -32,7 +32,7 @@ flowchart LR
 | `theme` | Design tokens, fonts and shared drawing | |
 | `widgets` | Compact metric text and the strip | Collect or block |
 | `ui` | Overlays, dashboard and settings views | Collect or block |
-| `window` | egui windows drawn by the processor, for overlays and the floating widget | Load a graphics driver, or know what it shows |
+| `window` | egui windows drawn by the processor: all of them on Windows and Linux | Load a graphics driver, or know what it shows |
 | `cli` | `slothbar-cli` | |
 | `bench` | `slothbar-bench`: repeatable measurements and leak checks | Be part of a release |
 | `application` | `slothbar`: connects everything | Contain business rules |

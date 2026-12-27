@@ -7,8 +7,8 @@
 //! for the smallest size. `still` stops the time. With `ask`, the speeds of applications need a
 //! permission, which is given four seconds after it was asked for.
 //!
-//! The windows are drawn without a graphics driver, as while the main window is closed. Add
-//! `driver` to draw them as while it is open.
+//! The windows are drawn without a graphics driver, as on Windows and Linux. Add `driver` to draw
+//! them as on macOS.
 
 mod sample;
 
