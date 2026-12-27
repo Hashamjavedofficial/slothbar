@@ -2,6 +2,23 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 27 December 2026, overlays and inspector
+
+**Linux x64** (same virtual machine, virtual display, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo clippy --workspace --all-targets -- -D warnings` | Passed. Also for `slothbar-ui` built for `x86_64-pc-windows-gnu` |
+| `cargo test --workspace` | 175 passed, 0 failed |
+| Opening and closing overlays 40 times | No topic stays requested |
+| Overlay without the main window, pin, Escape | Worked in a window manager (Openbox) with live CPU and process readings |
+| Pinned overlay after the main window closes | Stays open at the same place |
+| Light, dark and high contrast, largest and smallest size, missing permissions | Looked at with sample data (`cargo run -p slothbar-ui --example overlays`) |
+
+**Found and fixed while running it:** an open overlay redrew without a pause and used a whole processor core, and it could close itself while it was opening because the focus moved.
+
+**Not tested:** Windows and macOS, a real GPU, network use per application, display scaling, several displays, a screen reader, and touch.
+
 ## 27 December 2026, first baseline
 
 **Linux x64** (Ubuntu 24.04 virtual machine, 4 logical processors, no GPU, sensors or battery), Rust 1.100.1:
