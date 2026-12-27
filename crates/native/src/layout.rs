@@ -35,8 +35,7 @@ impl ProcessEntry {
 }
 
 /// Converts 100-nanosecond units since 1601 to seconds since 1970.
-#[must_use]
-pub const fn unix_seconds(file_time: u64) -> u64 {
+const fn unix_seconds(file_time: u64) -> u64 {
     (file_time / 10_000_000).saturating_sub(11_644_473_600)
 }
 

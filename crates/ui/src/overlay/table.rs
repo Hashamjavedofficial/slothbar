@@ -1178,7 +1178,7 @@ mod tests {
     use super::*;
 
     fn key(pid: u32) -> ProcessKey {
-        ProcessKey { pid, started_at: 1 }
+        ProcessKey { pid, start: 1 }
     }
 
     fn usage(cpu: Option<f32>, memory: u64) -> Usage {
@@ -1199,11 +1199,13 @@ mod tests {
         let name: Arc<str> = name.into();
         Application {
             root: key(pid),
+            started_at: None,
             name: Arc::clone(&name),
             usage: usage(cpu, 100),
             members: (0..=children)
                 .map(|child| Member {
                     key: key(pid + child),
+                    started_at: None,
                     name: Arc::clone(&name),
                     role: Reading::unsupported(),
                     usage: usage(Some(child as f32), 10),

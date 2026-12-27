@@ -203,3 +203,21 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 **macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
 
 **Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.
+
+## 27 December 2026, corrections after the accuracy check
+
+Checked with the scripts of the accuracy check on Linux x64 (virtual machine, 4 logical processors):
+
+| Finding | Before | Now |
+|---|---|---|
+| Private memory of six forked processes that use 410 MB together | 2,433 MB | 408 MB |
+| One busy thread of four, with SlothBar limited to one processor | 100% | 25.0% |
+| Disk rate after a view was closed during a large copy | An average over the closed time | No value until the second sample |
+| A second program with the same process id within one second | Taken for the first one | Recognized as new |
+| Owner of a connection against the process list | Could differ after the clock was set | The same stamp in two separate runs. The clock was not set in this test |
+
+Processor power had the same fault as the disks and is corrected too. No test machine has a readable energy counter.
+
+On Linux, SlothBar now reads processes from `/proc` itself instead of through `sysinfo`. Parent, thread count, memory and name of 89 processes matched `ps`. Start times were up to 3 seconds apart, because the kernel's boot time drifts from the corrected clock.
+
+Cost with about 240 processes, one of them with 3 GB of memory: 0.126% of the machine's processor time, against 0.119% before, both measured at the same time for 40 seconds.

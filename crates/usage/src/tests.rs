@@ -415,10 +415,7 @@ fn an_unexplained_moment_says_why() {
                 .into(),
                 ProcessTable {
                     processes: vec![ProcessSample {
-                        key: ProcessKey {
-                            pid: 1,
-                            started_at: 1,
-                        },
+                        key: ProcessKey { pid: 1, start: 1 },
                         name: "editor".into(),
                         ..ProcessSample::default()
                     }],

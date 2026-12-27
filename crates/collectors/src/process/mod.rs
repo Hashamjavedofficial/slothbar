@@ -5,7 +5,10 @@ use slothbar_core::{Collector, CollectorError, Payload, Timestamp, Topic};
 
 use crate::WARM_UP;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod source;
+#[cfg(not(any(windows, target_os = "linux")))]
 #[path = "sysinfo.rs"]
 mod source;
 #[cfg(windows)]

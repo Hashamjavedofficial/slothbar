@@ -93,11 +93,12 @@ fn cpu(second: i64, percent: f32) -> Update {
 fn processes(second: i64, running: &[(u32, u64, &str, f32)]) -> Update {
     let processes = running
         .iter()
-        .map(|(pid, started_at, name, cpu)| ProcessSample {
+        .map(|(pid, start, name, cpu)| ProcessSample {
             key: ProcessKey {
                 pid: *pid,
-                started_at: *started_at,
+                start: *start,
             },
+            started_at: Some(1_000 + start),
             name: Arc::from(*name),
             cpu: Reading::Available(*cpu),
             memory: 1000,
@@ -366,7 +367,8 @@ fn a_past_moment_lists_what_ran_then() {
         let game = history.process_history("game", 0, DAY).expect("queries");
         assert_eq!(game.len(), 1);
         assert_eq!(game[0].1.cpu, Some(90.0));
-        assert_eq!(game[0].1.process.started_at, 6);
+        assert_eq!(game[0].1.process.start, 6);
+        assert_eq!(game[0].1.started_at, Some(1_006));
         assert_eq!(
             history
                 .spans(SpanKind::Applications, 0, DAY)
@@ -374,6 +376,32 @@ fn a_past_moment_lists_what_ran_then() {
                 .len(),
             1
         );
+    });
+}
+
+#[test]
+fn a_restart_of_the_computer_can_repeat_ids_and_start_stamps() {
+    let mut recorder = with_applications(History::in_memory().expect("opens"));
+    for (from, started_at) in [(0, 1_000), (600, 1_600)] {
+        for second in from..from + 60 {
+            let sample = ProcessSample {
+                key: ProcessKey { pid: 1, start: 5 },
+                started_at: Some(started_at),
+                name: Arc::from("init"),
+                cpu: Reading::Available(1.0),
+                ..ProcessSample::default()
+            };
+            let processes = vec![sample];
+            recorder
+                .observe(&update(at(second), ProcessTable { processes }))
+                .expect("records");
+        }
+    }
+    recorder.flush().expect("writes");
+    recorder.with_history(|history| {
+        let found = history.process_history("init", 0, DAY).expect("queries");
+        let started: Vec<_> = found.iter().map(|(_, row)| row.started_at).collect();
+        assert_eq!(started, [Some(1_000), Some(1_600)]);
     });
 }
 

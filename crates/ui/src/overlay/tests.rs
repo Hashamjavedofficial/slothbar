@@ -551,7 +551,7 @@ fn a_restarted_application_is_offered_and_never_swapped_in() {
     screen.advance(2, |_| {});
     let restarted = ProcessKey {
         pid: 20_000,
-        started_at: chrome().started_at + 13_262,
+        start: chrome().start + 13_262,
     };
     for _ in 0..2 {
         screen.advance(2, |snapshot| {

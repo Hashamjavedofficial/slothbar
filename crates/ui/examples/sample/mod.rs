@@ -34,7 +34,7 @@ pub fn at(after: Duration) -> Timestamp {
 pub fn key(pid: u32, minutes: u64) -> ProcessKey {
     ProcessKey {
         pid,
-        started_at: (START_MILLIS / 1000) as u64 - minutes * 60,
+        start: (START_MILLIS / 1000) as u64 - minutes * 60,
     }
 }
 
@@ -391,6 +391,7 @@ fn processes(seconds: f64) -> (ProcessTable, ProcessGpuTable, ProcessNetworkTabl
         };
         table.processes.push(ProcessSample {
             key,
+            started_at: Some(key.start),
             parent_pid: parent,
             name: name.into(),
             cpu: Reading::Available(vary(load.cpu) as f32),
