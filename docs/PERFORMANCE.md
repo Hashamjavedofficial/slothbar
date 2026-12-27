@@ -19,7 +19,7 @@ As of 27 December 2026. Details and limits are in the sections below.
 |---|---|---|
 | Background CPU, 0.3% | Met: 0.10% to 0.11% | Met: 0.04% without a window, 0.14% with the floating widget |
 | Background memory, 35 MB | Met by private memory (27 to 29 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident). Not met with the floating widget (120 MB) |
-| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Not met: 1.3% with the dashboard. [One change brings it to 0.5%](#27-december-2026-repeated-runs-and-leak-checks) |
+| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.6% with the dashboard, [since all collectors keep one beat](#27-december-2026-repeated-runs-and-leak-checks) |
 | Active memory, 75 MB | Not met: about 120 MB private with one overlay | Not met: 126 MB resident, of which 41 MB belongs to SlothBar alone |
 | Start, 1 second | Not measured | Met: 0.1 s |
 | Overlay, 100 ms | Not met: 251 to 501 ms until the window appears | Met: 10 to 20 ms while another SlothBar window is open |
@@ -126,7 +126,7 @@ Release build of the commit that added `slothbar-bench`, based on bdc74f6. Ubunt
 | Repeated on a newer version (3f24fdc), as it is, 3 runs | 1.29% to 1.40% | 258 to 273 |
 | The same version, measuring at the same moment, 3 runs | 0.53% to 0.54% | 82 to 86 |
 
-All collectors now keep one beat. The final change, measured at the same time as the version just before it, on a similar machine with 3 runs of 20 seconds each: 0.40% to 0.43% instead of 0.88% to 1.13%, and 88 to 92 wakeups per second instead of 200 to 262. This is within the processor budget of 1%.
+All collectors now keep one beat. The final change, measured at the same time as the version just before it, on a similar machine with 3 runs of 20 seconds each: 0.40% to 0.43% instead of 0.88% to 1.13%, and 88 to 92 wakeups per second instead of 200 to 262. This is within the processor budget of 1%. A second check on the first machine gave 0.55% (0.53 to 0.55) instead of 1.43% (1.43 to 1.50), and 88 wakeups per second instead of 262.
 
 **Start and overlays**
 
@@ -143,9 +143,12 @@ All collectors now keep one beat. The final change, measured at the same time as
 
 | Check | Result |
 |---|---|
-| 800 overlays opened and closed, without a window | Threads, handles and topics back to the start. 0.4 KB left per overlay |
+| 800 overlays opened and closed, without a window | Threads, handles and topics back to the start. 0.4 KB left per overlay, and 1.0 to 1.2 KB in later runs of an older and a newer version side by side |
 | The main window opened and closed 32 times | Threads and open files back to the start. Memory of its own rose from 40 to 86 MB in the first 8 times, then to 89, 90 and 90 MB. It levels off, but is not given back |
 | Earlier build (0d6c6f5), engine and strip for 30 minutes | 9.9 MB resident, 0.04% CPU. Growth of 6 KB a minute, which is the history of the last hour filling up. 26 KB a minute written to disk |
+| Dashboard and floating widget open for 30 minutes (a65ac32) | 0.61% CPU. Threads stayed at 31, open files between 19 and 22. Memory of its own rose from 41 to 47 MB, by 0.5 MB a minute in the first 8 minutes and then steadily by 0.1 MB a minute. 49 KB a minute written to disk |
+
+**How to read this:** the growth in the overlay check follows time, not the number of overlays. With 400 overlays each, 4.19 MB were in use at the end when each stayed open three times as long, and 3.54 MB otherwise, both from about 2.8 MB. The history of the last hour fills up meanwhile. Keep the default `--hold`, because a longer one can fail the check without a leak. The steady growth of the dashboard may have the same reason, but only a run of well over an hour can show whether it stops.
 
 **Found and fixed**
 
