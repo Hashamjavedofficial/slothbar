@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 24 | 15 | 14 | 53 | 0 | 5 | 1 |
-| macOS | 27 | 23 | 22 | 30 | 0 | 8 | 2 |
-| Linux | 20 | 26 | 17 | 2 | 41 | 6 | 0 |
+| Windows | 23 | 15 | 15 | 53 | 0 | 5 | 1 |
+| macOS | 24 | 22 | 25 | 32 | 0 | 8 | 1 |
+| Linux | 19 | 24 | 18 | 2 | 43 | 6 | 0 |
 
 ## Reading the tables
 
@@ -118,23 +118,23 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | Implemented | In progress | In progress | All | GNOME needs an extension | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-01 | Tray or menu bar icon with activity indicator, Open, Settings and Quit | 4 | v0.2.0 | Implemented | Implemented | Tested | All | GNOME needs an extension | [Test results](TEST_RESULTS.md#27-december-2026-tray-menu-bar-and-packages) | — |
 | TSK-02 | Separate live download and upload rates near the notification area | 4 | v0.2.0 | Implemented | Researching | Researching | All | No supported Windows 11 extension point | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-03 | CPU, GPU and RAM at the left of the taskbar | 5 | v0.2.0 | Implemented | Unsupported | Researching | All | macOS menu bar items sit at the right and macOS controls their order | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-04 | Each metric has its own click target, accessible name and keyboard action | 5 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-04 | Each metric has its own click target, accessible name and keyboard action | 5 | v0.2.0 | Implemented | Implemented | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-05 | Taskbar on any edge, small taskbar, auto-hide | 5 | v0.2.0 | Implemented | Unsupported | Researching | All | Windows only. Movable since September 2026 | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-06 | Collision detection, reflow and automatic floating fallback | 5 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
-| TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
+| TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Implemented | Planned | Tested | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar), [Test results](TEST_RESULTS.md#27-december-2026-tray-menu-bar-and-packages) | — |
 | TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Implemented | Planned | Researching | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | In progress | Planned | Researching | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | Researching | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |
+| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | In progress | In progress | In progress | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | In progress | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |
 
 ## Metric overlays
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | Planned | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | In progress | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
@@ -198,9 +198,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | SEC-02 | Core works without administrator rights | 3 | v0.1.0 | Implemented | Implemented | Implemented | All | Some detail is unavailable | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | SEC-03 | Secrets kept in the operating system credential store | 10 | v0.4.0 | Planned | Planned | Planned | All | Linux needs a Secret Service provider | — | — |
 | A11-01 | Keyboard use, accessible names, contrast and reduced motion | 6 | v0.2.0 | In progress | In progress | In progress | All | Checked with a screen reader on each OS | — | — |
-| PKG-01 | Windows portable ZIP and installer | 8 | v0.2.0 | Planned | Unsupported | Unsupported | Windows only | Unsigned until PKG-04 | — | — |
-| PKG-02 | macOS application bundle and DMG | 11 | v0.8.0 | Unsupported | Blocked | Unsupported | macOS only | Notarization needs a paid Apple account and owner approval | — | — |
-| PKG-03 | AppImage, DEB and RPM | 11 | v0.8.0 | Unsupported | Unsupported | Planned | Linux only | None known | — | — |
+| PKG-01 | Windows portable ZIP and installer | 8 | v0.2.0 | In progress | Unsupported | Unsupported | Windows only | Unsigned until PKG-04 | [Packages](PACKAGING.md) | — |
+| PKG-02 | macOS application bundle and DMG | 11 | v0.8.0 | Unsupported | In progress | Unsupported | macOS only | Unsigned. Notarization needs a paid Apple account and owner approval | [Packages](PACKAGING.md) | — |
+| PKG-03 | AppImage, DEB and RPM | 11 | v0.8.0 | Unsupported | Unsupported | In progress | Linux only | None known | [Packages](PACKAGING.md) | — |
 | PKG-04 | Signed releases | 13 | v0.9.0 | Blocked | Blocked | Researching | All | Needs owner action. See the roadmap | — | — |
 | PKG-05 | Update check | 13 | v0.9.0 | Planned | Planned | Planned | All | User-controlled | — | — |
 

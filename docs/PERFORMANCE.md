@@ -54,6 +54,16 @@ Every collector was then opened and closed 60 times within 30 seconds. Open file
 
 The machine had no GPU, sensors or battery, so those collectors only found nothing. This says nothing about Windows.
 
+### 27 December 2026, tray only on Linux
+
+Release build on the same kind of virtual machine, started with `--background`, Xfce panel, default settings. One run of 30 seconds after a 10-second warm-up.
+
+| Processor | Resident memory | Of which private |
+|---|---|---|
+| 0.03% | 9.9 MB | 7.5 MB |
+
+This is without any window since the start. After a window was open, more stays in use, as listed under [known issues](KNOWN_ISSUES.md#limits-of-the-current-baseline).
+
 ### 27 December 2026, taskbar strip under Wine
 
 Release build for Windows under Wine 9 on the first virtual machine, one-second sampling, with software graphics. One run of 20 and 15 seconds, read from `/proc` for the SlothBar process, which includes Wine's own libraries.

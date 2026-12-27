@@ -88,7 +88,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Not proven:** the comparison ran under Wine with software graphics. See [PERFORMANCE.md](PERFORMANCE.md#27-december-2026-taskbar-strip-under-wine).
 
-## 17. Notifications go through the tray icon (2026-12-27)
+## 17. On Windows, notifications go through the tray icon (2026-12-27)
 
 **Why:** Windows shows them as ordinary notifications without a package identity or a shortcut in the Start menu, which newer interfaces need. They have no buttons, which SlothBar does not need.
 
@@ -112,6 +112,24 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Limit:** the standard fonts cover Western European text only.
 
-## 22. `notify-rust` for desktop alerts on Linux and macOS (2026-12-27)
+## 22. Desktop alerts (2026-12-27)
 
-**Why:** it uses each desktop's own service. On Windows, alerts go through the tray icon ([decision 17](#17-notifications-go-through-the-tray-icon-2026-12-27)).
+**Choice:** Linux uses the desktop's notification service through the D-Bus library that the tray already needs, macOS uses `notify-rust`, and Windows uses the tray icon ([decision 17](#17-notifications-go-through-the-tray-icon-2026-12-27)).
+
+**Why:** a single library for all three would add a second D-Bus client on Linux, and Windows accepts its notifications only from an installed application.
+
+## 23. Our own tray and menu bar code on Linux and macOS (2026-12-27)
+
+**Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6.9, and calls AppKit through `objc2`.
+
+**Price:** about 1,400 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
+
+**Revisit:** if a panel needs the older XEmbed icons.
+
+## 24. The window is created again instead of hidden (2026-12-27)
+
+**Why:** a hidden window keeps its graphics context and memory. The engine, storage and tray live outside the window, so the window can close completely. Without a window, a release build used 10 MB. macOS is the exception: its menu bar needs the main event loop, so the window is hidden there.
+
+## 25. One script and system tools for packages (2026-12-27)
+
+**Why:** a single Python script calls NSIS, `hdiutil`, `dpkg-deb`, `rpmbuild` and `mksquashfs`, so every file in a package can be found in one place. NSIS was chosen because it can be built and checked on any system, and installs for one user without administrator rights. The C runtime is linked into the Windows programs, because a clean computer lacks it.

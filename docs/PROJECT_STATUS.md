@@ -32,13 +32,16 @@ Updated: 27 December 2026. Version in development: 0.1.0.
 | Command line tool | Real | CI sample only |
 | Basic window | Real, on a virtual display | Not opened yet |
 | Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Not opened yet |
-
-| Taskbar strip, floating widget and tray icon | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
-| Showing a notification, starting at sign-in | Missing | Windows: written, not run on Windows. Only data limit alerts use them. macOS: missing |
+| Taskbar strip and floating widget | Missing | Windows: run under Wine with a stand-in taskbar, not run on Windows. macOS: missing |
+| Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
+| One running copy. A second start opens the first one's window | Real | Windows: written, not run on Windows. macOS: the Linux code, not run |
+| Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
+| Start at sign-in, without a switch in the interface yet | Tested | Written, not run |
+| [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
 ## What does not exist yet
 
-Settings screen, screens for usage, plans and reports, email reports, speeds per application, speed tests, public IP address, packages and releases. The strip and tray icon do not exist on Linux and macOS.
+Settings screen, screens for usage, plans and reports, email reports, speeds per application, speed tests, public IP address and releases.
 
 ## Next
 
@@ -47,5 +50,6 @@ Settings screen, screens for usage, plans and reports, email reports, speeds per
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
 5. Try the strip and tray icon on that computer, with several displays and scales.
+6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

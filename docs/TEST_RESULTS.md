@@ -173,3 +173,33 @@ Clippy passed for Windows (`x86_64-pc-windows-gnu`), and for the `collectors` an
 **Found and fixed:** the strip took the empty desktop for a full-screen program, the floating widget could cover a taskbar that hides itself, and SlothBar quit when it started in the background before the tray was ready.
 
 **Not tested:** real Windows and the real taskbar, UI Automation, window events from Explorer, transparency, several displays, mixed scaling, rotation, high contrast, screen readers, returning the focus, notifications, starting at sign-in, and Windows 10.
+
+## 27 December 2026, tray, menu bar and packages
+
+**Linux x64** (Ubuntu 24.04 virtual machine, virtual displays, software drawing):
+
+| Check | Result |
+|---|---|
+| `cargo test --workspace`, Clippy, `cargo deny check` | 257 passed, 0 failed. Clippy and `cargo deny` passed |
+| Xfce panel: icon, tooltip, menu, left click opens, close keeps measuring, second start opens the first copy, Quit | Passed by mouse and over D-Bus |
+| The Xfce panel is killed and started again | The icon came back and worked |
+| The Xfce panel is gone for good | The window opened again after 15 seconds |
+| Waybar on Sway (Wayland): icon, close, reopen, quit | Passed |
+| LXQt panel: registration, close, reopen, second start, quit | Passed over D-Bus. The icon was not confirmed in a picture |
+| A notification on Xfce with `<`, `>` and `&` in its text | Shown as written |
+| DEB on a clean Ubuntu 24.04: install with dependencies, start, install again, remove | Passed, and the data stayed. Built before the latest changes. The current one was built in a clean system and its program started |
+| RPM on Fedora 43: verify, command line tool, replace, remove | Passed without checking dependencies. Built before the latest changes |
+| AppImage | Its window opened. The bundled libraries were used |
+
+**Found and fixed:** SlothBar quit at once when it started in the background, because the tray was not ready yet. `scripts/smoke_window.sh` now covers it.
+
+**The Windows installer under Wine 9**, built with `x86_64-pc-windows-gnu`. This is not a test on Windows:
+
+| Check | Result |
+|---|---|
+| `packaging/windows/check_installer.py`: install, list the application, run the command line tool, replace an older copy, remove, keep data and foreign files | All 14 checks passed |
+| Install and uninstall while a copy is running | Both stopped with exit code 2 and changed nothing |
+
+**macOS:** the code passes Clippy for `aarch64-apple-darwin`. Nothing was linked or run.
+
+**Not tested:** anything on a Mac or on real Windows, the [Packages workflow](PACKAGING.md#build-them) and with it packages built on Ubuntu 22.04, GNOME, KDE Plasma, Cinnamon, MATE, several displays, scaling other than 100%, screen readers, a real sign-in, and ARM64.

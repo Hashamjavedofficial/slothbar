@@ -15,5 +15,5 @@ workspace = true
 serde.workspace = true
 slothbar-core.workspace = true
 
-[target.'cfg(not(windows))'.dependencies]
+[target.'cfg(target_os = "macos")'.dependencies]
 notify-rust.workspace = true

@@ -3,6 +3,7 @@
 //! [`Background`] lives in `main` and outlasts the window. Closing the window frees its graphics
 //! memory, while the engine, the recorder and the tray icon continue. See [`Background::wait`].
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -143,6 +144,8 @@ pub struct Background {
     // it. Outages are found only while the quality checks run, and an earlier moment can only be
     // explained if applications were measured then, if the user turned those on.
     _demand: Vec<DemandGuard>,
+    // What the tray shows all the time.
+    tray_demand: BTreeMap<Topic, DemandGuard>,
 }
 
 impl Background {
@@ -251,6 +254,7 @@ impl Background {
             paused: false,
             settings_file,
             _demand: demand,
+            tray_demand: BTreeMap::new(),
         }))
     }
 
@@ -328,6 +332,13 @@ impl Background {
             requests.push(Request::Open);
         }
         if let Some(tray) = &mut self.tray {
+            let topics = tray.topics(&self.settings.layout);
+            self.tray_demand.retain(|topic, _| topics.contains(topic));
+            for topic in topics {
+                self.tray_demand
+                    .entry(topic)
+                    .or_insert_with(|| self.engine.request(topic));
+            }
             tray.update(
                 &self.engine.snapshot(),
                 self.clock.now(),
@@ -406,18 +417,19 @@ fn data_directory() -> Result<PathBuf, String> {
 }
 
 fn notifier() -> Box<dyn Notifier> {
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     return Box::new(slothbar_notifications::DesktopNotifier);
-    #[cfg(windows)]
-    return Box::new(TrayNotifier);
+    #[cfg(not(target_os = "macos"))]
+    return Box::new(ShellNotifier);
 }
 
-/// Shows alerts through the tray icon.
-#[cfg(windows)]
-struct TrayNotifier;
+/// Shows alerts through the desktop shell: the tray icon on Windows, and the notification service
+/// on Linux.
+#[cfg(not(target_os = "macos"))]
+struct ShellNotifier;
 
-#[cfg(windows)]
-impl Notifier for TrayNotifier {
+#[cfg(not(target_os = "macos"))]
+impl Notifier for ShellNotifier {
     fn show(&mut self, alert: &slothbar_notifications::Alert) -> Result<(), String> {
         slothbar_platform::notification::show(&alert.title, &alert.body)
             .map_err(|error| error.to_string())

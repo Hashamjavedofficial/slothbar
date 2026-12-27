@@ -88,6 +88,7 @@ impl App {
     fn set_hidden(&mut self, context: &egui::Context, hidden: bool) {
         self.hidden = hidden;
         context.send_viewport_cmd(egui::ViewportCommand::Visible(!hidden));
+        slothbar_platform::window_visible(!hidden);
         if hidden {
             self.demand.clear();
         } else {

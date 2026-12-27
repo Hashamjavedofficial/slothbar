@@ -13,7 +13,14 @@
 | Some Linux systems do not let users send pings | Internet quality says so | Enter targets with a port, as in `1.1.1.1:443` |
 | Traffic between two samples is lost when SlothBar starts or stops | Totals are slightly low | By design. The counter's earlier value is unknown |
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
-| Closing the window quits on desktops without a tray | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension | No background monitoring there | By design, so that SlothBar never runs out of reach |
+| Nothing in the interface turns on starting at sign-in yet | It cannot be used | The settings screen (phase 8) |
+| The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
+| The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
+| On Linux, some memory stays in use after the window closes, because the graphics libraries stay loaded | 154 MB with software drawing in a debug build, against 10 MB before a window ever opened | Measure with a graphics driver first |
+| "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
+| Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
+| Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
 | The Windows strip was tested only with a stand-in taskbar | It may look or behave differently on a real one | Tests on real Windows 11 |
 | A new button on a crowded taskbar can be covered for up to 5 seconds | The button cannot be clicked there | Listen to changes through UI Automation if real tests show the problem |
 | The strip appears on one secondary taskbar, and only for metrics placed there | Other displays show no metrics | Repeating metrics on every display is open |
@@ -34,7 +41,7 @@
 | Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
-| Overlays open beside the metric only from the Windows strip | From the window, and on other systems, the desktop chooses the place | The same for the macOS menu bar and Linux panels where they report a position |
+| Overlays open beside the metric only from the Windows strip and the macOS menu bar | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
 | Pinned overlays blink when the main window closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 

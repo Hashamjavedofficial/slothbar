@@ -33,5 +33,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
 - Privacy mode in the network overlay, which hides addresses.
+- Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes, and a second start opens the window of the running copy.
+- Unsigned packages: Windows installer and ZIP, macOS disk image, AppImage, DEB and RPM.
 - A strip on the Windows taskbar: processor, graphics and memory at the left, and transfer rates beside the notification area. It works on every edge, makes room for application buttons and falls back to a floating widget.
 - A tray icon on Windows whose left eye lights up for downloads and right eye for uploads, notifications, starting at sign-in and a single running copy.
