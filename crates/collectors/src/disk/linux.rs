@@ -91,9 +91,16 @@ impl Collector for DiskActivityCollector {
                 continue;
             };
             if !self.disks.contains_key(device) {
-                let Some((id, name)) = describe(&self.sys, device) else {
+                let Some((mut id, name)) = describe(&self.sys, device) else {
                     continue;
                 };
+                // Some makers give all their disks the same worldwide name.
+                if self.disks.values().any(|disk| disk.id == id) {
+                    id = SourceId::from_parts(
+                        "disk-device",
+                        &[id.as_str().as_bytes(), device.as_bytes()],
+                    );
+                }
                 let counters =
                     [(); 5].map(|()| CounterTracker::new(CounterWidth::Bits64, MAX_INTERVAL));
                 self.disks
@@ -162,12 +169,13 @@ fn describe(sys: &Path, device: &str) -> Option<(SourceId, String)> {
         return None;
     }
     let model = text("device/model");
-    let serial = ["wwid", "device/wwid", "device/serial", "serial"]
-        .into_iter()
-        .find_map(text)
+    let worldwide = ["wwid", "device/wwid"].into_iter().find_map(text);
+    // Serial numbers repeat: virtual machines, cheap adapters and the namespaces of one drive use
+    // the same one for several disks. Only a worldwide name does without the device name.
+    let place = if worldwide.is_some() { "" } else { device };
+    let serial = worldwide
+        .or_else(|| ["device/serial", "serial"].into_iter().find_map(text))
         .unwrap_or_default();
-    // Without a serial number, the device name keeps two equal disks apart.
-    let place = if serial.is_empty() { device } else { "" };
     let id = SourceId::from_parts(
         "disk-device",
         &[
@@ -257,6 +265,42 @@ mod tests {
         let replaced = sample(&mut collector, &clock);
         assert_ne!(replaced[0].id, first[0].id);
         assert_eq!(replaced[0].read_rate, Reading::pending());
+    }
+
+    #[test]
+    fn disks_with_the_same_serial_number_stay_apart() {
+        let root = tempfile::tempdir().expect("creates a directory");
+        write_files(
+            root.path(),
+            &[
+                ("sys/block/vda/size", "1000"),
+                ("sys/block/vda/device/vendor", "0x1af4"),
+                ("sys/block/vda/serial", "overlayblk"),
+                ("sys/block/vdb/size", "1000"),
+                ("sys/block/vdb/device/vendor", "0x1af4"),
+                ("sys/block/vdb/serial", "overlayblk"),
+                ("sys/block/sda/size", "1000"),
+                ("sys/block/sda/device/wwid", "t10.Generic"),
+                ("sys/block/sdb/size", "1000"),
+                ("sys/block/sdb/device/wwid", "t10.Generic"),
+                (
+                    "proc/diskstats",
+                    " 254 0 vda 1 0 2 5 2 0 4 5 0 1 1\n 254 16 vdb 1 0 2 5 2 0 4 5 0 1 1\n \
+                     8 0 sda 1 0 2 5 2 0 4 5 0 1 1\n 8 16 sdb 1 0 2 5 2 0 4 5 0 1 1\n",
+                ),
+            ],
+        );
+        let clock = ManualClock::new(0);
+        let mut collector =
+            DiskActivityCollector::at(&root.path().join("proc"), &root.path().join("sys"));
+        let ids = |disks: Vec<DiskActivity>| -> Vec<_> {
+            disks.into_iter().map(|disk| disk.id).collect()
+        };
+        let first = ids(sample(&mut collector, &clock));
+        let distinct: std::collections::HashSet<_> = first.iter().collect();
+        assert_eq!(distinct.len(), 4);
+        clock.advance(Duration::from_secs(1));
+        assert_eq!(ids(sample(&mut collector, &clock)), first);
     }
 
     #[test]
