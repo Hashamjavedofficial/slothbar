@@ -52,7 +52,7 @@
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
 | On macOS, a disk is identified by the name of its volume | Of two volumes with the same name, such as two called "Untitled", only one appears in the disk rates | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
-| On Windows, total GPU use and processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, disks, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
+| On Windows, processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |

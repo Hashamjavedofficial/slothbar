@@ -23,8 +23,8 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 | Wi-Fi signal and name | Signal tested with fixtures. Name missing | Windows written, never run with Wi-Fi. macOS: missing |
 | Process list with CPU, memory, threads, disk use and role in a browser or editor | Real | Windows: partly run under Wine. macOS: CPU and memory only |
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
-| Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: written, not run on Windows |
-| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use shown on one computer, not compared. The rest was not looked at there. macOS: total use only |
+| Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: rates agreed with its own counters on one computer. The rest was not compared |
+| GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use was close to its own counters on one computer. The rest was not looked at there. macOS: total use only |
 | Network speed per application | Missing | Windows: written, run under Wine with made-up events, not run on Windows. macOS: missing |
 | GPU use per application | Missing | Windows: written, not run on Windows. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
