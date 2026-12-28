@@ -6,7 +6,15 @@ set -euo pipefail
 binary=$(realpath "$1")
 SLOTHBAR_DATA_DIR=$(mktemp -d)
 export SLOTHBAR_DATA_DIR
-trap 'rm -rf "$SLOTHBAR_DATA_DIR"' EXIT
+unpacked=$(mktemp -d)
+trap 'rm -rf "$SLOTHBAR_DATA_DIR" "$unpacked"' EXIT
+
+# Without a file system driver, an AppImage starts the program as a child and ends before it. Then
+# nobody can wait for a clean end, so the contents are started directly.
+if [[ "$binary" == *.AppImage ]]; then
+    (cd "$unpacked" && "$binary" --appimage-extract > /dev/null)
+    binary=$unpacked/squashfs-root/AppRun
+fi
 
 # Run for $1 seconds with the remaining arguments. `timeout` exits with 124 when the application was
 # still running at the end, which is the pass.

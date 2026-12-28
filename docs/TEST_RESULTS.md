@@ -2,6 +2,16 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, Linux packages without graphics libraries
+
+DEB, RPM and AppImage built by hand on Ubuntu 24.04 from a92238c with the version set to 0.2.0. They need glibc 2.39, unlike the ones from the workflow.
+
+| Check | Result |
+|---|---|
+| Installing the DEB, the command line tool, `scripts/smoke_window.sh`, removing it | Passed. The package no longer asks for OpenGL or EGL |
+| `scripts/smoke_window.sh` with the AppImage | **Failed** once with "did not end cleanly". Without a file system driver, the AppImage ends before the program that it started. The script now starts the contents directly, and passed three times |
+| Installing the RPM | Not tried again |
+
 ## 28 December 2026, narrow windows
 
 By the author of the change. On a Windows 11 PC the settings were cut off at the right edge of a window that was 877 pixels wide. The pages always took 620 points, however narrow the window was. The first launch did the same, the facts about the processor did not move to a second row, and a long floating widget was cut off in the preview of the layout.
