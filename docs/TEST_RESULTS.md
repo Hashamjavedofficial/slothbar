@@ -798,6 +798,23 @@ A combination that another program holds has still been tried only under Wine.
 
 **Not tested:** everything that needs a click, again. The pointer could not be moved, most likely because a program that runs as administrator was in front, where Windows ignores input from other programs. The script now notices this and asks. The exact speeds per application were not measured either.
 
+**Tenth run, 28 December 2026,** the same build and computer, with real mouse clicks and keys. Other programs kept the processor at 100% the whole time:
+
+| Check | Result |
+|---|---|
+| Menu, opened with a right click on the strip: Open SlothBar, Settings, Network details, Quit SlothBar | All four worked. The window came after 57 ms and the network overlay after 62 ms. SlothBar ended with exit code 0 |
+| Overlays opened by a click | Shown 58 to 88 ms after the click by SlothBar's own log. None closed by itself |
+| Place of a known program | CPU: row 1. RAM: row 7, with 1.0 GiB. **GPU: not among the six rows that were visible.** The list covers one graphics processor at a time, so it may have shown the other one. The script did not record which |
+| Sorting the network list by upload and by download, closing it with a second click | As expected |
+| Details of the program from the CPU list | The right program, after 26 ms |
+| Details of the program from the RAM list | **Not confirmed:** they were not those of the test program. The list may have changed its order just before the click. The script now looks for the row again when the pointer is on it |
+| Pinned details while another program is clicked, then Escape after unpinning | They stayed while the RAM list closed. Escape closed them and gave the keyboard back |
+| Keys that reached the other program | None |
+| Disk per drive, 20 seconds | Read: 21.22 MiB/s in SlothBar, 21.17 in Windows. Written: 22.28 and 22.21 |
+| Graphics, memory | SlothBar 12.8%, Windows 13.6%. SlothBar 45,230 MiB, Windows 45,224 MiB |
+
+**Not tested:** the menu on the icon itself, because the script used the one on the strip.
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |
