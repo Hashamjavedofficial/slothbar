@@ -149,7 +149,7 @@ All collectors now keep one beat. The final change, measured at the same time as
 | Dashboard and floating widget open for 30 minutes (a65ac32) | 0.61% CPU. Threads stayed at 31, open files between 19 and 22. Memory of its own rose from 41 to 47 MB, by 0.5 MB a minute in the first 8 minutes and then steadily by 0.1 MB a minute. 49 KB a minute written to disk |
 | The same for 89 minutes on a newer version (3513fa07) | 0.57% CPU. 31 threads and 19 open files at the end. Memory of its own rose from 40 to 52 MB and then stopped, as shown below |
 
-**How to read this:** the growth in the overlay check follows time, not the number of overlays. With 400 overlays each, 4.19 MB were in use at the end when each stayed open three times as long, and 3.54 MB otherwise, both from about 2.8 MB. The history of the last hour fills up meanwhile. Keep the default `--hold`, because a longer one can fail the check without a leak. The growth of the dashboard has the same reason, and it stops.
+**How to read this:** the growth in the overlay check follows time, not the number of overlays. With 400 overlays each, 4.19 MB were in use at the end when each stayed open three times as long, and 3.54 MB otherwise, both from about 2.8 MB. The history of the last hour fills up meanwhile. Keep the default `--hold`, because a longer one can fail the check without a leak. The growth of the dashboard has the same reason, and it stopped in this run. [A later run of two hours](#28-december-2026-main-window-without-a-graphics-driver) slowed down but did not stop.
 
 | Growth of the dashboard, KB a minute | Normal, keeps one hour | Trial build that keeps 5 minutes |
 |---|---|---|
