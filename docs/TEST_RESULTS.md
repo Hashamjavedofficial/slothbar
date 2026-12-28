@@ -16,6 +16,8 @@ The first try for macOS did not run, because GitHub had no free machine.
 
 The first run of the automatic tests failed in one test on Windows. That test shared one pretend line between two cases, so data left over from the first one slowed the second. The measurement itself was right: 23.97 Mbit/s on a line of 24. Each case now has its own line.
 
+The same test failed on macOS for another reason. The machines there wake a sleeping thread up to 90 ms late, so the pretend line was slower than it claimed. It now catches up, and the test read 24.0 and 24.8 to 25.5 Mbit/s there. The other 513 tests passed on Apple silicon.
+
 ## 28 December 2026, identity and rates of disks
 
 **Linux x64**, a virtual machine whose eight disks share two serial numbers. `slothbar-cli stream disk` gave them two identities, although each had its own row and rates. Now it gives eight. A serial number no longer counts alone, only a worldwide name does, and disks that share even that are kept apart by their device name. An automated test covers both cases. No window looks disks up by identity, so only readers of the command line's output were affected.
