@@ -2,9 +2,86 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, Linux packages without graphics libraries
+
+DEB, RPM and AppImage built by hand on Ubuntu 24.04 from a92238c with the version set to 0.2.0. They need glibc 2.39, unlike the ones from the workflow.
+
+| Check | Result |
+|---|---|
+| Installing the DEB, the command line tool, `scripts/smoke_window.sh`, removing it | Passed. The package no longer asks for OpenGL or EGL |
+| `scripts/smoke_window.sh` with the AppImage | **Failed** once with "did not end cleanly". Without a file system driver, the AppImage ends before the program that it started. The script now starts the contents directly, and passed three times |
+| Installing the RPM | Not tried again |
+
+## 28 December 2026, narrow windows
+
+By the author of the change. On a Windows 11 PC the settings were cut off at the right edge of a window that was 877 pixels wide. The pages always took 620 points, however narrow the window was. The first launch did the same, the facts about the processor did not move to a second row, and a long floating widget was cut off in the preview of the layout.
+
+All four now follow the window. An automated test opens every page and every device at eight widths, from 880 points down to the smallest window of 400, and fails if a text or control passes the right edge. It failed before the change. It does not see text that is painted without a name for screen readers, such as cells of tables, so the main pages were also looked at in pictures 400 points wide, on Linux. A larger display scale leaves fewer points for the same window, so it is covered by the narrow widths. The change has not been run on Windows.
+
+## 28 December 2026, choosing keyboard shortcuts, and shortcuts on Linux
+
+**Linux x64** with X11 (virtual display, Openbox). The release build ran with real key events from `xdotool`:
+
+| Check | Result |
+|---|---|
+| The shortcut for the window, while the main window was closed and only the widget was open | The window opened, also with Num Lock on |
+| The shortcut for the CPU details | It opened the overlay, and closed it when pressed again |
+| The same keys held for 0.9 to 1.6 seconds, three times | They counted once each time |
+| A shortcut that the window manager uses | It was reported with the reason when SlothBar started |
+| Choosing a shortcut that belongs to another action | It did not act while it was being chosen. SlothBar said whom it belongs to and asked |
+| Choosing a new one | It was saved in the settings file |
+
+Automated tests cover refused combinations, Esc, removing, importing and a keyboard with digits on other keys.
+
+**Found and corrected:** the first version ended the choice as soon as Ctrl was pressed. The automated test had not sent the held keys by themselves, and does now.
+
+**Not tested:** the settings page on Windows, other window managers, other keyboard layouts on a real system, macOS and a screen reader.
+
+## 28 December 2026, keyboard shortcuts for the strip
+
+By the author of the change. The settings page for shortcuts did not exist yet, so a private copy of the program read them from the settings file and passed them on.
+
+**Windows build under Wine 9,** with a stand-in taskbar and a text field of another program in front. Shortcuts were pressed as real keys:
+
+| Pressed | Result |
+|---|---|
+| The shortcut for the strip | The keyboard moved to the first metric. Escape, or the same shortcut again, gave it back to the text field |
+| Enter on that metric | Its overlay opened. Escape closed it, and the text field had the keyboard again |
+| The shortcut of a metric on the strip | The same as a click on it |
+| The shortcut of a metric that is not on the strip | It was passed on to the application |
+| A shortcut that another program had registered | It was reported, with the reason |
+
+**Failed:** the very first press after the start moved the keyboard for a moment only. A small test window, which draws itself anew when it gets the keyboard, as the strip does, lost it in the same way under Wine. So Wine is the likely cause, and real Windows has to confirm that.
+
+**Not tested:** real Windows, and a keyboard layout with AltGr, where Ctrl+Alt with a letter can already write a character.
+
+## 27 December 2026, independent check of three late changes
+
+Release builds of commit 7a88a97d, on Linux x64 (virtual machine, Openbox) and as a Windows build under Wine 9 with a stand-in taskbar.
+
+**The button for speeds per application.** With sample data on Linux it worked with the mouse and with the keyboard alone. Every control of the overlay can be reached with Tab and Shift+Tab. The explanation fits in the smallest overlay, in the light, dark and high contrast themes, and at 150% scaling. An overlay that is not pinned stayed open while another window had the focus for the "prompt", got the focus back, and closed at the next click elsewhere. In the Windows build without its helper program, the overlay said what is missing and what to do, and offered the button again.
+
+**Overlays beside the floating widget, under Wine.** The widget was dragged to seven places and used at its first one. CPU, GPU and RAM opened in each: 24 overlays, none of them over the widget or outside the screen, and the second click closed each one.
+
+**Clicks while a window closes.**
+
+| Case | Clicks | Lost |
+|---|---|---|
+| Windows build, an overlay closing by a click, Escape or its window, or switched twice, 0 to 400 ms later | 180 | 0 |
+| Windows build, main window closing, 0 to 500 ms later | 72 | 0 |
+| The same build without the fix, main window closing, 0 to 250 ms later | 60 | 6, all those at 0 ms |
+| Linux, an overlay closing or switched twice, 0 to 400 ms later | 39 | 0 |
+| Linux, main window closing, 0 to 400 ms later | 18 | 5, all within 20 ms |
+
+A click on the metric whose overlay is closing at that instant counts as the second click, which closes it. On Linux the floating widget is a new window after the main window has closed, and for about 20 ms there is none that could be clicked. Nobody is likely to notice.
+
+**Found, small:** after Escape closes the explanation or the menu, no control has the keyboard focus. The next Tab starts at the first button instead of going on from where the user was. Corrected afterwards: the focus goes back to the button that opened the menu, which an automated test and the same steps with real keys on Linux confirm.
+
+**Not tested:** the Windows prompt and measured speeds on real Windows, a second display and a screen reader.
+
 ## 27 December 2026, the button for speeds per application
 
-By the author of the change. Nobody else has checked it yet.
+By the author of the change. The independent check is [above](#27-december-2026-independent-check-of-three-late-changes).
 
 **Linux, with real clicks and sample data.** "Show speeds" explained what Windows will ask, and Escape closed only the explanation. After "Continue", another window took the focus for two seconds, as the Windows prompt does. The overlay stayed open, got the focus back and showed the speeds. After that, a click elsewhere closed it as usual.
 
@@ -12,9 +89,51 @@ By the author of the change. Nobody else has checked it yet.
 
 **Not tested:** the Windows prompt and measured speeds in the overlay on real Windows.
 
+## 27 December 2026, independent check of overlays without a graphics driver
+
+Release builds of commit 6df7c1f6.
+
+**Linux x64** (virtual machine, Openbox, 1920×1080 virtual display), with live readings and started with `--background`:
+
+| Check | Result |
+|---|---|
+| 22 checks with real clicks and keys: opening, switching, focus, Escape in the search, a menu and the inspector, fast typing, moving, resizing, title buttons, pinning, two overlays, 10 fast clicks | All passed. Passed again with the main window open, and after it was closed |
+| Opening the main window from a pinned overlay, and closing it again | The overlay and the widget stay at their places |
+| Rounded corners with a compositor (xcompmgr) | Smooth |
+| 150% scaling: widget, network overlay with its menu, inspector | Text, sizes and places correct |
+| Until an overlay is on screen, 7 times | 16 to 20 ms. The old one was gone after 34 to 36 ms |
+| 240 openings | 22 threads and 19 open files before and after. Memory went from 27.9 to 29.5 MB |
+| `cargo test --workspace` | 536 passed, 0 failed, 3 ignored |
+
+**Windows build under Wine 9** with a stand-in taskbar, on a changed copy without UI Automation: overlays opened from the strip and from the floating widget at the right places, switched and closed. The inspector, search, Escape and pinning worked after the overlay had been given the focus by hand, because Wine often did not. An overlay was on screen after 15 to 34 ms. Only the very first one after installing the build took 739 ms, and three later fresh starts did not repeat that.
+
+**Seen, not caused by this change:** while the main window is open, the older drawing shows a black line and black corners around overlays on this machine, with a compositor too. The driver here is a software renderer, so another computer may not show it.
+
+**Not tested:** real Windows, with its transparency, focus, memory and opening time. Also Wayland, macOS, a second display and a screen reader.
+
+## 28 December 2026, main window without a graphics driver
+
+**Linux x64** (virtual machine, Xvfb and Openbox), by the author of the change.
+
+| Check | Result |
+|---|---|
+| Timeline, network, hardware, applications, reports and settings pages, light and dark, and the compact form | Drawn correctly, by eye |
+| Clicking, typing in a search field and scrolling | Worked |
+| Resizing 40 times in a row, maximizing, minimizing, and another window in front and gone again | The content was complete each time |
+| Closing with a data plan that was not saved | SlothBar asked, and stayed open until answered |
+| Overlays opened from the floating widget beside the open main window | Shown after 27 to 30 ms. The corners are clean with a compositor (xcompmgr), where OpenGL left them black, and black without one |
+| Main window opened and closed 30 times | Shown every time. Threads, open files and memory level |
+| At 200% on a 3840 × 2160 display | Sharp and complete |
+| Wayland (Weston 13) | Drawn correctly |
+| `scripts/smoke_window.sh` and all tests | Passed |
+
+**Windows build under Wine 9:** the main window opened from a second start, was drawn correctly and had SlothBar's icon. Without a built-in icon file, as in a build straight from the source, Windows chooses the icon.
+
+**Not tested:** real Windows, a screen reader, and a comparison with the OpenGL picture pixel by pixel.
+
 ## 27 December 2026, overlays without a graphics driver
 
-**Linux x64** (virtual machine, Openbox), by the author of the change:
+**Linux x64** (virtual machine, Openbox), by the author of the change. The independent check is [above](#27-december-2026-independent-check-of-overlays-without-a-graphics-driver).
 
 | Check | Result |
 |---|---|
@@ -562,7 +681,68 @@ Under Wine 9 with a stand-in taskbar:
 | The new taskbar does not react for 3 seconds, and then fills in the same way | The strip was back at the first check after the last button. The tray icon was added as soon as the taskbar reacted |
 | The message that Windows sends at sign-out | Data was saved and the process had ended within 0.1 seconds |
 
-**Not tested on real Windows:** these two fixes, a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Fourth run, 28 December 2026,** commit baea472 on the same laptop and displays. A first try with an older build stopped after 47 seconds: a click made while the last overlay was still closing was lost. Commit baea472 corrects that.
+
+| Check | Expected | Result |
+|---|---|---|
+| CPU overlay opened and closed 20 times | Every click counts | As expected. [Times and memory](PERFORMANCE.md#28-december-2026-overlays-without-a-graphics-driver-on-real-windows) |
+| Escape while the overlay is in front, 10 times | It closes at the first try, and the focus goes back | As expected |
+| Windows that Alt+Tab would list | None | None, by the style of the windows |
+| Overlay beside the main window, where OpenGL draws it | No black line or corners | As expected at one point on the top edge and at one corner. Everything behind the other corners was black |
+| Corners of an overlay without OpenGL | What is behind them shows through | **Unknown:** everything behind them was black |
+| Items on the taskbars that a strip covers | None | None of 45, before the restart, right after it and 25 seconds later |
+| Explorer restart | Everything is back within 5 seconds, once | **Failed:** 7.5 seconds after the last new taskbar appeared, 8.0 after the first. A floating widget showed for about 2 seconds. Nothing was there twice |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected: it ended by itself within 0.25 seconds |
+| What controls tell a screen reader | Tabs and choices can be selected, switches can be turned | **Not finished:** the test script failed after the first button, "Settings", which offers Toggle |
+
+Asking more often did not help, because Windows took about 5 seconds to say what is on a taskbar that was long visible. SlothBar no longer waits for that. If a new taskbar is exactly where the old one was, the metrics go back at once, keep clear of everything that was there before, and give way to whatever Windows reports meanwhile. Under Wine 9 with a stand-in that is empty for 4.8 seconds and announces itself after 4.9:
+
+| Situation | Result |
+|---|---|
+| Before this change | As on the laptop: a floating widget after 4.4 seconds for one second, and the strip back 6.6 seconds after the new taskbar started |
+| The new taskbar has the same place | The strip was back within one second after the new taskbar started, and stayed where it was |
+| It has the same place and 22 buttons instead of 4 | The strip was back as quickly. The metrics moved aside while the buttons arrived, and to the floating widget when there was no room left |
+
+**Fifth run, 28 December 2026,** commit beec6c4 on the same laptop and displays:
+
+| Check | Expected | Result |
+|---|---|---|
+| Explorer restart | Everything is back within 5 seconds, once | As expected: 0.4 seconds after the last new taskbar appeared, in the old places, without a floating widget. Nothing was there twice |
+| Items on the taskbars that a strip covers after the restart | None | None of 45 in 11 checks, the first 4.5 seconds after the restart. Before that, Windows reported no items, so nothing could be compared |
+| Corners of an overlay without OpenGL, before a white window | What is behind them shows through | As expected: the two upper corners were white. The two lower ones showed the dark grey that lay there |
+| Corners of an overlay beside the main window, where OpenGL draws it | The same | As expected, over dark grey |
+| "Settings" | A switch for screen readers | Offers Toggle, which opened the settings |
+| "Taskbar and widget" | A tab that can be selected | Offers SelectionItem, and Select opened the tab |
+| "Developer" | A choice that can be selected | Offers SelectionItem, and Select chose it |
+| Closing the window with a layout that was not applied | A question first | As expected. "Close without saving" closed it |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.25 seconds |
+
+The script's own result for the restart was wrong, because it took the old taskbars for new ones during the first moments. The times above come from its log of what was on the screen.
+
+**Sixth run, 28 December 2026,** the program code of 72c0d67 on the same laptop and displays, with real key presses and mouse clicks:
+
+| Check | Expected | Result |
+|---|---|---|
+| "Automatically hide the taskbar" is turned on | The strips go with the taskbar | As expected, on both displays. No floating widget appeared |
+| The pointer reaches the edge | The strips come back with the taskbar | As expected: they were in place in the same moment as the taskbar. None of 32 items was covered |
+| An overlay while the taskbar is out | Opens beside the taskbar | As expected |
+| The pointer leaves | The strips slide out with the taskbar | As expected. They hide shortly before the taskbar is gone |
+| The setting is turned off again | The old places | As expected |
+| Choosing shortcuts on the settings page | The page shows the keys | As expected for the strip, the battery and memory |
+| The shortcut for the strip while another program is in front | The strip gets the keyboard, and pressing it again returns it | As expected, on the first press too |
+| Enter on the strip, then Escape | The overlay opens, then the other program is in front again | As expected |
+| The shortcut of a metric on the strip, and of one that is not | Its overlay, or the main window | As expected |
+| Characters that reached the other program | None | None |
+| The corner of the main window is dragged | No garbage and no empty band | As expected in 8 pictures at different sizes |
+| Closing with a data plan that was not saved | A question first | As expected, with "Cancel" and with "Close without saving" |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.31 seconds |
+
+**Not decided in this run:**
+
+- Five times something other than SlothBar was in front, or nothing at all. The script could not tell which, and pressed no key then. So a combination that is already taken, and Escape after an arrow key on the strip, were not tested.
+- The script saw the first overlay only 0.9 seconds after its click. SlothBar's own log covers 0.15 seconds of that, from the request on. It now also notes when a metric is chosen on the strip.
+
+**Not tested on real Windows:** a taskbar on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

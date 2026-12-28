@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::layout::Layout;
 use crate::overlay::OverlaySettings;
 use crate::sampling::SamplingPolicy;
+use crate::shortcut::Shortcuts;
 use crate::source::SourceId;
 use crate::speed::InternetPlan;
 use crate::units::UnitFormat;
@@ -58,6 +59,8 @@ pub struct Settings {
     pub public_address: PublicAddressSettings,
     /// The taskbar strip.
     pub layout: Layout,
+    /// Keyboard shortcuts that work everywhere. There are none until the user chooses some.
+    pub shortcuts: Shortcuts,
     /// How each overlay was left.
     pub overlays: OverlaySettings,
     /// Usage history, data plans and reports.
@@ -131,6 +134,13 @@ impl Settings {
             wifi_name: current.wifi_name,
             speed_test: current.speed_test,
             public_address: current.public_address,
+            // A file must not change what the user's fingers know, but it can move shortcuts to a
+            // new computer.
+            shortcuts: if current.shortcuts.is_empty() {
+                imported.shortcuts
+            } else {
+                current.shortcuts
+            },
             privacy_mode: current.privacy_mode || imported.privacy_mode,
             application_history: current.application_history && imported.application_history,
             quality: QualitySettings {
@@ -197,6 +207,7 @@ impl Default for Settings {
             internet_plan: InternetPlan::default(),
             public_address: PublicAddressSettings::default(),
             layout: Layout::default(),
+            shortcuts: Shortcuts::default(),
             overlays: OverlaySettings::default(),
             usage: UsageSettings::default(),
             profiles: Vec::new(),
@@ -439,6 +450,7 @@ mod tests {
     use super::*;
     use crate::layout::{Metric, MetricItem, Placement, Rgb};
     use crate::sampling::SamplingMode;
+    use crate::shortcut::ShortcutAction;
 
     #[test]
     fn nothing_is_contacted_by_default() {
@@ -522,6 +534,37 @@ mod tests {
         assert_eq!(other.layout, settings.layout);
         assert_eq!(other.sampling, settings.sampling);
         assert!(other.application_history && !other.privacy_mode);
+    }
+
+    #[test]
+    fn an_import_keeps_the_shortcuts_that_the_user_has() {
+        let with = |text: &str| {
+            let mut settings = Settings::default();
+            let shortcut = text.parse().expect("valid");
+            settings
+                .shortcuts
+                .set(ShortcutAction::OpenWindow, Some(shortcut));
+            settings
+        };
+        let (mut mine, theirs) = (with("Ctrl+Alt+S"), with("Ctrl+Alt+T"));
+        mine.import(theirs.portable());
+        assert_eq!(mine.shortcuts, with("Ctrl+Alt+S").shortcuts);
+        let mut new = Settings::default();
+        new.import(theirs.portable());
+        assert_eq!(new.shortcuts, theirs.shortcuts);
+    }
+
+    #[test]
+    fn an_unknown_shortcut_costs_nothing_else() {
+        let text = "onboarded = true\n[shortcuts]\nfocus_strip = \"Ctrl+Alt+S\"\n\
+            open_cpu = \"Ctrl+Alt+S\"\nopen_gpu = \"Ctrl\"\nopen_moon = \"Ctrl+Alt+M\"\n";
+        let settings: Settings = toml::from_str(text).expect("parses");
+        assert!(settings.onboarded);
+        let known: Vec<_> = settings.shortcuts.iter().collect();
+        let shortcut = "Ctrl+Alt+S".parse().expect("valid");
+        assert_eq!(known, [(ShortcutAction::FocusStrip, shortcut)]);
+        let text = toml::to_string_pretty(&settings).expect("serializes");
+        assert_eq!(toml::from_str::<Settings>(&text).expect("parses"), settings);
     }
 
     #[test]

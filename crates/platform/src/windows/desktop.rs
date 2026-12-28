@@ -88,61 +88,45 @@ impl Surveyor {
 
     /// Describes the desktop and remembers the result.
     pub(super) fn survey(&self) -> Desktop {
-        let _pixels = PhysicalPixels::on_this_thread();
-        let mut monitors = monitors();
-        let taskbars: Vec<_> = taskbar_windows()
-            .into_iter()
-            .filter_map(|window| self.taskbar(window, &monitors))
-            .collect();
-        for FoundTaskbar { taskbar, .. } in &taskbars {
-            // Windows reserves no space for a taskbar that hides itself.
-            if let Some(monitor) = monitors
-                .iter_mut()
-                .find(|known| known.id == taskbar.monitor)
-            {
-                monitor.work_area = monitor.work_area.beside(taskbar.bounds, taskbar.edge);
+        remember(|window, bounds, monitor| {
+            let mut found = blank(window, bounds, monitor, auto_hides());
+            // The notification area is a real window on every version. Everything else on the
+            // Windows 11 taskbar is drawn inside one window and known only to UI Automation.
+            let tray = child(window, w!("TrayNotifyWnd")).and_then(window_rect);
+            match self.elements(window) {
+                Ok(elements) => {
+                    assign(&mut found.taskbar, &elements, tray);
+                    found.mapped = !elements.is_empty();
+                }
+                Err(error) => tracing::warn!(%error, "the taskbar did not answer"),
             }
-        }
-        let desktop = Desktop {
-            monitors,
-            taskbars,
-            theme: theme(),
-        };
-        *latest() = Some(desktop.clone());
-        desktop
+            found
+        })
     }
 
-    fn taskbar(&self, window: HWND, monitors: &[Monitor]) -> Option<FoundTaskbar> {
-        let bounds = window_rect(window)?;
-        let monitor = monitor_of(bounds, monitors)?;
-        let edge = edge_of(bounds, monitor.bounds);
-        let mut taskbar = Taskbar {
-            monitor: monitor.id.clone(),
-            edge,
-            bounds,
-            occupied: Vec::new(),
-            apps: None,
-            notifications: None,
-            auto_hide: auto_hides(),
+    /// Remembers where the taskbars are, without asking Explorer what is on them. While it
+    /// starts, an answer can take seconds. Returns whether there was a new taskbar; otherwise
+    /// nothing changes.
+    pub(super) fn glimpse(&self) -> bool {
+        let known: Vec<FoundTaskbar> = match &*latest() {
+            Some(desktop) => desktop.taskbars.clone(),
+            None => return false,
         };
-        // The notification area is a real window on every version. Everything else on the
-        // Windows 11 taskbar is drawn inside one window and known only to UI Automation.
-        let tray = child(window, w!("TrayNotifyWnd")).and_then(window_rect);
-        let mapped = match self.elements(window) {
-            Ok(elements) => {
-                assign(&mut taskbar, &elements, tray);
-                !elements.is_empty()
-            }
-            Err(error) => {
-                tracing::warn!(%error, "the taskbar did not answer");
-                false
-            }
-        };
-        Some(FoundTaskbar {
-            window: window.0 as isize,
-            taskbar,
-            mapped,
-        })
+        let same = |window: HWND| known.iter().find(|known| known.window == window.0 as isize);
+        if taskbar_windows()
+            .into_iter()
+            .all(|window| same(window).is_some())
+        {
+            return false;
+        }
+        let auto_hide = known.iter().any(|known| known.taskbar.auto_hide);
+        remember(|window, bounds, monitor| {
+            same(window)
+                .filter(|known| known.taskbar.bounds == bounds)
+                .cloned()
+                .unwrap_or_else(|| blank(window, bounds, monitor, auto_hide))
+        });
+        true
     }
 
     fn elements(&self, window: HWND) -> windows::core::Result<Vec<Element>> {
@@ -187,6 +171,52 @@ impl Surveyor {
             }
             Ok(elements)
         }
+    }
+}
+
+/// Stores a description of the desktop, with every taskbar as `describe` sees it.
+fn remember(describe: impl Fn(HWND, Rect, &Monitor) -> FoundTaskbar) -> Desktop {
+    let _pixels = PhysicalPixels::on_this_thread();
+    let mut monitors = monitors();
+    let taskbars: Vec<_> = taskbar_windows()
+        .into_iter()
+        .filter_map(|window| {
+            let bounds = window_rect(window)?;
+            Some(describe(window, bounds, monitor_of(bounds, &monitors)?))
+        })
+        .collect();
+    for FoundTaskbar { taskbar, .. } in &taskbars {
+        // Windows reserves no space for a taskbar that hides itself.
+        if let Some(monitor) = monitors
+            .iter_mut()
+            .find(|known| known.id == taskbar.monitor)
+        {
+            monitor.work_area = monitor.work_area.beside(taskbar.bounds, taskbar.edge);
+        }
+    }
+    let desktop = Desktop {
+        monitors,
+        taskbars,
+        theme: theme(),
+    };
+    *latest() = Some(desktop.clone());
+    desktop
+}
+
+/// A taskbar before anything is known about its contents.
+fn blank(window: HWND, bounds: Rect, monitor: &Monitor, auto_hide: bool) -> FoundTaskbar {
+    FoundTaskbar {
+        window: window.0 as isize,
+        taskbar: Taskbar {
+            monitor: monitor.id.clone(),
+            edge: edge_of(bounds, monitor.bounds),
+            bounds,
+            occupied: Vec::new(),
+            apps: None,
+            notifications: None,
+            auto_hide,
+        },
+        mapped: false,
     }
 }
 

@@ -8,6 +8,7 @@ use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::reading::{Unavailable, UnavailableKind};
 use slothbar_core::sampling::SamplingMode;
 use slothbar_core::settings::{InterfaceSelection, Settings, SpeedTestServer, ThemeChoice};
+use slothbar_core::shortcut::ShortcutAction;
 use slothbar_core::speed::{SpeedTestPhase, SpeedTestProgress, SpeedTestTrigger};
 use slothbar_core::units::RateUnit;
 use slothbar_core::usage::{Cycle, DataPlan, ReportFormat};
@@ -60,7 +61,7 @@ fn order(settings: &Settings) -> Vec<Metric> {
         .collect()
 }
 
-const PAGES: [Page; 15] = [
+const PAGES: [Page; 16] = [
     Page::Onboarding,
     Page::Compact,
     Page::Dashboard(Tab::Timeline),
@@ -70,6 +71,7 @@ const PAGES: [Page; 15] = [
     Page::Dashboard(Tab::Reports),
     Page::Settings(Section::General),
     Page::Settings(Section::Layout),
+    Page::Settings(Section::Shortcuts),
     Page::Settings(Section::Measuring),
     Page::Settings(Section::Network),
     Page::Settings(Section::Plans),
@@ -827,4 +829,151 @@ fn a_screen_reader_can_choose_sections_and_presets() {
     );
     let developer = harness.get_by_label("Developer");
     assert_eq!(developer.accesskit_node().is_selected(), Some(true));
+}
+
+#[test]
+fn a_shortcut_is_the_combination_that_the_user_presses() {
+    let mut desk = Desk::new();
+    desk.window.open(Page::Settings(Section::Shortcuts));
+    let mut harness = desk.harness([972.0, 900.0]);
+    harness.run();
+    let both = Modifiers::CTRL | Modifiers::ALT;
+    let shortcut = |harness: &Harness<'_, Desk>, action| {
+        let shortcut = harness.state().settings.shortcuts.get(action);
+        shortcut.map(|shortcut| shortcut.to_string())
+    };
+    let (window, cpu) = (
+        ShortcutAction::OpenWindow,
+        ShortcutAction::OpenMetric(Metric::Cpu),
+    );
+    click(&mut harness, "Open SlothBar: Choose");
+    assert!(harness.state().window.records_shortcut());
+    // Something that other programs need is refused with the reason.
+    harness.key_press_modifiers(Modifiers::CTRL, Key::S);
+    harness.run();
+    assert!(!harness.state().window.records_shortcut());
+    assert!(words(&harness).contains("Hold at least two of Ctrl, Alt and Shift with it."));
+    assert_eq!(shortcut(&harness, window), None);
+    click(&mut harness, "Open SlothBar: Choose");
+    // The keys that are held arrive first, and do not end the recording.
+    for (held, key) in [(Modifiers::CTRL, Key::ControlLeft), (both, Key::AltLeft)] {
+        harness.key_down_modifiers(held, key);
+        harness.run();
+    }
+    harness.key_press_modifiers(both, Key::S);
+    harness.run();
+    assert_eq!(shortcut(&harness, window).as_deref(), Some("Ctrl+Alt+S"));
+
+    // The same one for another action is moved only after a question.
+    click(&mut harness, "CPU: Choose");
+    harness.key_press_modifiers(both, Key::S);
+    harness.run();
+    assert_eq!(shortcut(&harness, cpu), None);
+    assert!(words(&harness).contains("belongs to"));
+    click(&mut harness, "Use it here");
+    assert_eq!(shortcut(&harness, cpu).as_deref(), Some("Ctrl+Alt+S"));
+    assert_eq!(shortcut(&harness, window), None);
+
+    // Esc keeps the old one, and so does leaving the button.
+    click(&mut harness, "CPU: Ctrl+Alt+S");
+    harness.key_press(Key::Escape);
+    harness.run();
+    assert!(!harness.state().window.records_shortcut());
+    assert_eq!(shortcut(&harness, cpu).as_deref(), Some("Ctrl+Alt+S"));
+    click(&mut harness, "CPU: Ctrl+Alt+S");
+    click(&mut harness, "GPU: Choose");
+    harness.key_press_modifiers(both, Key::F5);
+    harness.run();
+    let gpu = ShortcutAction::OpenMetric(Metric::Gpu);
+    assert_eq!(shortcut(&harness, gpu).as_deref(), Some("Ctrl+Alt+F5"));
+    click(&mut harness, "Remove the one for CPU");
+    assert_eq!(shortcut(&harness, cpu), None);
+}
+
+#[test]
+fn a_shortcut_that_does_not_work_says_why() {
+    let mut desk = Desk::new();
+    let taken = "Windows or another program already uses Ctrl+Alt+S.";
+    let ctrl_alt_s = "Ctrl+Alt+S".parse().expect("valid");
+    let window = ShortcutAction::OpenWindow;
+    desk.settings.shortcuts.set(window, Some(ctrl_alt_s));
+    desk.host.shortcuts = Ok(vec![(window, taken.to_owned())]);
+    desk.window.open(Page::Settings(Section::Shortcuts));
+    let mut harness = desk.harness(SIZE);
+    harness.run();
+    assert!(words(&harness).contains(taken));
+    harness.state_mut().host.shortcuts = Err("Shortcuts are not available here.".to_owned());
+    harness.run();
+    let shown = words(&harness);
+    assert!(shown.contains("not available here") && !shown.contains("Open SlothBar"));
+}
+
+/// Names whatever passes the right edge of a window of this width. The metrics in the preview of the
+/// layout are left out, because they scroll sideways.
+fn cut_off(harness: &Harness<'_, Desk>, width: f32) -> Vec<String> {
+    let mut cut = Vec::new();
+    let mut nodes = vec![harness.root()];
+    while let Some(node) = nodes.pop() {
+        let access = node.accesskit_node();
+        let text = access.label().or_else(|| access.value());
+        let right = access.bounding_box().map(|bounds| bounds.x1);
+        if let (Some(text), Some(right)) = (text, right)
+            && right > f64::from(width) + 0.5
+            && !text.ends_with(", open details")
+        {
+            cut.push(format!("{text} ends at {right} of {width}"));
+        }
+        nodes.extend(node.children());
+    }
+    cut
+}
+
+/// A larger display scale leaves fewer points for the same window, so this covers it as well.
+#[test]
+fn nothing_is_cut_off_at_the_right_edge_of_a_narrow_window() {
+    const WIDTHS: [f32; 8] = [400.0, 480.0, 559.0, 561.0, 640.0, 720.0, 800.0, 880.0];
+    for page in PAGES {
+        let mut desk = Desk::new();
+        desk.settings.speed_test.server = Some(SpeedTestServer::MLab);
+        desk.settings.public_address.enabled = true;
+        desk.settings.usage.plans.push(plan(500_000_000_000));
+        let window = ShortcutAction::OpenWindow;
+        let ctrl_alt_s = "Ctrl+Alt+S".parse().expect("valid");
+        desk.settings.shortcuts.set(window, Some(ctrl_alt_s));
+        let taken = "Windows or another program already uses Ctrl+Alt+S.";
+        desk.host.shortcuts = Ok(vec![(window, taken.to_owned())]);
+        if page == Page::Settings(Section::Layout) {
+            // Every metric is then in the preview of the floating widget.
+            desk.host.unavailable_placements = Placement::ALL
+                .into_iter()
+                .filter(|place| *place != Placement::Floating)
+                .map(|place| (place, String::new()))
+                .collect();
+        }
+        desk.window.open(page);
+        let mut harness = desk.harness([972.0, 900.0]);
+        let parts: &[&str] = if page == Page::Dashboard(Tab::Hardware) {
+            &[
+                "Processor",
+                "Memory",
+                "Graphics",
+                "Disks",
+                "Battery",
+                "Sensors",
+            ]
+        } else {
+            &[""]
+        };
+        for part in parts {
+            if !part.is_empty() {
+                harness.get_by_role_and_label(Role::Tab, part).click();
+            }
+            for width in WIDTHS {
+                harness.set_size([width, 900.0].into());
+                harness.run();
+                let cut = cut_off(&harness, width);
+                assert!(cut.is_empty(), "{page:?} {part}: {cut:#?}");
+            }
+        }
+    }
 }

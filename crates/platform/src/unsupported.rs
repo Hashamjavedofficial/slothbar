@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::autostart::Autostart;
 use crate::instance::Claim;
+use crate::shortcut::ShortcutListener;
 use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError, WindowOnlyShell};
@@ -23,6 +24,13 @@ pub(crate) fn create_strip(
     _: Wake,
 ) -> Result<Box<dyn Strip>, ShellError> {
     Err(ShellError::Unsupported("a strip on the taskbar"))
+}
+
+/// Not built yet.
+pub(crate) fn listen_for_shortcuts(_: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
+    Err(ShellError::Unsupported(
+        "SlothBar does not know how on this system",
+    ))
 }
 
 pub(crate) fn autostart(_: &Path) -> Result<Box<dyn Autostart>, ShellError> {

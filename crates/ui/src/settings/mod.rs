@@ -8,6 +8,7 @@ mod measuring;
 mod network;
 mod plans;
 mod profiles;
+mod shortcuts;
 
 pub(crate) use profiles::confirm;
 
@@ -37,6 +38,7 @@ pub struct SettingsPages {
     network: network::State,
     plans: plans::State,
     history: history::State,
+    shortcuts: shortcuts::State,
 }
 
 impl SettingsPages {
@@ -49,6 +51,12 @@ impl SettingsPages {
     #[must_use]
     pub fn has_draft(&self, settings: &Settings) -> bool {
         self.editor.is_changed(settings)
+    }
+
+    /// Whether the next keys that the user presses are a new shortcut.
+    #[must_use]
+    pub const fn records_shortcut(&self) -> bool {
+        self.shortcuts.is_recording()
     }
 
     /// What would be lost if the window closed now, as the end of "You have not saved ...".
@@ -136,7 +144,7 @@ pub fn show(
         area.show(ui, |ui| {
             let margin = Margin::same(space::XL as i8);
             Frame::new().inner_margin(margin).show(ui, |ui| {
-                ui.set_max_width(620.0);
+                ui.set_max_width(ui.available_width().min(620.0));
                 heading(ui, palette, current.name());
                 ui.add_space(space::MD);
                 page(ui, view, pages, *current, &mut actions);
@@ -160,6 +168,9 @@ fn page(
         Section::General => general(ui, view, &mut settings, actions),
         Section::Measuring => measuring::show(ui, view, &mut settings.sampling),
         Section::Network => network::show(ui, view, &mut pages.network, &mut settings),
+        Section::Shortcuts => {
+            shortcuts::show(ui, view, &mut pages.shortcuts, &mut settings.shortcuts);
+        }
         Section::Plans => {
             plans::show(ui, view, &mut pages.plans, &mut settings.usage, actions);
         }

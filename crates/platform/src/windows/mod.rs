@@ -18,6 +18,7 @@ pub(crate) mod bell;
 mod desktop;
 mod instance;
 mod recovery;
+mod shortcut;
 mod strip;
 mod switcher;
 mod thread;
@@ -28,6 +29,7 @@ use std::path::Path;
 
 use crate::autostart::Autostart;
 use crate::instance::Claim;
+use crate::shortcut::ShortcutListener;
 use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Monitor, Shell, ShellCapabilities, ShellError, ShellEvent, Taskbar};
@@ -100,6 +102,10 @@ pub(crate) fn create_strip(
     wake: Wake,
 ) -> Result<Box<dyn Strip>, ShellError> {
     strip::create(content, wake)
+}
+
+pub(crate) fn listen_for_shortcuts(wake: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
+    shortcut::listen(wake)
 }
 
 pub(crate) fn autostart(executable: &Path) -> Result<Box<dyn Autostart>, ShellError> {

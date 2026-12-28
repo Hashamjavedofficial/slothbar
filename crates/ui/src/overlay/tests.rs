@@ -51,6 +51,8 @@ struct Screen {
     now: Timestamp,
     actions: Vec<Action>,
     nodes: Vec<Node>,
+    /// The label of what has the keyboard focus.
+    focus: Option<String>,
     mode: Mode,
     usage: DataUsage,
     /// Physical pixels per point.
@@ -84,6 +86,7 @@ impl Screen {
             now,
             actions: Vec::new(),
             nodes: Vec::new(),
+            focus: None,
             mode: Mode::Light,
             usage: DataUsage::default(),
             scale: 1.0,
@@ -163,6 +166,8 @@ impl Screen {
         output.textures_delta.clear();
         self.shapes = output.shapes;
         if let Some(update) = output.platform_output.accesskit_update {
+            let focus = update.nodes.iter().find(|(id, _)| *id == update.focus);
+            self.focus = focus.and_then(|(_, node)| node.label().map(str::to_owned));
             self.nodes = update.nodes.into_iter().map(|(_, node)| node).collect();
         }
     }
@@ -950,6 +955,39 @@ fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
     });
     assert!(screen.shows("Use per application needs a permission"));
     assert!(screen.shows("Show speeds"));
+}
+
+#[test]
+fn a_closed_menu_gives_the_keyboard_focus_back_to_its_button() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.app_speeds = AppSpeeds::Offered;
+    screen.advance(1, |snapshot| {
+        *snapshot =
+            sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
+    });
+    for button in ["More actions", "Show speeds"] {
+        for _ in 0..40 {
+            if screen.focus.as_deref() == Some(button) {
+                break;
+            }
+            screen.press(Key::Tab, Modifiers::NONE);
+        }
+        assert_eq!(screen.focus.as_deref(), Some(button));
+        screen.press(Key::Enter, Modifiers::NONE);
+        screen.press(Key::Tab, Modifiers::NONE);
+        assert_ne!(screen.focus.as_deref(), Some(button), "is in the menu");
+        screen.press(Key::Escape, Modifiers::NONE);
+        screen.frame(Vec::new());
+        assert_eq!(screen.focus.as_deref(), Some(button));
+        assert!(screen.overlays.is_open());
+    }
+
+    // A menu that was opened with the pointer leaves no focus behind.
+    let mut screen = Screen::open(Metric::Download);
+    screen.click("More actions");
+    screen.press(Key::Escape, Modifiers::NONE);
+    screen.frame(Vec::new());
+    assert_ne!(screen.focus.as_deref(), Some("More actions"));
 }
 
 #[test]

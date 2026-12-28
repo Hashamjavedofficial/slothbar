@@ -313,13 +313,15 @@ fn preview(ui: &mut Ui, view: &View<'_>, editor: &mut Editor, draft: &Layout) {
         if !is_used || (floating && !draft.floating.visible) {
             continue;
         }
-        ui.horizontal(|ui| {
-            ui.label(caption(name, palette));
-            if floating {
-                group(ui, placement);
-            } else {
-                bar.show(ui, |ui| group(ui, placement));
-            }
+        ScrollArea::horizontal().id_salt(name).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(caption(name, palette));
+                if floating {
+                    group(ui, placement);
+                } else {
+                    bar.show(ui, |ui| group(ui, placement));
+                }
+            });
         });
     }
     if let Some(metric) = picked {

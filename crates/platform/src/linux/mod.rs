@@ -8,11 +8,13 @@ mod autostart;
 mod displays;
 mod menu;
 mod notification;
+mod shortcut;
 mod tray;
 
 use std::path::Path;
 
 use crate::autostart::Autostart;
+use crate::shortcut::ShortcutListener;
 use crate::surface::{ShellTheme, Strip, StripContent};
 use crate::tray::{Tray, TrayState, Wake};
 use crate::{Shell, ShellError};
@@ -39,6 +41,15 @@ pub(crate) fn create_strip(
     _: Wake,
 ) -> Result<Box<dyn Strip>, ShellError> {
     Err(ShellError::Unsupported("a strip on the panel"))
+}
+
+pub(crate) fn listen_for_shortcuts(wake: Wake) -> Result<Box<dyn ShortcutListener>, ShellError> {
+    if displays::on_wayland() {
+        return Err(ShellError::Unsupported(
+            "Wayland does not let programs choose them. The keyboard settings of your desktop can start SlothBar with a shortcut, which opens this window",
+        ));
+    }
+    Ok(Box::new(shortcut::X11Shortcuts::connect(wake)?))
 }
 
 /// Panels do not say which colors they use.

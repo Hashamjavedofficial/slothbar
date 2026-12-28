@@ -1,12 +1,14 @@
 //! Follows the taskbars while Explorer starts, or starts again after a crash.
 //!
 //! A new taskbar is visible seconds before it can say what is on it, and it can describe itself
-//! before everything is in place. Until then the metrics that belong there stay hidden, instead of
-//! jumping to another place and back.
+//! before everything is in place. If it is where the old one was, the metrics go back at once and
+//! keep clear of everything that was there before, and of everything that is there already.
+//! Otherwise they stay hidden for a moment, instead of jumping to another place and back.
 
 use std::time::{Duration, Instant};
 
 use super::desktop::{Desktop, FoundTaskbar};
+use crate::geometry::Rect;
 
 /// Metrics whose taskbar is not ready stay hidden this long. Then they go somewhere else.
 const GRACE: Duration = Duration::from_secs(4);
@@ -30,6 +32,8 @@ pub(super) struct Recovery {
     /// The displays whose taskbar is missing or not ready.
     awaited: Vec<String>,
     settling_until: Option<Instant>,
+    /// The desktop when everything was last in order.
+    remembered: Option<Desktop>,
 }
 
 impl Recovery {
@@ -86,10 +90,12 @@ impl Recovery {
                 self.since = None;
                 self.settling_until = Some(now + SETTLING);
             }
-            return self
-                .settling_until
-                .is_some_and(|until| now < until)
-                .then_some(RETRY);
+            if self.settling_until.is_some_and(|until| now < until) {
+                return Some(RETRY);
+            }
+            self.settling_until = None;
+            self.remembered = Some(desktop.clone());
+            return None;
         }
 
         let elapsed = now.duration_since(*self.since.get_or_insert(now));
@@ -109,12 +115,88 @@ impl Recovery {
             .is_some_and(|since| now.duration_since(since) < GRACE)
             && self.awaited.iter().any(|awaited| awaited == monitor)
     }
+
+    /// The desktop with what was on its taskbars before Explorer started again, in addition to
+    /// what is known to be there now. `None` if there is nothing to add.
+    pub(super) fn recall(&self, now: Instant, desktop: &Desktop) -> Option<Desktop> {
+        let mut recalled = desktop.clone();
+        let mut any = false;
+        for found in &mut recalled.taskbars {
+            let Some(known) = self.known(now, desktop, found) else {
+                continue;
+            };
+            any = true;
+            if !found.mapped {
+                // What it has so far can be anywhere.
+                found.mapped = true;
+                found.taskbar = known.taskbar.clone();
+                continue;
+            }
+            let (known, now) = (&known.taskbar, &mut found.taskbar);
+            now.occupied.extend_from_slice(&known.occupied);
+            now.apps = union(now.apps, known.apps);
+            now.notifications = union(now.notifications, known.notifications);
+        }
+        any.then_some(recalled)
+    }
+
+    /// Whether what was on the taskbar of this display is used for now.
+    pub(super) fn recalls(&self, now: Instant, desktop: &Desktop, monitor: &str) -> bool {
+        desktop.taskbars.iter().any(|found| {
+            found.taskbar.monitor == monitor && self.known(now, desktop, found).is_some()
+        })
+    }
+
+    /// The same until this taskbar is ready. Metrics that find no room on it should wait then,
+    /// because its parts may still move.
+    pub(super) fn rebuilds(&self, now: Instant, desktop: &Desktop, monitor: &str) -> bool {
+        self.since.is_some() && self.recalls(now, desktop, monitor)
+    }
+
+    /// The same taskbar before Explorer started again, if it was in the same place.
+    fn known(
+        &self,
+        now: Instant,
+        desktop: &Desktop,
+        found: &FoundTaskbar,
+    ) -> Option<&FoundTaskbar> {
+        let waiting = self
+            .since
+            .is_some_and(|since| now.duration_since(since) < PATIENCE);
+        let settling = self.settling_until.is_some_and(|until| now < until);
+        if !waiting && !settling {
+            return None;
+        }
+        let remembered = self.remembered.as_ref()?;
+        let scale = |desktop: &Desktop| {
+            desktop
+                .monitors
+                .iter()
+                .find(|monitor| monitor.id == found.taskbar.monitor)
+                .map(|monitor| (monitor.bounds, monitor.scale))
+        };
+        if scale(remembered) != scale(desktop) {
+            return None;
+        }
+        remembered.taskbars.iter().find(|known| {
+            known.taskbar.monitor == found.taskbar.monitor
+                && known.taskbar.edge == found.taskbar.edge
+                && known.taskbar.bounds == found.taskbar.bounds
+        })
+    }
+}
+
+fn union(first: Option<Rect>, second: Option<Rect>) -> Option<Rect> {
+    match (first, second) {
+        (Some(first), Some(second)) => Some(first.union(second)),
+        (first, second) => first.or(second),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::geometry::{Edge, Rect};
+    use crate::geometry::Edge;
     use crate::surface::ShellTheme;
     use crate::{Monitor, Taskbar};
 
@@ -185,6 +267,18 @@ mod tests {
             next
         }
 
+        /// Whether each taskbar can be used, and how wide its icons count.
+        fn recalled(&self, milliseconds: u64) -> Option<Vec<(bool, Option<i32>)>> {
+            let desktop = self.before.as_ref()?;
+            let recalled = self.recovery.recall(self.time(milliseconds), desktop)?;
+            let taskbars = recalled.taskbars.iter();
+            Some(
+                taskbars
+                    .map(|found| (found.mapped, found.taskbar.apps.map(|apps| apps.width)))
+                    .collect(),
+            )
+        }
+
         fn held(&self, milliseconds: u64) -> [bool; 2] {
             let now = self.time(milliseconds);
             ["left", "right"].map(|monitor| self.recovery.holds(now, monitor))
@@ -211,6 +305,54 @@ mod tests {
         assert_eq!(run.at(2850, &both), Some(RETRY));
         assert_eq!(run.held(2850), [false, false]);
         assert_eq!(run.at(8000, &both), None);
+    }
+
+    #[test]
+    fn a_taskbar_in_the_old_place_is_used_at_once() {
+        let mut run = Run::new();
+        run.at(100, &[]);
+        assert!(run.recalled(100).is_none());
+        // Explorer has not said what is on the new taskbars.
+        run.at(600, &[("left", 3, None), ("right", 4, None)]);
+        assert_eq!(
+            run.recalled(600),
+            Some(vec![(true, Some(300)), (true, Some(200))])
+        );
+        // Until it does, the place of its notification area means nothing.
+        let mut early = run.before.clone().expect("described above");
+        early.taskbars[0].taskbar.notifications = Some(Rect::new(0, 760, 1, 1));
+        let recalled = run.recovery.recall(run.time(600), &early);
+        let recalled = recalled.expect("it is where the old one was");
+        assert_eq!(recalled.taskbars[0].taskbar.notifications, None);
+        assert!(run.recovery.rebuilds(run.time(600), &early, "left"));
+        // Icons arrive one by one, and one is new.
+        run.recovery.restarted(run.time(5000));
+        run.at(5100, &[("left", 3, Some(50)), ("right", 4, Some(240))]);
+        let both = Some(vec![(true, Some(300)), (true, Some(240))]);
+        assert_eq!(run.recalled(5100), both);
+        run.at(5350, &[("left", 3, Some(50)), ("right", 4, Some(240))]);
+        assert_eq!(run.recalled(5350), both);
+        // Later only what is really there counts.
+        let settled = [("left", 3, Some(280)), ("right", 4, Some(240))];
+        run.at(11_000, &settled);
+        assert!(run.recalled(11_000).is_none());
+        // The next restart starts from there.
+        run.at(12_000, &[("left", 5, None)]);
+        assert_eq!(run.recalled(12_000), Some(vec![(true, Some(280))]));
+        assert!(run.recalled(27_100).is_none());
+    }
+
+    #[test]
+    fn a_taskbar_in_another_place_waits_for_its_answer() {
+        let mut run = Run::new();
+        run.at(100, &[]);
+        run.at(600, &[("left", 3, None)]);
+        let mut moved = run.before.clone().expect("described above");
+        moved.taskbars[0].taskbar.bounds = Rect::new(0, 740, 1000, 60);
+        assert!(run.recovery.recall(run.time(600), &moved).is_none());
+        let mut scaled = run.before.clone().expect("described above");
+        scaled.monitors[0].scale = 1.5;
+        assert!(run.recovery.recall(run.time(600), &scaled).is_none());
     }
 
     #[test]

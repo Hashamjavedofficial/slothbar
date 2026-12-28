@@ -27,6 +27,7 @@ use slothbar_core::activity::ActivityLog;
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::settings::Settings;
+use slothbar_core::shortcut::ShortcutAction;
 use slothbar_core::speed::SpeedTestStatus;
 use slothbar_core::usage::{PlanScope, ReportFormat};
 use slothbar_core::{Reading, Snapshot, Timestamp, Topic};
@@ -112,6 +113,8 @@ pub struct Host {
     pub secondary_monitors: Vec<(String, String)>,
     /// Whether the application starts at sign-in, or why that cannot be set here.
     pub autostart: Reading<bool>,
+    /// The shortcuts that do not work now with the reason, or why none can be set here.
+    pub shortcuts: Result<Vec<(ShortcutAction, String)>, String>,
     /// Whether the application inspector can be opened.
     pub inspector: bool,
     /// Whether monitoring is paused.

@@ -97,6 +97,8 @@ pub struct App {
     full_size: Option<egui::Vec2>,
     /// Whether a benchmark still waits to hear about the first frame.
     reports_first_frame: bool,
+    /// Whether the window existed in an earlier frame, so that its content is on the screen.
+    drawn: bool,
 }
 
 impl App {
@@ -136,6 +138,7 @@ impl App {
             full_size: None,
             reports_first_frame: main_window.is_some()
                 && tracing::enabled!(target: TIMING, tracing::Level::DEBUG),
+            drawn: false,
         };
         if let Some(destination) = main_window {
             app.set_hidden(context, false);
@@ -209,8 +212,8 @@ impl App {
                     anchor.map(|anchor| surfaces::beside(&anchor, size))
                 });
             }
-            // Pausing is handled in the background part.
-            Request::TogglePause => {}
+            // Windows are open already, and pausing is handled in the background part.
+            Request::Prepare | Request::TogglePause => {}
         }
     }
 
@@ -370,17 +373,23 @@ impl App {
     /// Handles what happened since the last frame.
     fn handle(&mut self, context: &egui::Context) {
         if self.reports_first_frame {
-            // The first frame is on the screen once the second one begins.
-            if context.cumulative_frame_nr() > 0 {
+            if self.drawn {
                 self.reports_first_frame = false;
                 tracing::debug!(target: TIMING, "the first frame is shown");
             } else {
+                // The content is laid out once before the window exists.
+                self.drawn = context.input(|input| input.viewport().title.is_some());
                 context.request_repaint();
             }
         }
-        let requests = self.background.borrow_mut().poll();
-        for request in requests {
-            self.serve(context, request);
+        // An overlay that opened while this window closes would close with it. What the user asks
+        // for now waits for the next window, or for the next frame if this one stays.
+        let close_requested = context.input(|input| input.viewport().close_requested());
+        if !self.closing && !close_requested {
+            let requests = self.background.borrow_mut().poll();
+            for request in requests {
+                self.serve(context, request);
+            }
         }
         match self.dialogs.answer() {
             Some(Answer::Import(settings)) => self.window.settings.propose_import(*settings),
@@ -399,7 +408,7 @@ impl App {
         if self.closing {
             return;
         }
-        if context.input(|input| input.viewport().close_requested()) {
+        if close_requested {
             if STAYS_HIDDEN && self.background.borrow().tray_available() {
                 context.send_viewport_cmd(ViewportCommand::CancelClose);
                 self.set_hidden(context, true);
@@ -460,6 +469,8 @@ impl App {
             self.widget.close();
         }
         drop(background);
+        let recording = !self.hidden && self.window.records_shortcut();
+        self.background.borrow_mut().hold_shortcuts(recording);
         // Overlays and the widget are not windows to switch to.
         slothbar_platform::show_only_in_switcher((!self.hidden).then_some(NAME));
 
@@ -487,7 +498,7 @@ impl App {
     }
 }
 
-/// With the main window, which the graphics driver draws.
+/// On macOS, where one window stays for as long as SlothBar runs.
 impl eframe::App for App {
     fn logic(&mut self, context: &egui::Context, _: &mut eframe::Frame) {
         self.handle(context);
@@ -507,7 +518,8 @@ impl eframe::App for App {
     }
 }
 
-/// Without the main window, only overlays and the floating widget.
+/// Everywhere else. Without the main window there are only overlays and the floating widget, and
+/// nobody sees `ui`.
 impl slothbar_window::Program for App {
     fn frame(&mut self, ui: &mut egui::Ui) {
         let context = ui.ctx().clone();
@@ -521,6 +533,7 @@ impl Drop for App {
         // What only the windows needed. Background records keep their topics.
         if let Ok(mut background) = self.background.try_borrow_mut() {
             background.measure(std::iter::empty::<Topic>());
+            background.hold_shortcuts(false);
         }
     }
 }

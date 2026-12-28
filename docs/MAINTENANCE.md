@@ -17,14 +17,6 @@ Workflows use hosted runners, read-only tokens and actions pinned to a commit. C
 - **Accepted advisories:** check each month whether [the exceptions](KNOWN_ISSUES.md#accepted-advisory) can be removed.
 - **Documents:** update [status](PROJECT_STATUS.md), [test results](TEST_RESULTS.md) and the [changelog](../CHANGELOG.md) with the change they describe.
 
-## Release checklist
+## Releases
 
-1. Every item planned for the version is done or moved, and `main` passes CI.
-2. The full test suite and the platform checks for the version pass, with evidence in [TEST_RESULTS.md](TEST_RESULTS.md).
-3. Performance was compared with the previous release.
-4. Version, changelog, known issues and support table are current.
-5. Packages were built by CI from the tagged commit, with checksums. Unsigned files are labelled.
-6. Install, upgrade, launch and uninstall were tested from the packages, and a database from the previous version opens.
-7. The owner approved publishing.
-
-To roll back, mark the release as withdrawn, restore the previous download and explain why. Never replace a published file. A newer database is refused by older versions, so say in the release notes when a version changes it.
+Follow the [release checklist](RELEASE_CHECKLIST.md). It also says how to withdraw a release.

@@ -80,16 +80,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb libgl1-mesa-dri ./dist/*.deb
+          sudo apt-get install --yes --no-install-recommends xvfb ./dist/*.deb
           slothbar-cli sample cpu memory network > /dev/null
           bash scripts/smoke_window.sh /usr/bin/slothbar
           sudo apt-get remove --yes slothbar
           if command -v slothbar; then exit 1; fi
       - name: Start the AppImage
         if: runner.os == 'Linux'
-        env:
-          # Hosted machines may lack the file system driver that AppImages normally use.
-          APPIMAGE_EXTRACT_AND_RUN: "1"
         run: bash scripts/smoke_window.sh dist/*.AppImage
       - name: Install the RPM package on Fedora
         if: runner.os == 'Linux'

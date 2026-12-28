@@ -43,6 +43,8 @@ pub enum Request {
     Settings,
     /// Show one metric's overlay, beside the metric if the desktop said where it was clicked.
     Overlay(Metric, Option<Anchor>),
+    /// Get ready to show an overlay soon.
+    Prepare,
     /// Pause or resume measuring.
     TogglePause,
     /// Exit.

@@ -35,10 +35,7 @@ MACOS_MINIMUM = "11.0"
 # The program loads these itself while it starts, so package tools cannot see that it needs them.
 # Each entry gives the Debian packages and the library that RPM distributions look up.
 RUNTIME_LIBRARIES = [
-    ("libegl1", "libEGL.so.1"),
-    ("libgl1", "libGL.so.1"),
     ("libwayland-client0", "libwayland-client.so.0"),
-    ("libwayland-egl1", "libwayland-egl.so.1"),
     ("libx11-6", "libX11.so.6"),
     ("libx11-xcb1", "libX11-xcb.so.1"),
     ("libxcursor1", "libXcursor.so.1"),
@@ -46,7 +43,7 @@ RUNTIME_LIBRARIES = [
     ("libxkbcommon0", "libxkbcommon.so.0"),
     ("libxkbcommon-x11-0", "libxkbcommon-x11.so.0"),
 ]
-# An AppImage brings these along, because a basic desktop may lack them. Graphics and window
+# An AppImage brings these along, because a basic desktop may lack them. The window
 # system libraries must match the computer, so they always come from there.
 BUNDLED_LIBRARIES = ["libxkbcommon.so.0", "libxkbcommon-x11.so.0", "libxcb-xkb.so.1"]
 

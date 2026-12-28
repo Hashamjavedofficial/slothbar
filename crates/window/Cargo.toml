@@ -1,6 +1,6 @@
 [package]
 name = "slothbar-window"
-description = "Small egui windows drawn by the processor, without a graphics driver"
+description = "Egui windows drawn by the processor, without a graphics driver"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,5 +16,6 @@ eframe.workspace = true
 egui.workspace = true
 egui-winit.workspace = true
 softbuffer.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 winit.workspace = true

@@ -1,6 +1,6 @@
 # Detailed roadmap
 
-Last updated: 27 December 2026. Phases set the order of work. Versions set what each release contains. No dates are promised.
+Last updated: 28 December 2026. Phases set the order of work. Versions set what each release contains. No dates are promised.
 
 A phase is finished only when its exit evidence is recorded, not when its code is merged. Requirement IDs refer to [FEATURE_MATRIX.md](FEATURE_MATRIX.md), and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -10,18 +10,20 @@ A phase is finished only when its exit evidence is recorded, not when its code i
 |---|---|---|---|---|
 | 1 | Identity and design | None | — | In progress |
 | 2 | Public project, architecture and CI | 1 (name) | — | In progress |
-| 3 | Lightweight monitoring engine | 2 | v0.1.0 | Not started |
-| 4 | Network at the notification area | 3 | v0.2.0 | Not started |
-| 5 | Left-side CPU, GPU and RAM | 3, 4 (strip) | v0.2.0 | Not started |
-| 6 | Four interactive overlays | 4, 5 | v0.2.0 | Not started |
-| 7 | Unified application inspector | 6 | v0.2.0 | Not started |
+| 3 | Lightweight monitoring engine | 2 | v0.1.0 | In progress |
+| 4 | Network at the notification area | 3 | v0.2.0 | In progress |
+| 5 | Left-side CPU, GPU and RAM | 3, 4 (strip) | v0.2.0 | In progress |
+| 6 | Four interactive overlays | 4, 5 | v0.2.0 | In progress |
+| 7 | Unified application inspector | 6 | v0.2.0 | In progress |
 | 8 | Widget placement and personalization | 5, 6 | v0.2.0 | In progress |
 | 9 | Historical analytics, database and quotas | 3, 7 | v0.3.0 | In progress |
-| 10 | Advanced hardware and network monitoring | 9 | v0.4.0 to v0.7.0 | Not started |
-| 11 | macOS and Linux refinement | 8, and 10 for parity | v0.8.0 | Not started |
-| 12 | Performance and extended reliability | 10, 11 | Candidate for v0.9.0 | Not started |
+| 10 | Advanced hardware and network monitoring | 9 | v0.4.0 to v0.7.0 | In progress |
+| 11 | macOS and Linux refinement | 8, and 10 for parity | v0.8.0 | In progress |
+| 12 | Performance and extended reliability | 10, 11 | Candidate for v0.9.0 | In progress |
 | 13 | Public beta and production release | 12 | v0.9.0, v1.0.0 | Not started |
 | 14 | Continuous maintenance | 2 | Every release | Not started |
+
+"In progress" means that code is on `main` and its exit evidence is not complete. [Project status](PROJECT_STATUS.md) says what works.
 
 Performance checks, accessibility review, security checks and issue triage begin as soon as there is code. Windows, macOS and Linux build and run tests from phase 3 onwards.
 
@@ -223,8 +225,8 @@ Issues, reviews, dependency updates, regressions, accessibility, documentation a
 
 | Release | Contents | Gate |
 |---|---|---|
-| v0.1.0 | Internal monitoring engine and CLI | Phase 3 evidence. Not promoted as a user release |
-| v0.2.0 | First usable preview | The preview test below |
+| v0.1.0 | Internal monitoring engine and CLI | Phase 3 evidence. An internal step that is not published |
+| v0.2.0 | First usable preview, and the first published version | The preview test below and the [release checklist](RELEASE_CHECKLIST.md) |
 | v0.3.0 | Usage history and quotas | Exports match stored totals exactly |
 | v0.4.0 | Internet quality | No probe while disabled. Each failure type identified in fixtures |
 | v0.5.0 | Expanded hardware | Every sensor has a named source and an unavailable state |

@@ -6,6 +6,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- Keyboard shortcuts that work in every program, for the metrics on the taskbar, the window and the details of each metric. There are none until the user chooses one, and one that is taken is reported. On Windows and on Linux with X11.
 - A question before the window closes and changes to the layout or a data plan that were not saved are lost.
 - Other services for the public address can be chosen in the settings.
 - Speed tests on the network page, with the results of the last 90 days, a graph and the comparison with the internet plan. Before Measurement Lab is used, SlothBar explains that it publishes the results and asks.
@@ -51,7 +52,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
 - A note in the CPU overlay when much of the processor use belongs to no listed application
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
-- Overlays and the floating widget are drawn without the graphics driver while the main window is closed, which takes much less memory.
+- Windows are drawn without the graphics driver on Windows and Linux, which takes much less memory.
 - Privacy mode in the network overlay, which hides addresses, also the public one.
 - The public IP address and speed tests in the network overlay. Both stay off until the user turns them on or starts them.
 - Tray icon on Linux and menu bar items on macOS with activity, live rates and a menu. SlothBar keeps measuring when the window closes, and a second start opens the window of the running copy.

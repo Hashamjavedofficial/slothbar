@@ -4,8 +4,8 @@ This is a summary. The [detailed roadmap](docs/ROADMAP.md) has work items, depen
 
 | Version | Contents |
 |---|---|
-| v0.1.0 | Monitoring engine and command line tool |
-| v0.2.0 | First usable preview: taskbar strip, overlays, inspector and layout |
+| v0.1.0 | Monitoring engine and command line tool. Internal, not published |
+| v0.2.0 | The first published version, a usable preview: taskbar strip, overlays, inspector and layout |
 | v0.3.0 | Network history and quotas |
 | v0.4.0 | Internet quality |
 | v0.5.0 | More hardware sensors |

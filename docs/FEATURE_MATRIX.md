@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, tray icon and overlays have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
+Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, the tray icon, the CPU overlay and parts of the main window have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 12 | 10 | 21 | 63 | 0 | 5 | 1 |
+| Windows | 12 | 10 | 20 | 64 | 0 | 5 | 1 |
 | macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
-| Linux | 9 | 21 | 21 | 2 | 53 | 6 | 0 |
+| Linux | 9 | 21 | 20 | 2 | 54 | 6 | 0 |
 
 ## Reading the tables
 
@@ -127,7 +127,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | TSK-07 | Secondary displays, mixed scaling and rotation | 8 | v0.2.0 | Implemented | Planned | Researching | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar) | — |
 | TSK-08 | Recovery after the shell restarts, with no duplicates | 4 | v0.2.0 | Implemented | Planned | Tested | All | None known | [Taskbar](PLATFORM_SUPPORT.md#windows-taskbar), [Test results](TEST_RESULTS.md#27-december-2026-tray-menu-bar-and-packages) | — |
 | TSK-09 | Floating desktop widget and always-on-top overlay | 8 | v0.2.0 | Implemented | Implemented | Tested | All | GNOME on Wayland limits window placement | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
-| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | In progress | In progress | In progress | All | Wayland shortcuts depend on the desktop | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
+| TSK-10 | Start at sign-in and global shortcuts | 8 | v0.2.0 | Implemented | In progress | Tested | All | Linux: only on X11. Wayland shortcuts depend on the desktop. macOS has no shortcuts yet | [Panels](PLATFORM_SUPPORT.md#linux-panels) | — |
 | TSK-11 | Detect a hidden macOS menu bar item and explain how to restore it | 11 | v0.8.0 | Unsupported | In progress | Unsupported | macOS only | macOS 26 and later | [Menu bar](PLATFORM_SUPPORT.md#macos-menu-bar) | — |
 
 ## Metric overlays

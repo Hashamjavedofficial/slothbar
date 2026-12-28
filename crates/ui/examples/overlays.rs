@@ -7,8 +7,8 @@
 //! for the smallest size. `still` stops the time. With `ask`, the speeds of applications need a
 //! permission, which is given four seconds after it was asked for.
 //!
-//! The windows are drawn without a graphics driver, as while the main window is closed. Add
-//! `driver` to draw them as while it is open.
+//! The windows are drawn without a graphics driver, as on Windows and Linux. Add `driver` to draw
+//! them as on macOS.
 
 mod sample;
 
@@ -312,7 +312,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     if !has("driver") {
         let mut event_loop = EventLoop::with_user_event().build()?;
-        return Ok(slothbar_window::run(&mut event_loop, start)?);
+        return Ok(slothbar_window::run(&mut event_loop, None, start)?);
     }
     let options = eframe::NativeOptions {
         viewport: buttons_window(),
