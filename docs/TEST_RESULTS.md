@@ -203,7 +203,31 @@ On the Windows 11 computer, UI Automation offered the settings sections and the 
 
 **Every system:** tests cover the event layout, damaged messages, two programs at once, a reused process ID, programs that end between samples, closed views, a refusal, a pause, and reports that nobody collects.
 
-**Not tested:** real events, the Windows prompt, its refusal, other Windows accounts, and the effect on the processor during fast transfers.
+**Windows 11 (build 26200), first run on 28 December 2026.** `slothbar-cli app-traffic` was started three times, and nobody answered the prompts. Windows closed each one after about two minutes. SlothBar then gave the reason, and no helper was left running. It said "You did not allow it", which is wrong for a prompt that nobody saw. The text now fits both cases.
+
+**The same computer, second run on 28 December 2026,** with the "Show speeds" button:
+
+| Check | Expected | Result |
+|---|---|---|
+| Prompt allowed, on the command line and from the overlay | The helper starts | Started 8.8 and 3.8 seconds after the question, which includes the time for the answer |
+| Two downloads by known programs | Both programs with their traffic | Both listed. Nothing was left without a program, and Windows dropped no events |
+| curl, limited to 1,048,576 bytes a second (8.4 Mbps), in the overlay | Its speed and a growing total | 1.6 to 10.1 Mbps, and 17.6 MB after 24 seconds. What curl itself counted was not recorded, so this does not show how exact the numbers are. The next run does |
+| SlothBar quits while the helper runs | Both end, and no recording is left | Helper gone after 0.75 seconds, no recording session |
+| Processor use with the overlay open and speeds shown | Low | 0.26% of all processors |
+| Prompt not allowed | A reason, and the button again | As expected. The prompt closed after 123 seconds, so a click on "No" is still not shown |
+
+**The same computer, third run on 28 December 2026,** with programs that count their own traffic. `slothbar-cli app-traffic` measured all three at once for 45 seconds:
+
+| Program | What it counted itself | SlothBar | Difference |
+|---|---|---|---|
+| Download of a file over HTTPS | 8,780,269 bytes received | 8,801,347 bytes | +0.24%. The program counts the file alone, without encryption and headers |
+| 2,000 UDP packets to an address on the internet | 2,000,000 bytes sent | 2,000,000 bytes | None |
+| The same program, inside the computer | 20,000,000 bytes sent and received | 0 bytes | None. Such traffic must not count |
+| curl, limited to 204,800 bytes a second | 204,317 bytes a second over 55 seconds | 196,385 bytes a second at the end | 4% less. The periods differ, so this is only a rough comparison |
+
+Windows dropped no events, nothing was left without a program, and the helper was gone 1.9 seconds after the end.
+
+**Not tested:** uploads over TCP, IPv6 on its own, a click on "No", other Windows accounts, and the effect on the processor during fast transfers.
 
 ## 27 December 2026, third check of the history
 

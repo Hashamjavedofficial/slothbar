@@ -25,7 +25,7 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 | Application names and icons | Missing | Windows: run under Wine. macOS: missing |
 | Disk rates, operations, activity and volumes | Real, not compared with system tools | Windows: rates agreed with its own counters on one computer. The rest was not compared |
 | GPU use, engines, memory, temperature, clock, power and fan | AMD and NVIDIA: tested with fixtures only. Intel: clock only | Windows: total use was close to its own counters on one computer. The rest was not looked at there. macOS: total use only |
-| Network speed per application | Missing | Windows: reported the downloads of a test on one computer. How exact it is was not measured. macOS: missing |
+| Network speed per application | Missing | Windows: agreed with a known download and known UDP packets on one computer. macOS: missing |
 | GPU use per application | Missing | Windows: agreed with its own counters for one program on one computer. macOS: missing |
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |

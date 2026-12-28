@@ -23,7 +23,7 @@ State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 | CI on three systems | **Open** | It has never run. The same checks pass on Linux, and Clippy also for Windows and macOS |
 | Packages from the tagged commit | **Open** | The workflow has never run. Linux packages were installed by hand, and Windows ones under Wine |
 | Preview test on real Windows 11 | **Partly** | See below |
-| Administrator helper for speeds per application | **Partly** | It started, reported speeds and ended cleanly on real Windows. How exact the speeds are is not known yet. If they are wrong, its button is left out of this release |
+| Administrator helper for speeds per application | **Passed** | It started after permission, [counted within 0.3% of what the test programs counted themselves](TEST_RESULTS.md#27-december-2026-network-speed-per-application) and ended cleanly on one Windows 11 computer. A click on "No" and other Windows accounts were not tried |
 | Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100 |
 | Upgrade from an earlier version | Does not apply | There is no earlier version |
 | Documents and [release notes](releases/v0.2.0.md) | Drafted | The date, the download links and the last test results |
