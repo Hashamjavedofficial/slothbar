@@ -739,10 +739,17 @@ The script's own result for the restart was wrong, because it took the old taskb
 | Closing with a data plan that was not saved | A question first | As expected, with "Cancel" and with "Close without saving" |
 | Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.31 seconds |
 
-**Not decided in this run:**
+Five times something other than SlothBar was in front, or nothing at all, so a combination that is already taken and Escape after an arrow key could not be tested. The script also saw the first overlay only 0.9 seconds after its click. A seventh run settled both.
 
-- Five times something other than SlothBar was in front, or nothing at all. The script could not tell which, and pressed no key then. So a combination that is already taken, and Escape after an arrow key on the strip, were not tested.
-- The script saw the first overlay only 0.9 seconds after its click. SlothBar's own log covers 0.15 seconds of that, from the request on. It now also notes when a metric is chosen on the strip.
+**Seventh run, 28 December 2026,** commit 47d2a79 on the same laptop and displays:
+
+| Check | Expected | Result |
+|---|---|---|
+| Choosing a combination for memory that belongs to the processor | It is refused, and nothing opens | As expected: the page asks whether to use it here or leave it |
+| Six arrow keys over all metrics on two displays, then Escape | The keyboard stays on the strips, then returns | As expected, back in 0.16 seconds |
+| The shortcut of a metric, then Escape | Its overlay, then the other program | As expected, back in 0.11 seconds |
+| Who is in front meanwhile, noted every few milliseconds | SlothBar or the test | As expected. So SlothBar did not lose the front by itself in the sixth run |
+| From the click on a metric to its first overlay, by SlothBar's log | Under 100 ms | 125 ms, of which 1 ms passes before the overlay is asked for. The rest of the 0.9 seconds was the script |
 
 **Not tested on real Windows:** a taskbar on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 

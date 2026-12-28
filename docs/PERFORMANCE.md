@@ -22,7 +22,7 @@ As of 28 December 2026. Details and limits are in the sections below.
 | Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% to 0.3% with the dashboard |
 | Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private, and [with the main window](#28-december-2026-main-window-without-a-graphics-driver-on-real-windows): 42 MB | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 to 30 MB, 39 MB after two hours) |
 | Start, 1 second | Not measured | Met: 0.07 s until the window can be seen |
-| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 to 153 ms), nor by the second in two runs (116 and 180 ms) | Met: 20 to 34 ms from the floating widget |
+| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (125 to 153 ms), nor by the second in two runs (116 and 180 ms) | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
 
