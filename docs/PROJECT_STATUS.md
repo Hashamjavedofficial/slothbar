@@ -42,7 +42,7 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |
 | One running copy. A second start opens the first one's window | Real | Windows: works on one computer. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
-| Keyboard shortcuts that work in every program, chosen in Settings | Real on X11 with one window manager (Openbox). Not offered on Wayland | Windows: real key presses only under Wine, before the settings page existed. macOS: missing |
+| Keyboard shortcuts that work in every program, chosen in Settings | Real on X11 with one window manager (Openbox). Not offered on Wayland | Windows: used on one Windows 11 computer. The refusal of keys that are taken was seen only under Wine. macOS: missing |
 | Start at sign-in, with a switch in Settings | Tested | Written, not run |
 | [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
 
@@ -56,7 +56,7 @@ Email reports and releases.
 2. Measure an egui strip against a native one ([decision 1](TECHNICAL_DECISIONS.md#1-egui-and-eframe-with-the-opengl-renderer-2026-12-27-provisional)).
 3. Compare adapter types, connections and pings with Windows' own tools on that computer.
 4. Compare processor, memory, disk and GPU readings with Task Manager on that computer.
-5. On that computer, try a taskbar that hides itself, other edges and mixed scales.
+5. On that computer, try other edges of the taskbar and mixed scales.
 6. Run the [Packages workflow](PACKAGING.md#build-them), and check the menu bar on a Mac.
 
 Work items are in the [detailed roadmap](ROADMAP.md).

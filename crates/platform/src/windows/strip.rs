@@ -726,6 +726,7 @@ impl StripHost {
     }
 
     fn activate(&mut self, window: HWND, metric: Metric) {
+        tracing::trace!(target: "slothbar::timing", "a metric was chosen on the strip");
         self.note_focus();
         let Some(surface) = self
             .surfaces
