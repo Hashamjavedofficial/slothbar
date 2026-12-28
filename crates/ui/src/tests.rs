@@ -907,3 +907,73 @@ fn a_shortcut_that_does_not_work_says_why() {
     let shown = words(&harness);
     assert!(shown.contains("not available here") && !shown.contains("Open SlothBar"));
 }
+
+/// Names whatever passes the right edge of a window of this width. The metrics in the preview of the
+/// layout are left out, because they scroll sideways.
+fn cut_off(harness: &Harness<'_, Desk>, width: f32) -> Vec<String> {
+    let mut cut = Vec::new();
+    let mut nodes = vec![harness.root()];
+    while let Some(node) = nodes.pop() {
+        let access = node.accesskit_node();
+        let text = access.label().or_else(|| access.value());
+        let right = access.bounding_box().map(|bounds| bounds.x1);
+        if let (Some(text), Some(right)) = (text, right)
+            && right > f64::from(width) + 0.5
+            && !text.ends_with(", open details")
+        {
+            cut.push(format!("{text} ends at {right} of {width}"));
+        }
+        nodes.extend(node.children());
+    }
+    cut
+}
+
+/// A larger display scale leaves fewer points for the same window, so this covers it as well.
+#[test]
+fn nothing_is_cut_off_at_the_right_edge_of_a_narrow_window() {
+    const WIDTHS: [f32; 8] = [400.0, 480.0, 559.0, 561.0, 640.0, 720.0, 800.0, 880.0];
+    for page in PAGES {
+        let mut desk = Desk::new();
+        desk.settings.speed_test.server = Some(SpeedTestServer::MLab);
+        desk.settings.public_address.enabled = true;
+        desk.settings.usage.plans.push(plan(500_000_000_000));
+        let window = ShortcutAction::OpenWindow;
+        let ctrl_alt_s = "Ctrl+Alt+S".parse().expect("valid");
+        desk.settings.shortcuts.set(window, Some(ctrl_alt_s));
+        let taken = "Windows or another program already uses Ctrl+Alt+S.";
+        desk.host.shortcuts = Ok(vec![(window, taken.to_owned())]);
+        if page == Page::Settings(Section::Layout) {
+            // Every metric is then in the preview of the floating widget.
+            desk.host.unavailable_placements = Placement::ALL
+                .into_iter()
+                .filter(|place| *place != Placement::Floating)
+                .map(|place| (place, String::new()))
+                .collect();
+        }
+        desk.window.open(page);
+        let mut harness = desk.harness([972.0, 900.0]);
+        let parts: &[&str] = if page == Page::Dashboard(Tab::Hardware) {
+            &[
+                "Processor",
+                "Memory",
+                "Graphics",
+                "Disks",
+                "Battery",
+                "Sensors",
+            ]
+        } else {
+            &[""]
+        };
+        for part in parts {
+            if !part.is_empty() {
+                harness.get_by_role_and_label(Role::Tab, part).click();
+            }
+            for width in WIDTHS {
+                harness.set_size([width, 900.0].into());
+                harness.run();
+                let cut = cut_off(&harness, width);
+                assert!(cut.is_empty(), "{page:?} {part}: {cut:#?}");
+            }
+        }
+    }
+}

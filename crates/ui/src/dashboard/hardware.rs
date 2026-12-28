@@ -1,6 +1,6 @@
 //! One device at a time: processor, memory, graphics, disks, battery and sensors.
 
-use egui::{Rect, RichText, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
+use egui::{Rect, RichText, Role, ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 use slothbar_core::layout::Metric;
 use slothbar_core::sample::{
     Battery, CoreKind, CpuSample, GpuClass, GpuDevice, GpuEngineKind, MemoryPressure, MemorySample,
@@ -167,10 +167,24 @@ impl Facts {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::XXL, space::MD);
             for (name, value) in self.0 {
-                ui.vertical(|ui| {
+                let name = caption(name, view.palette);
+                let value = RichText::new(value).font(data_strong(text::BODY));
+                // The size has to be known first, because only then does a fact move to the next row
+                // where it does not fit, and line up with the others.
+                let mut size = Vec2::ZERO;
+                for text in [&name, &value] {
+                    let text = egui::WidgetText::from(text.clone());
+                    let extend = Some(egui::TextWrapMode::Extend);
+                    let laid_out =
+                        text.into_galley(ui, extend, f32::INFINITY, egui::TextStyle::Body);
+                    size.x = size.x.max(laid_out.size().x.ceil());
+                    size.y += laid_out.size().y;
+                }
+                size.x = size.x.min(ui.max_rect().width());
+                ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(caption(name, view.palette));
-                    ui.label(RichText::new(value).font(data_strong(text::BODY)));
+                    ui.label(name);
+                    ui.label(value);
                 });
             }
         });
@@ -392,7 +406,7 @@ fn graphics(ui: &mut Ui, view: &View<'_>) {
 
 fn gpu(ui: &mut Ui, view: &View<'_>, device: &GpuDevice) {
     let units = view.settings.units;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         heading(ui, view.palette, &device.name);
         let class = match device.class.value() {
             Some(GpuClass::Integrated) => "Integrated",
