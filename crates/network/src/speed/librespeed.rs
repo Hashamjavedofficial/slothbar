@@ -486,8 +486,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn data_that_waits_in_buffers_is_not_counted_as_uploaded() {
+    /// Starts a server behind a line of its own, and returns its address.
+    fn server() -> String {
         let listener = TcpListener::bind("127.0.0.1:0").expect("listens");
         let url = format!("http://{}/", listener.local_addr().expect("has an address"));
         thread::spawn(move || {
@@ -497,8 +497,15 @@ mod tests {
                 thread::spawn(move || serve(stream, &line));
             }
         });
-        let agent = http::agent_for(&url, Duration::from_secs(20));
+        url
+    }
+
+    #[test]
+    fn data_that_waits_in_buffers_is_not_counted_as_uploaded() {
         for (limit, limited) in [(1 << 30, false), (8 << 20, true)] {
+            // A line of its own, because what an earlier test left in the buffers still passes.
+            let url = server();
+            let agent = http::agent_for(&url, Duration::from_secs(20));
             let control = Control::new(limit, Arc::new(|| {}));
             let speed = upload(
                 &agent,
