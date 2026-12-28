@@ -439,6 +439,10 @@ mod tests {
 
     const RATE: f64 = 24e6;
 
+    /// How far the line may catch up after a sleep that took too long. A busy Mac wakes a thread up
+    /// to 90 ms late, which is longer than all connections together have to wait.
+    const CATCH_UP: Duration = Duration::from_millis(100);
+
     /// Lets bytes pass at [`RATE`], for all connections together.
     struct Line(Mutex<Instant>);
 
@@ -446,7 +450,8 @@ mod tests {
         fn pass(&self, bytes: usize) {
             let until = {
                 let mut free = self.0.lock().expect("is not poisoned");
-                *free = (*free).max(Instant::now())
+                let now = Instant::now();
+                *free = (*free).max(now.checked_sub(CATCH_UP).unwrap_or(now))
                     + Duration::from_secs_f64(bytes as f64 * 8.0 / RATE);
                 *free
             };
