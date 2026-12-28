@@ -18,11 +18,11 @@ As of 28 December 2026. Details and limits are in the sections below.
 | Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
 |---|---|---|
 | Background CPU, 0.3% | Met: 0.10% to 0.13% | Met: 0.04% without a window, 0.05% to 0.07% with the floating widget |
-| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB), before that window was drawn without a graphics driver. Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). [Met after the main window was open](#28-december-2026-main-window-without-a-graphics-driver) (25 to 29 MB) |
+| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Just missed after that](#28-december-2026-main-window-without-a-graphics-driver-on-real-windows) (35.4 MB). Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). [Met after the main window was open](#28-december-2026-main-window-without-a-graphics-driver) (25 to 29 MB) |
 | Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% to 0.3% with the dashboard |
-| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 to 30 MB, 39 MB after two hours) |
+| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private, and [with the main window](#28-december-2026-main-window-without-a-graphics-driver-on-real-windows): 42 MB | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 to 30 MB, 39 MB after two hours) |
 | Start, 1 second | Not measured | Met: 0.07 s until the window can be seen |
-| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 and 153 ms), nor by the second on a busy computer (180 ms) | Met: 20 to 34 ms from the floating widget |
+| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 to 153 ms), nor by the second in two runs (116 and 180 ms) | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
 
@@ -332,6 +332,24 @@ Release build of commit beec6c4, from before the preparation for the first overl
 The overlays were shown after 144, 180, 81, 84 and 71 ms, and beside the main window after 55 and 51 ms.
 
 **How to read this:** the main window leaves about 17 MB behind, and the Explorer restart adds nothing. The private working set stays within 35 MB, and private memory does not. On a busy computer the second overlay was over the budget of 100 ms too.
+
+### 28 December 2026, main window without a graphics driver on real Windows
+
+Release build with the program code of commit 72c0d67 on the same laptop and displays.
+
+| Moment | Private memory | Private working set | Handles |
+|---|---|---|---|
+| Before the first overlay | 27.9 MB | 24.5 MB | 404 |
+| The pointer has reached the strip | 28.1 MB | 24.7 MB | 427 |
+| After closing the fifth overlay | 31.2 MB | 27.3 MB | 442 |
+| Main window open for 21 seconds | 41.9 MB | 38.0 MB | 469 |
+| 40 seconds after the main window closed | 35.4 MB | 30.1 MB | 487 |
+
+While the mouse wheel turned over the applications page for 4.4 seconds, the window answered after 1 ms in the middle, 8 ms at 95% and 41 ms at most, and SlothBar used 2.7% of all processors.
+
+The overlays were shown 152, 116, 72, 84 and 64 ms after they were asked for, and later ones after 76, 67 and 58 ms. For the first, creating the window took 84 ms, against 15 to 34 ms later.
+
+**How to read this:** the open main window is well within the budget of 75 MB. After closing it, private memory is 0.4 MB over the budget of 35 MB, instead of 11 to 14 MB before. The preparation at the first touch of the pointer does not bring the first overlay under 100 ms on this laptop.
 
 ### 28 December 2026, main window without a graphics driver
 

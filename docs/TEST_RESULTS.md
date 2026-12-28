@@ -701,7 +701,30 @@ Asking more often did not help, because Windows took about 5 seconds to say what
 
 The script's own result for the restart was wrong, because it took the old taskbars for new ones during the first moments. The times above come from its log of what was on the screen.
 
-**Not tested on real Windows:** a taskbar that hides itself or sits on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+**Sixth run, 28 December 2026,** the program code of 72c0d67 on the same laptop and displays, with real key presses and mouse clicks:
+
+| Check | Expected | Result |
+|---|---|---|
+| "Automatically hide the taskbar" is turned on | The strips go with the taskbar | As expected, on both displays. No floating widget appeared |
+| The pointer reaches the edge | The strips come back with the taskbar | As expected: they were in place in the same moment as the taskbar. None of 32 items was covered |
+| An overlay while the taskbar is out | Opens beside the taskbar | As expected |
+| The pointer leaves | The strips slide out with the taskbar | As expected. They hide shortly before the taskbar is gone |
+| The setting is turned off again | The old places | As expected |
+| Choosing shortcuts on the settings page | The page shows the keys | As expected for the strip, the battery and memory |
+| The shortcut for the strip while another program is in front | The strip gets the keyboard, and pressing it again returns it | As expected, on the first press too |
+| Enter on the strip, then Escape | The overlay opens, then the other program is in front again | As expected |
+| The shortcut of a metric on the strip, and of one that is not | Its overlay, or the main window | As expected |
+| Characters that reached the other program | None | None |
+| The corner of the main window is dragged | No garbage and no empty band | As expected in 8 pictures at different sizes |
+| Closing with a data plan that was not saved | A question first | As expected, with "Cancel" and with "Close without saving" |
+| Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.31 seconds |
+
+**Not decided in this run:**
+
+- Five times something other than SlothBar was in front, or nothing at all. The script could not tell which, and pressed no key then. So a combination that is already taken, and Escape after an arrow key on the strip, were not tested.
+- The script saw the first overlay only 0.9 seconds after its click. SlothBar's own log covers 0.15 seconds of that, from the request on. It now also notes when a metric is chosen on the strip.
+
+**Not tested on real Windows:** a taskbar on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
 
