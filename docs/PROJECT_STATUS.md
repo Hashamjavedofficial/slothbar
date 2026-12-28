@@ -48,7 +48,7 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 
 ## What does not exist yet
 
-Email reports and releases.
+Email reports.
 
 ## Next
 

@@ -49,12 +49,11 @@ These are listed in the release notes instead: SlothBar on a real Mac, GNOME and
 
 1. Set the version without `-dev`, date the changelog and the release notes, and commit.
 2. Wait until CI passes on that commit. Tag it as `v` and the version.
-3. Build the packages from the tag, and compare them with `SHA256SUMS`.
-4. Create the release as a draft with the files, the checksums and the release notes.
-5. Download the files from the draft, check one per system, and publish.
-6. Set the next version with `-dev`.
+3. Start the [Release workflow](../.github/workflows/release.yml) from the tag. It builds and tests the packages, compares their checksums and creates a draft release with the notes.
+4. Download the files from the draft, check one per system, and publish.
+5. Set the next version with `-dev`.
 
-Publishing from a workflow needs permission to write to the repository. That is a [change that the owner approves](../CONTRIBUTING.md#changes-that-the-project-owner-must-approve), so no such workflow is on `main` yet.
+The last job of the workflow may write to the repository, which is a [change that the owner approves](../CONTRIBUTING.md#changes-that-the-project-owner-must-approve). The owner approved it on 28 December 2026 for version 0.2.0 only, and the workflow refuses other versions.
 
 ## Withdraw a release
 

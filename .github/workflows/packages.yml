@@ -4,6 +4,7 @@ name: Packages
 # run for two weeks, for people who test them.
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     paths: ["packaging/**", ".cargo/**", "scripts/brand/**", ".github/workflows/packages.yml"]
 
