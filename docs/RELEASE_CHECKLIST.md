@@ -23,8 +23,8 @@ State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 | CI on three systems | **Open** | It has never run. The same checks pass on Linux, and Clippy also for Windows and macOS |
 | Packages from the tagged commit | **Open** | The workflow has never run. Linux packages were installed by hand, and Windows ones under Wine |
 | Preview test on real Windows 11 | **Partly** | See below |
-| Administrator helper for speeds per application | **Open** | It has never measured on real Windows. If that does not succeed, its button is left out of this release |
-| Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes about 150 ms instead of 100 |
+| Administrator helper for speeds per application | **Partly** | It started, reported speeds and ended cleanly on real Windows. How exact the speeds are is not known yet. If they are wrong, its button is left out of this release |
+| Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100 |
 | Upgrade from an earlier version | Does not apply | There is no earlier version |
 | Documents and [release notes](releases/v0.2.0.md) | Drafted | The date, the download links and the last test results |
 | Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) needs a separate approval, because it may write to the repository |
@@ -35,11 +35,11 @@ The [five steps](ROADMAP.md#first-usable-preview-test-v020), with a release buil
 
 | Step | Seen on real Windows | Still to do |
 |---|---|---|
-| 1. Clean profile, icon and metrics | Strip with all metrics, one tray icon | The first launch, and Open, Settings and Quit in the menu of the icon |
-| 2. Known load against Windows' own tools | Total processor use | Memory, GPU, network and disk, and that a known program has the right place in each overlay |
+| 1. Clean profile, icon and metrics | The first launch, strip with all metrics, one tray icon | Open, Settings and Quit in the menu of the icon |
+| 2. Known load against Windows' own tools | Total processor use, memory, GPU and network | Disk, where one comparison differed widely, and that a known program has the right place in each overlay |
 | 3. Sorting, one program in two overlays, children, pinning, focus | Opening, closing and focus of overlays, by mouse and by shortcut | Everything else |
-| 4. Layout, restart, scaling, displays, full screen, adapters | Applying a layout, three displays, an Explorer restart, a taskbar that hides itself | Cancelling, keeping the layout after a restart, another scale, a display that goes away, full screen, an adapter that comes back |
-| 5. Hiding the dashboard and quitting | Background use, one running copy, a clean end | A clean end with the administrator helper running |
+| 4. Layout, restart, scaling, displays, full screen, adapters | Applying and cancelling a layout, keeping it after a restart, three displays, a display that goes away, full screen, an Explorer restart, a taskbar that hides itself | Another scale, an adapter that comes back |
+| 5. Hiding the dashboard and quitting | Background use, one running copy, a clean end, also with the administrator helper running | Nothing |
 
 ### Not required for 0.2.0
 

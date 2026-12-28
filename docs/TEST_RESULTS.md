@@ -2,6 +2,10 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, "Settings" and "Network details" in the tray menu
+
+**Linux x64** with X11 (virtual display) and a small stand-in for the panel that sends the same messages. SlothBar ran in the background. "Network details" opened the network overlay, "Settings" opened the window on its settings, and "Quit SlothBar" ended it cleanly. By the author of the change, both new lines also worked by mouse under Wine 9. **Not tested:** a real panel, real Windows and macOS.
+
 ## 28 December 2026, Linux packages without graphics libraries
 
 DEB, RPM and AppImage built by hand on Ubuntu 24.04 from a92238c with the version set to 0.2.0. They need glibc 2.39, unlike the ones from the workflow.
@@ -737,12 +741,47 @@ The script's own result for the restart was wrong, because it took the old taskb
 | Closing with a data plan that was not saved | A question first | As expected, with "Cancel" and with "Close without saving" |
 | Quitting after the message that Windows sends at sign-out | Data is saved before Windows ends the program | As expected, within 0.31 seconds |
 
-**Not decided in this run:**
+Five times something other than SlothBar was in front, or nothing at all, so a combination that is already taken and Escape after an arrow key could not be tested. The script also saw the first overlay only 0.9 seconds after its click. A seventh run settled both.
 
-- Five times something other than SlothBar was in front, or nothing at all. The script could not tell which, and pressed no key then. So a combination that is already taken, and Escape after an arrow key on the strip, were not tested.
-- The script saw the first overlay only 0.9 seconds after its click. SlothBar's own log covers 0.15 seconds of that, from the request on. It now also notes when a metric is chosen on the strip.
+**Seventh run, 28 December 2026,** commit 47d2a79 on the same laptop and displays:
+
+| Check | Expected | Result |
+|---|---|---|
+| Choosing a combination for memory that belongs to the processor | It is refused, and nothing opens | As expected: the page asks whether to use it here or leave it |
+| Six arrow keys over all metrics on two displays, then Escape | The keyboard stays on the strips, then returns | As expected, back in 0.16 seconds |
+| The shortcut of a metric, then Escape | Its overlay, then the other program | As expected, back in 0.11 seconds |
+| Who is in front meanwhile, noted every few milliseconds | SlothBar or the test | As expected. So SlothBar did not lose the front by itself in the sixth run |
+| From the click on a metric to its first overlay, by SlothBar's log | Under 100 ms | 125 ms, of which 1 ms passes before the overlay is asked for. The rest of the 0.9 seconds was the script |
+
+A combination that another program holds has still been tried only under Wine.
 
 **Not tested on real Windows:** a taskbar on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
+
+**Eighth run, 28 December 2026,** commit 3c11131 on the same laptop with three displays, all at a custom size of 110%. This was the first run of the whole [preview test](RELEASE_CHECKLIST.md#preview-test-on-real-windows-11), from a release build that was not installed.
+
+| Check | Result |
+|---|---|
+| First launch with a clean profile | The window came after 1.1 seconds, with all choices and no strip. "Start monitoring" showed both strips and the icon |
+| Choosing a layout, cancelling, applying, restarting | The preview changed nothing on the taskbar, Cancel kept the old layout, and the applied one was still there after the restart |
+| A program in full screen on the main display | The strips were gone when looked at after 0.6 seconds, and came back to their places when it ended |
+| A display switched off and on again | The strips were at their old places 6.4 seconds after the start. No strip covered any of 48 taskbar items |
+| Background use after the main window closed | 0.22% of all processors over 20 seconds, 27.9 MB private working set, 31.4 MB private bytes |
+| Graphics at partial load, busiest engine | SlothBar 23.4%, Windows 22.3% |
+| Memory in use while a program held 1 GiB | SlothBar 48,312 MiB, Windows 48,443 MiB |
+| Limited download | SlothBar 1,858 KiB/s, Windows 1,687, `curl` 1,576. The three cover slightly different seconds |
+| Limited upload | SlothBar 393 KiB/s, `curl` 397. Windows' average was 162, probably because it covered other seconds |
+| Processor at half load | Says nothing: SlothBar and Windows both read 100%, because other programs were busy too |
+| Disk, 20 MiB a second each way | **Not explained:** SlothBar read 180.6 and wrote 159.1 MiB/s, Windows 27.3 and 31.6. The averages did not cover the same seconds. In a quiet moment later both were between 0.2 and 2.7 MiB/s |
+| Speeds per application | Both times the helper started after permission, reported the downloads of the test, and was gone 2.0 and 0.8 seconds after its end. No recording session stayed. With the overlay open, SlothBar used 0.26% of all processors |
+| The Windows prompt not allowed | No helper started. The overlay said so and offered the button again. The prompt ended after 123 seconds, so it probably ran out instead of being refused |
+| Log files | No warnings besides the prompt that was not allowed |
+
+**Not tested, although planned:**
+
+- The menu of the icon, sorting, the place of a known program in the overlays, details, pinning and focus. The pointer was not where the script had put it, probably because somebody used the mouse, and the script could not read the menu.
+- How exact the speeds per application are. The script recorded neither the size of the file nor the speed that `curl` reached.
+- An adapter that goes away. The computer was not using Wi-Fi.
+- Another scale, as intended. The script did not know custom sizes, and Windows switched the main display to what looks like 225% until the display test. The metrics had no room on the taskbar then and moved to the floating widget, and they returned to the taskbar with the old size.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

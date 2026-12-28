@@ -397,7 +397,14 @@ pub(super) fn show_menu(at: POINT) {
     with_state(|state| {
         let Some(tray) = &state.tray else { return };
         if let Some(TrayMenuItem::Command { command, .. }) = command {
-            tray.shared.push(TrayEvent::Command(command));
+            tray.shared.push(match command {
+                // Its overlay opens beside the icon, or where the menu was.
+                TrayCommand::Overlay(metric) => TrayEvent::MetricActivated {
+                    metric,
+                    anchor: anchor(tray.window).or(Some(Rect::new(at.x, at.y, 1, 1))),
+                },
+                command => TrayEvent::Command(command),
+            });
         } else {
             // Nothing was chosen, so keyboard focus goes back to where it was.
             let data = tray.data();

@@ -260,11 +260,12 @@ fn state(
         text,
         metrics,
         tooltip: format!("SlothBar\n{rates}"),
-        // Settings and the metric overlays get their lines together with their screens.
         menu: vec![
             TrayMenuItem::Text(rates),
             TrayMenuItem::Separator,
             command(TrayCommand::Open, "Open SlothBar"),
+            command(TrayCommand::Overlay(Metric::Download), "Network details"),
+            command(TrayCommand::Settings, "Settings"),
             command(
                 TrayCommand::TogglePause,
                 if paused {
@@ -354,10 +355,15 @@ mod tests {
     }
 
     #[test]
-    fn quit_and_open_are_always_offered() {
+    fn the_menu_always_leads_everywhere() {
         for paused in [false, true] {
             let menu = shown(&Settings::default(), paused, TrayFeatures::default()).menu;
-            for wanted in [TrayCommand::Open, TrayCommand::Quit] {
+            for wanted in [
+                TrayCommand::Open,
+                TrayCommand::Overlay(Metric::Download),
+                TrayCommand::Settings,
+                TrayCommand::Quit,
+            ] {
                 assert!(menu.iter().any(|item| matches!(
                     item,
                     TrayMenuItem::Command { command, .. } if *command == wanted
