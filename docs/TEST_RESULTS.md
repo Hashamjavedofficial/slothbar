@@ -199,7 +199,18 @@ On the Windows 11 computer, UI Automation offered the settings sections and the 
 
 **Windows 11 (build 26200), first run on 28 December 2026.** `slothbar-cli app-traffic` was started three times, and nobody answered the prompts. Windows closed each one after about two minutes. SlothBar then gave the reason, and no helper was left running. It said "You did not allow it", which is wrong for a prompt that nobody saw. The text now fits both cases.
 
-**Not tested:** real events, a prompt that is allowed or declined, other Windows accounts, and the effect on the processor during fast transfers.
+**The same computer, second run on 28 December 2026,** with the "Show speeds" button:
+
+| Check | Expected | Result |
+|---|---|---|
+| Prompt allowed, on the command line and from the overlay | The helper starts | Started 8.8 and 3.8 seconds after the question, which includes the time for the answer |
+| Two downloads by known programs | Both programs with their traffic | Both listed. Nothing was left without a program, and Windows dropped no events |
+| curl, limited to 1,048,576 bytes a second (8.4 Mbps), in the overlay | Its speed and a growing total | 1.6 to 10.1 Mbps, and 17.6 MB after 24 seconds. What curl itself counted was not recorded, so this does not show how exact the numbers are |
+| SlothBar quits while the helper runs | Both end, and no recording is left | Helper gone after 0.75 seconds, no recording session |
+| Processor use with the overlay open and speeds shown | Low | 0.26% of all processors |
+| Prompt not allowed | A reason, and the button again | As expected. The prompt closed after 123 seconds, so a click on "No" is still not shown |
+
+**Not tested:** how exact the numbers are on Windows, a click on "No", other Windows accounts, and the effect on the processor during fast transfers.
 
 ## 27 December 2026, third check of the history
 
