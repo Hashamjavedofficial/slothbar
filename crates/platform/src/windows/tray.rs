@@ -398,10 +398,10 @@ pub(super) fn show_menu(at: POINT) {
         let Some(tray) = &state.tray else { return };
         if let Some(TrayMenuItem::Command { command, .. }) = command {
             tray.shared.push(match command {
-                // Its overlay opens beside the icon.
+                // Its overlay opens beside the icon, or where the menu was.
                 TrayCommand::Overlay(metric) => TrayEvent::MetricActivated {
                     metric,
-                    anchor: anchor(tray.window),
+                    anchor: anchor(tray.window).or(Some(Rect::new(at.x, at.y, 1, 1))),
                 },
                 command => TrayEvent::Command(command),
             });
