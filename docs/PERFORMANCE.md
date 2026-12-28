@@ -18,10 +18,10 @@ As of 28 December 2026. Details and limits are in the sections below.
 | Budget | Real Windows 11 laptop | Linux virtual machine, software drawing |
 |---|---|---|
 | Background CPU, 0.3% | Met: 0.10% to 0.13% | Met: 0.04% without a window, 0.05% to 0.07% with the floating widget |
-| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB), before that window was drawn without a graphics driver. Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). [Met after the main window was open](#28-december-2026-main-window-without-a-graphics-driver) (25 MB) |
-| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% with the dashboard |
-| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 MB) |
-| Start, 1 second | Not measured | Met: 0.04 s |
+| Background memory, 35 MB | Met by private memory (27 to 33 MB) until the main window was open once. [Not met after that](#28-december-2026-memory-after-the-main-window-on-real-windows) (46 to 49 MB), before that window was drawn without a graphics driver. Not met by the whole working set (58 MB) | Met without a window (10 MB resident) and with the floating widget (24 MB). [Met after the main window was open](#28-december-2026-main-window-without-a-graphics-driver) (25 to 29 MB) |
+| Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% to 0.3% with the dashboard |
+| Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private. Main window not measured | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 to 30 MB, 39 MB after two hours) |
+| Start, 1 second | Not measured | Met: 0.07 s until the window can be seen |
 | Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (144 and 153 ms), nor by the second on a busy computer (180 ms) | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
@@ -175,7 +175,7 @@ The trial build kept 150 samples of the busiest processes instead of 1,800, and 
 
 **The Windows program under Wine 9** (0d6c6f5, with one unsupported call removed from a private copy of `sysinfo`): overlays opened from the floating widget 24 times left threads and handles where they were. Memory of its own rose from 76 to 121 MB with the first overlays and then to 125 MB. While an overlay was open, the main thread woke up about 35,000 times a second and used half a processor. Wine reported a pending repaint that it never delivered. The laptop did not show this, so it is probably a fault of Wine.
 
-**Not measured:** runs longer than 89 minutes, GPU use, battery use, other sampling modes, heavy load, large transfers, VPNs, several displays, sleep and resume, start on real Windows, and anything on macOS.
+**Not measured:** runs longer than two hours, GPU use, battery use, other sampling modes, heavy load, large transfers, VPNs, several displays, sleep and resume, start on real Windows, and anything on macOS.
 
 ### 27 December 2026, hardware collectors
 
@@ -359,6 +359,32 @@ Before pictures that did not change were skipped, 100 pointer movements took 330
 `slothbar-bench`, 3 runs of the dashboard: 0.19% CPU (0.19 to 0.20), 28 MB resident, 5.4 MB of its own, 23 threads, 43 wakeups per second. The window was on the screen 41 ms after the start (37 to 47 ms, 10 runs).
 
 **How to read this:** the driver on this machine is a software renderer, which makes OpenGL look worse than a real one would. The memory figures without it do not depend on that. The laptop still has to show memory with the main window open and after it.
+
+**Repeated on another machine of the same kind** (9a847a1 against 571a8ea, both at the same time):
+
+| Main window | OpenGL | Without |
+|---|---|---|
+| Resident memory, of its own, 3 runs of 20 seconds | 126 MB, 40 MB | 30 MB, 5.5 MB |
+| CPU | 0.54% (0.51 to 0.54) | 0.29% (0.28 to 0.29) |
+| Wakeups per second | 87 | 42 |
+| Start by SlothBar's own log, 10 times | 107 ms (102 to 116) | 54 ms (52 to 58) |
+| Start until a pixel of the window is light on the screen, 10 times | 145 ms (109 to 174) | 70 ms (48 to 82) |
+| 3830 × 2100 at 100%, one run: CPU without input, resident memory | 3.05%, 151 MB | 0.57%, 59 MB |
+| The same size: 100 pointer movements, 60 steps of the mouse wheel | 8690 ms, 22510 ms | 260 ms, 740 ms |
+
+The main window was opened and closed 32 times. It left 28 MB after 8 rounds and 29 MB after 32, with threads and open files level.
+
+**Two hours with the dashboard open:** 0.27% CPU, 23 threads and 21 open files, and 39 MB resident at the end. Memory of its own rose from 6.3 to 14.6 MB:
+
+| Growth, KB a minute | Normal, keeps one hour | Trial build that keeps 5 minutes |
+|---|---|---|
+| Minutes 0 to 10 | 176 | 96 |
+| Minutes 10 to 34 | 109 to 112 | 0 to 5 |
+| Minutes 34 to 60 | 106 to 109 | Not run |
+| Minutes 60 to 100 | 24, 20, 19, 13 | Not run |
+| Minutes 100 to 120 | 30, 32 | Not run |
+
+**How to read this:** growth falls to about a fifth when the kept hour is full, but it did not stop within two hours, unlike in the [run of 89 minutes](#27-december-2026-repeated-runs-and-leak-checks) before. The trial build stays almost level, so the rest comes with the kept readings and not with drawing. Samples with more processes that replace smaller ones could explain it: programs were built on the machine during the last 20 minutes. That is not proven. A smaller database cache made no difference. A run over a night would settle it.
 
 ## Rules
 
