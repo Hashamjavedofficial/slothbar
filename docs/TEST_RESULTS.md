@@ -2,6 +2,12 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, identity and rates of disks
+
+**Linux x64**, a virtual machine whose eight disks share two serial numbers. `slothbar-cli stream disk` gave them two identities, although each had its own row and rates. Now it gives eight. A serial number no longer counts alone, only a worldwide name does, and disks that share even that are kept apart by their device name. An automated test covers both cases. No window looks disks up by identity, so only readers of the command line's output were affected.
+
+The [disk rates that differed from Windows](#27-december-2026-first-runs-on-real-windows-11) in the first preview test: the code was read again, and no fault was found. SlothBar shows the rate that Windows itself calculates, over the exact time between two samples. The test program compared unequal periods. SlothBar's average came from about four samples, and the first of them probably began before those of Windows. So one short burst by another program could raise the whole average a lot. **Not confirmed:** what caused the difference. The repeat compares each disk over the same seconds.
+
 ## 28 December 2026, "Settings" and "Network details" in the tray menu
 
 **Linux x64** with X11 (virtual display) and a small stand-in for the panel that sends the same messages. SlothBar ran in the background. "Network details" opened the network overlay, "Settings" opened the window on its settings, and "Quit SlothBar" ended it cleanly. By the author of the change, both new lines also worked by mouse under Wine 9. **Not tested:** a real panel, real Windows and macOS.
