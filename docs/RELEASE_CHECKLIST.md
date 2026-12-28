@@ -19,15 +19,15 @@ State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 
 | Gate | State | What is missing |
 |---|---|---|
-| Public repository with `main` | **Open** | The repository does not exist on GitHub yet |
-| CI on three systems | **Open** | It has never run. The same checks pass on Linux, and Clippy also for Windows and macOS |
-| Packages from the tagged commit | **Open** | The workflow has never run. Linux packages were installed by hand, and Windows ones under Wine |
+| Public repository with `main` | **Passed** | It is public since 28 December 2026 |
+| CI on three systems | **Open** | The first runs have started. The result of the latest one is on the [Actions page](https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml) |
+| Packages from the tagged commit | **Open** | The first run of the workflow has started. Until now Linux packages were installed by hand, and Windows ones under Wine |
 | Preview test on real Windows 11 | **Partly** | See below |
 | Administrator helper for speeds per application | **Passed** | It started after permission, [counted within 0.3% of what the test programs counted themselves](TEST_RESULTS.md#27-december-2026-network-speed-per-application) and ended cleanly on one Windows 11 computer. A click on "No", uploads over TCP and other Windows accounts were not tried |
 | Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100 |
 | Upgrade from an earlier version | Does not apply | There is no earlier version |
 | Documents and [release notes](releases/v0.2.0.md) | Drafted | The date, the download links and the last test results |
-| Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) needs a separate approval, because it may write to the repository |
+| Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) is approved for 0.2.0 only |
 
 ### Preview test on real Windows 11
 
