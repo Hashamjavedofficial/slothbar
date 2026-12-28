@@ -651,6 +651,18 @@ fn guards(demand: &Demand, kind: OverlayKind) -> Vec<DemandGuard> {
     topics.iter().map(|topic| demand.request(*topic)).collect()
 }
 
+/// What the windows of all overlays have in common.
+#[must_use]
+pub fn window_builder() -> ViewportBuilder {
+    ViewportBuilder::default()
+        .with_app_id("slothbar")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_taskbar(false)
+        .with_always_on_top()
+        .with_active(true)
+}
+
 fn builder(window: &Window) -> ViewportBuilder {
     let title = match window.kind {
         OverlayKind::Cpu => "SlothBar CPU",
@@ -659,14 +671,8 @@ fn builder(window: &Window) -> ViewportBuilder {
         OverlayKind::Network => "SlothBar network",
         OverlayKind::Inspector => "SlothBar application",
     };
-    let mut builder = ViewportBuilder::default()
+    let mut builder = window_builder()
         .with_title(title)
-        .with_app_id("slothbar")
-        .with_decorations(false)
-        .with_transparent(true)
-        .with_taskbar(false)
-        .with_always_on_top()
-        .with_active(true)
         .with_inner_size(window.reopened_size.unwrap_or(window.opening_size))
         .with_min_inner_size([tokens::MIN_WIDTH, tokens::MIN_HEIGHT]);
     if let Some(position) = window.position {

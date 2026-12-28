@@ -25,10 +25,8 @@ impl Program for Window {
             self.drawn = Some(Instant::now());
             println!("shown after {:?}", self.asked.elapsed());
         }
-        let builder = ViewportBuilder::default()
+        let builder = builder()
             .with_title("SlothBar repeat")
-            .with_decorations(false)
-            .with_transparent(true)
             .with_inner_size([420.0, 560.0])
             .with_position([200.0, 100.0]);
         let id = ViewportId::from_hash_of("repeat");
@@ -47,15 +45,21 @@ impl Program for Window {
     }
 }
 
+fn builder() -> ViewportBuilder {
+    ViewportBuilder::default()
+        .with_decorations(false)
+        .with_transparent(true)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let times = std::env::args().nth(1).map_or(Ok(5), |word| word.parse())?;
     let started = Instant::now();
     let mut event_loop = EventLoop::with_user_event().build()?;
-    slothbar_window::prepare(&mut event_loop)?;
+    let mut spare = slothbar_window::prepare(&mut event_loop, builder())?;
     println!("prepared after {:?}", started.elapsed());
     for _ in 0..times {
         let asked = Instant::now();
-        slothbar_window::run(&mut event_loop, None, |_| Window {
+        slothbar_window::run(&mut event_loop, None, &mut spare, |_| Window {
             asked,
             drawn: None,
             exists: false,

@@ -195,6 +195,8 @@ The price is that Windows closes the strips together with the taskbar when Explo
 
 **macOS keeps eframe and OpenGL.** One window stays there for as long as SlothBar runs, and none of this has been tried on a Mac.
 
+**The next overlay's window exists before it is needed.** On a real computer, creating the first window took 84 of the 152 ms until the overlay was shown, even after another window had been created and closed. SlothBar therefore creates a hidden window when the pointer reaches the strip, and the overlay takes it. The window stays between two runs of the event loop. `winit` promises that for no system, but on Windows a window depends only on its thread. If a new version of `winit` breaks this, leaving out the call to `prepare` only costs time.
+
 **Would change it:** content that moves all the time, or a large window that is slow on a real computer.
 
 **Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe did only for the main window. That has not been tried with a screen reader.
