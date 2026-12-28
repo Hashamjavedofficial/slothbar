@@ -1,0 +1,61 @@
+# Release checklist
+
+Nothing is published before every gate has evidence for the commit that is released. A gate that cannot be met is never counted as passed: its feature is taken out of the release, or the release waits.
+
+## Every release
+
+1. Every item planned for the version is done or moved, and `main` passes [CI](../.github/workflows/ci.yml) on Windows, macOS and Linux.
+2. The platform checks for the version pass, with evidence in [TEST_RESULTS.md](TEST_RESULTS.md).
+3. Performance was compared with the previous release, and the budgets are met or the exceptions are explained in [PERFORMANCE.md](PERFORMANCE.md).
+4. Version, [changelog](../CHANGELOG.md), release notes, [known issues](KNOWN_ISSUES.md) and [status](PROJECT_STATUS.md) are current.
+5. Packages were built by the [Packages workflow](PACKAGING.md#build-them) from the tagged commit, with checksums. Unsigned files say so in their names.
+6. Install, upgrade, start and removal were tested from those packages, and a database from the previous version opens.
+7. No security finding is open that a user would have to know about and does not.
+8. The owner approved publishing.
+
+## Version 0.2.0, the first usable preview
+
+State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#release-gates): 0.1.0 is an internal step, so 0.2.0 is the first version that is published. It is marked as a pre-release.
+
+| Gate | State | What is missing |
+|---|---|---|
+| Public repository with `main` | **Open** | The repository does not exist on GitHub yet |
+| CI on three systems | **Open** | It has never run. The same checks pass on Linux, and Clippy also for Windows and macOS |
+| Packages from the tagged commit | **Open** | The workflow has never run. Linux packages were installed by hand, and Windows ones under Wine |
+| Preview test on real Windows 11 | **Partly** | See below |
+| Administrator helper for speeds per application | **Open** | It has never measured on real Windows. If that does not succeed, its button is left out of this release |
+| Budgets | **Partly** | Processor time and memory in the background are met on Windows. The first overlay is slower than 100 ms there |
+| Upgrade from an earlier version | Does not apply | There is no earlier version |
+| Documents and [release notes](releases/v0.2.0.md) | Drafted | The date, the download links and the last test results |
+| Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) needs a separate approval, because it may write to the repository |
+
+### Preview test on real Windows 11
+
+The [five steps](ROADMAP.md#first-usable-preview-test-v020), with a release build installed from the package. Results so far come from [single runs of development builds](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) on one laptop.
+
+| Step | Seen on real Windows | Still to do |
+|---|---|---|
+| 1. Clean profile, icon and metrics | Strip with all five metrics, one tray icon | The first launch, and Open, Settings and Quit in the menu of the icon |
+| 2. Known load against Windows' own tools | Total processor use | Memory, GPU, network and disk, and that a known program has the right place in each overlay |
+| 3. Sorting, one program in two overlays, children, pinning, focus | Opening, closing and focus of the CPU overlay | Everything else |
+| 4. Layout, restart, scaling, displays, full screen, adapters | Applying a layout, three displays, an Explorer restart | Cancelling, keeping the layout after a restart, another scale, a display that goes away, full screen, an adapter that comes back |
+| 5. Hiding the dashboard and quitting | Background use, one running copy, a clean end | A clean end with the administrator helper running |
+
+### Not required for 0.2.0
+
+These are listed in the release notes instead: SlothBar on a real Mac, GNOME and KDE Plasma, screen readers, Windows 10, a taskbar at another edge, runs of 8 and 24 hours, and signed packages.
+
+## Publish
+
+1. Set the version without `-dev`, date the changelog and the release notes, and commit.
+2. Wait until CI passes on that commit. Tag it as `v` and the version.
+3. Build the packages from the tag, and compare them with `SHA256SUMS`.
+4. Create the release as a draft with the files, the checksums and the release notes.
+5. Download the files from the draft, check one per system, and publish.
+6. Set the next version with `-dev`.
+
+Publishing from a workflow needs permission to write to the repository. That is a [change that the owner approves](../CONTRIBUTING.md#changes-that-the-project-owner-must-approve), so no such workflow is on `main` yet.
+
+## Withdraw a release
+
+Mark the release as withdrawn, make the previous one the latest again and explain why. Never replace a published file. A newer database is refused by older versions, so the release notes say when a version changes it.

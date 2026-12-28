@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/application", "crates/cli", "crates/traffic-helper"]
 
 [workspace.package]
-version = "0.1.0-dev"
+version = "0.2.0-dev"
 edition = "2024"
 rust-version = "1.95"
 license = "Apache-2.0"

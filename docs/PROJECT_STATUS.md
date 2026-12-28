@@ -1,6 +1,6 @@
 # Project status
 
-Updated: 27 December 2026. Version in development: 0.1.0.
+Updated: 28 December 2026. Version in development: 0.2.0, the first usable preview. [What must pass before it is published](RELEASE_CHECKLIST.md).
 
 **Current phases:** parts of phases 1 to 11 work, and none is complete. The main gaps are tests on real Windows and macOS computers and the first run of the automatic checks on GitHub. The [feature matrix](FEATURE_MATRIX.md) is the full plan.
 
