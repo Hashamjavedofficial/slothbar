@@ -815,6 +815,16 @@ A combination that another program holds has still been tried only under Wine.
 
 **Not tested:** the menu on the icon itself, because the script used the one on the strip.
 
+**Eleventh run, 28 December 2026,** the same build and computer. It has Intel UHD graphics and an NVIDIA GeForce RTX 3050. The test program used the Intel one and held 1 GiB of memory:
+
+| Check | Result |
+|---|---|
+| Use of the test program, average over the same period | 7.3% in SlothBar, 7.6% in Windows. It was in first place of 37 processes on that graphics processor |
+| GPU overlay as it opened | It showed the NVIDIA card, so the test program was not in the list. The busiest one is chosen when the overlay opens |
+| After choosing the Intel graphics in the overlay | The test program was listed, with 19.7%. That is one reading and the 7.3% above is an average from another time, so the two were not compared |
+| Details of the test program from the RAM list, three times, with the row looked up again when the pointer was on the list | The right program each time. The wrong one in the tenth run came from the script |
+| Log file | No warnings or errors |
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |

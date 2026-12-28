@@ -36,8 +36,8 @@ The [five steps](ROADMAP.md#first-usable-preview-test-v020), with a release buil
 | Step | Seen on real Windows | Still to do |
 |---|---|---|
 | 1. Clean profile, icon and metrics | The first launch, strip with all metrics, one tray icon, and Open, Settings, Network details and Quit in the menu of the strip | The same menu opened from the icon itself, in the run with the installer |
-| 2. Known load against Windows' own tools | Total processor use, memory, GPU, disk and network | That a known program is in the GPU list. It was in the CPU and RAM lists |
-| 3. Sorting, one program in two overlays, children, pinning, focus | Opening, closing and focus of overlays, by mouse and by shortcut, sorting, pinning, details from the CPU list | Details from the RAM list, and the child processes of a program |
+| 2. Known load against Windows' own tools | Total processor use, memory, GPU, disk and network, and a known program in the CPU, RAM and GPU lists | Nothing |
+| 3. Sorting, one program in two overlays, children, pinning, focus | Opening, closing and focus of overlays, by mouse and by shortcut, sorting, pinning, details of one program from the CPU and RAM lists, with the number of its child processes | The list of child processes in the details |
 | 4. Layout, restart, scaling, displays, full screen, adapters | Applying and cancelling a layout, keeping it after a restart, three displays, a display that goes away, full screen, an Explorer restart, a taskbar that hides itself | Another scale, an adapter that comes back |
 | 5. Hiding the dashboard and quitting | Background use, one running copy, a clean end, also with the administrator helper running | Nothing |
 
