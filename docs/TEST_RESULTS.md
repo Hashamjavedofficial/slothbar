@@ -2,6 +2,12 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, narrow windows
+
+By the author of the change. On a Windows 11 PC the settings were cut off at the right edge of a window that was 877 pixels wide. The pages always took 620 points, however narrow the window was. The first launch did the same, the facts about the processor did not move to a second row, and a long floating widget was cut off in the preview of the layout.
+
+All four now follow the window. An automated test opens every page and every device at eight widths, from 880 points down to the smallest window of 400, and fails if a text or control passes the right edge. It failed before the change. It does not see text that is painted without a name for screen readers, such as cells of tables, so the main pages were also looked at in pictures 400 points wide, on Linux. A larger display scale leaves fewer points for the same window, so it is covered by the narrow widths. The change has not been run on Windows.
+
 ## 28 December 2026, choosing keyboard shortcuts, and shortcuts on Linux
 
 **Linux x64** with X11 (virtual display, Openbox). The release build ran with real key events from `xdotool`:

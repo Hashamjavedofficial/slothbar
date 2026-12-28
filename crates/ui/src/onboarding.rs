@@ -30,7 +30,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>, state: &mut Onboarding) -> Option<Vec<
         Frame::new()
             .inner_margin(Margin::same(space::XXL as i8))
             .show(ui, |ui| {
-                ui.set_max_width(640.0);
+                ui.set_max_width(ui.available_width().min(640.0));
                 introduction(ui, view);
                 ui.add_space(space::LG);
                 rule(ui, palette);

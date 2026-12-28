@@ -144,7 +144,7 @@ pub fn show(
         area.show(ui, |ui| {
             let margin = Margin::same(space::XL as i8);
             Frame::new().inner_margin(margin).show(ui, |ui| {
-                ui.set_max_width(620.0);
+                ui.set_max_width(ui.available_width().min(620.0));
                 heading(ui, palette, current.name());
                 ui.add_space(space::MD);
                 page(ui, view, pages, *current, &mut actions);
