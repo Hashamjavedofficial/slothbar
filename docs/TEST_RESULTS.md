@@ -775,7 +775,7 @@ A combination that another program holds has still been tried only under Wine.
 | Limited download | SlothBar 1,858 KiB/s, Windows 1,687, `curl` 1,576. The three cover slightly different seconds |
 | Limited upload | SlothBar 393 KiB/s, `curl` 397. Windows' average was 162, probably because it covered other seconds |
 | Processor at half load | Says nothing: SlothBar and Windows both read 100%, because other programs were busy too |
-| Disk, 20 MiB a second each way | **Not explained:** SlothBar read 180.6 and wrote 159.1 MiB/s, Windows 27.3 and 31.6. The averages did not cover the same seconds. In a quiet moment later both were between 0.2 and 2.7 MiB/s |
+| Disk, 20 MiB a second each way | Not comparable, repeated in the ninth run: SlothBar read 180.6 and wrote 159.1 MiB/s, Windows 27.3 and 31.6. The averages did not cover the same seconds. In a quiet moment later both were between 0.2 and 2.7 MiB/s |
 | Speeds per application | Both times the helper started after permission, reported the downloads of the test, and was gone 2.0 and 0.8 seconds after its end. No recording session stayed. With the overlay open, SlothBar used 0.26% of all processors |
 | The Windows prompt not allowed | No helper started. The overlay said so and offered the button again. The prompt ended after 123 seconds, so it probably ran out instead of being refused |
 | Log files | No warnings besides the prompt that was not allowed |
@@ -786,6 +786,17 @@ A combination that another program holds has still been tried only under Wine.
 - How exact the speeds per application are. The script recorded neither the size of the file nor the speed that `curl` reached.
 - An adapter that goes away. The computer was not using Wi-Fi.
 - Another scale, as intended. The script did not know custom sizes, and Windows switched the main display to what looks like 225% until the display test. The metrics had no room on the taskbar then and moved to the floating widget, and they returned to the taskbar with the old size.
+
+**Ninth run, 28 December 2026,** the same build and computer. It was meant to repeat the clicks, and compared the disk again:
+
+| Check | Result |
+|---|---|
+| Disk with 20 MiB a second each way from the test and other programs beside it, averages over the same 20.3 seconds | Read: 33.85 MiB/s in SlothBar and in Windows. Written: 24.06 and 23.97. Two idle disks showed 0 in both |
+| Graphics at partial load, busiest engine | SlothBar 11.6%, Windows 12.5% |
+| Memory in use | SlothBar 44,872 MiB, Windows 44,858 MiB |
+| Processor | Says nothing: it was at 99.9% before the test added any load |
+
+**Not tested:** everything that needs a click, again. The pointer could not be moved, most likely because a program that runs as administrator was in front, where Windows ignores input from other programs. The script now notices this and asks. The exact speeds per application were not measured either.
 
 ## 27 December 2026, Windows taskbar strip and tray
 
