@@ -21,7 +21,7 @@ State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 |---|---|---|
 | Public repository with `main` | **Passed** | It is public since 28 December 2026 |
 | CI on three systems | **Open** | The first runs have started. The result of the latest one is on the [Actions page](https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml) |
-| Packages from the tagged commit | **Open** | The first run of the workflow has started. Until now Linux packages were installed by hand, and Windows ones under Wine |
+| Packages from the tagged commit | **Open** | The [workflow passed](TEST_RESULTS.md#28-december-2026-packages-built-by-github) for `d25dd2b` on all three systems. It has to pass once more for the tagged commit |
 | Preview test on real Windows 11 | **Partly** | See below |
 | Administrator helper for speeds per application | **Passed** | It started after permission, [counted within 0.3% of what the test programs counted themselves](TEST_RESULTS.md#27-december-2026-network-speed-per-application) and ended cleanly on one Windows 11 computer. A click on "No", uploads over TCP and other Windows accounts were not tried |
 | Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100 |

@@ -23,7 +23,7 @@
 | A crash loses up to one minute of traffic totals | Totals are slightly low | Consider more frequent writes against disk wear |
 | On Linux, a data folder path over 86 characters on a system without `XDG_RUNTIME_DIR` leaves no place for the socket between copies | Starting SlothBar again does not open its window. A second copy still never records | Use a shorter path |
 | Closing the window quits on desktops without a tray, such as GNOME without its AppIndicator extension, unless the floating widget is shown | No background monitoring there | By design, so that SlothBar never runs out of reach |
-| The macOS menu bar, start at sign-in and packages have never run on a Mac | They may fail there | Run the [Packages workflow](PACKAGING.md#build-them), then check by hand |
+| On macOS, SlothBar only started from its disk image on one of GitHub's machines and stayed open for ten seconds. Nobody has used the menu bar or start at sign-in | They may fail | Check by hand on a real Mac |
 | The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |

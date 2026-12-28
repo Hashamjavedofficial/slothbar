@@ -2,6 +2,20 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, packages built by GitHub
+
+The Packages workflow ran for the first time, on commit `d25dd2b`. All packages are unsigned.
+
+| System | Built | Tried by the workflow | Result |
+|---|---|---|---|
+| Windows x64 | Installer and ZIP, with MSVC | Installing without questions, installing over an existing copy, the list of installed applications, start at sign-in, removal with and without the data | Passed |
+| Linux x64 | DEB, RPM and AppImage on Ubuntu 22.04, for glibc 2.35 or later | DEB and AppImage opened the window. DEB and RPM were installed, gave readings and were removed. The RPM ran on Fedora without a window | Passed |
+| macOS, Intel and Apple silicon in one file | Disk image | Signature, readings, and the application stayed open for ten seconds and created its history. It ran on Apple silicon only | Passed |
+
+The first try for macOS did not run, because GitHub had no free machine.
+
+The first run of the automatic tests failed in one test on Windows. That test shared one pretend line between two cases, so data left over from the first one slowed the second. The measurement itself was right: 23.97 Mbit/s on a line of 24. Each case now has its own line.
+
 ## 28 December 2026, identity and rates of disks
 
 **Linux x64**, a virtual machine whose eight disks share two serial numbers. `slothbar-cli stream disk` gave them two identities, although each had its own row and rates. Now it gives eight. A serial number no longer counts alone, only a worldwide name does, and disks that share even that are kept apart by their device name. An automated test covers both cases. No window looks disks up by identity, so only readers of the command line's output were affected.

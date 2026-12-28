@@ -30,9 +30,9 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 | Temperatures, fans, voltages | Tested with fixtures. The test machine has none | Windows: thermal zones only, not run on Windows |
 | Battery | Tested with fixtures. The test machine has none | Not run |
 | Network totals per minute | Tested | Automated tests in CI |
-| History levels, retention, backup and recovery | Tested, short real run | Lint only until CI runs |
+| History levels, retention, backup and recovery | Tested, short real run | Automated tests in CI |
 | Data plans, forecasts and alerts | Tested, real alert to a stand-in service | Windows alerts go through the tray icon: written, not run on Windows |
-| CSV, JSON and PDF reports | Tested, real files | Lint only until CI runs |
+| CSV, JSON and PDF reports | Tested, real files | Automated tests in CI |
 | Command line tool | Real | CI sample only |
 | Main window, first launch, settings, profiles | Real, on a virtual display | Windows: the window and the layout settings were used on one computer. The rest and macOS: not opened yet |
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
