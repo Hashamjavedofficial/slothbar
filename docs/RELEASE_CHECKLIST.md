@@ -24,7 +24,7 @@ State on 28 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 | Packages from the tagged commit | **Open** | The workflow has never run. Linux packages were installed by hand, and Windows ones under Wine |
 | Preview test on real Windows 11 | **Partly** | See below |
 | Administrator helper for speeds per application | **Open** | It has never measured on real Windows. If that does not succeed, its button is left out of this release |
-| Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes about 150 ms instead of 100 |
+| Budgets | **Partly** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100 |
 | Upgrade from an earlier version | Does not apply | There is no earlier version |
 | Documents and [release notes](releases/v0.2.0.md) | Drafted | The date, the download links and the last test results |
 | Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) needs a separate approval, because it may write to the repository |

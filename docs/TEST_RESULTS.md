@@ -751,6 +751,8 @@ Five times something other than SlothBar was in front, or nothing at all, so a c
 | Who is in front meanwhile, noted every few milliseconds | SlothBar or the test | As expected. So SlothBar did not lose the front by itself in the sixth run |
 | From the click on a metric to its first overlay, by SlothBar's log | Under 100 ms | 125 ms, of which 1 ms passes before the overlay is asked for. The rest of the 0.9 seconds was the script |
 
+A combination that another program holds has still been tried only under Wine.
+
 **Not tested on real Windows:** a taskbar on another edge, mixed scaling, high contrast, screen readers, notifications, starting at sign-in, and Windows 10.
 
 ## 27 December 2026, Windows taskbar strip and tray
