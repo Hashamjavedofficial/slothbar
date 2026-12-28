@@ -2,6 +2,12 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 28 December 2026, identity and rates of disks
+
+**Linux x64**, a virtual machine whose eight disks share two serial numbers. `slothbar-cli stream disk` gave them two identities, although each had its own row and rates. Now it gives eight. A serial number no longer counts alone, only a worldwide name does, and disks that share even that are kept apart by their device name. An automated test covers both cases. No window looks disks up by identity, so only readers of the command line's output were affected.
+
+The [disk rates that differed from Windows](#27-december-2026-first-runs-on-real-windows-11) in the first preview test: the code was read again, and no fault was found. SlothBar shows the rate that Windows itself calculates, over the exact time between two samples. The test program compared unequal periods. SlothBar's average came from about four samples, and the first of them probably began before those of Windows. So one short burst by another program could raise the whole average a lot. **Afterwards:** over the same seconds both agreed, in the ninth run on that computer.
+
 ## 28 December 2026, "Settings" and "Network details" in the tray menu
 
 **Linux x64** with X11 (virtual display) and a small stand-in for the panel that sends the same messages. SlothBar ran in the background. "Network details" opened the network overlay, "Settings" opened the window on its settings, and "Quit SlothBar" ended it cleanly. By the author of the change, both new lines also worked by mouse under Wine 9. **Not tested:** a real panel, real Windows and macOS.
@@ -205,12 +211,23 @@ On the Windows 11 computer, UI Automation offered the settings sections and the 
 |---|---|---|
 | Prompt allowed, on the command line and from the overlay | The helper starts | Started 8.8 and 3.8 seconds after the question, which includes the time for the answer |
 | Two downloads by known programs | Both programs with their traffic | Both listed. Nothing was left without a program, and Windows dropped no events |
-| curl, limited to 1,048,576 bytes a second (8.4 Mbps), in the overlay | Its speed and a growing total | 1.6 to 10.1 Mbps, and 17.6 MB after 24 seconds. What curl itself counted was not recorded, so this does not show how exact the numbers are |
+| curl, limited to 1,048,576 bytes a second (8.4 Mbps), in the overlay | Its speed and a growing total | 1.6 to 10.1 Mbps, and 17.6 MB after 24 seconds. What curl itself counted was not recorded, so this does not show how exact the numbers are. The next run does |
 | SlothBar quits while the helper runs | Both end, and no recording is left | Helper gone after 0.75 seconds, no recording session |
 | Processor use with the overlay open and speeds shown | Low | 0.26% of all processors |
 | Prompt not allowed | A reason, and the button again | As expected. The prompt closed after 123 seconds, so a click on "No" is still not shown |
 
-**Not tested:** how exact the numbers are on Windows, a click on "No", other Windows accounts, and the effect on the processor during fast transfers.
+**The same computer, third run on 28 December 2026,** with programs that count their own traffic. `slothbar-cli app-traffic` measured all three at once for 45 seconds:
+
+| Program | What it counted itself | SlothBar | Difference |
+|---|---|---|---|
+| Download of a file over HTTPS | 8,780,269 bytes received | 8,801,347 bytes | +0.24%. The program counts the file alone, without encryption and headers |
+| 2,000 UDP packets to an address on the internet | 2,000,000 bytes sent | 2,000,000 bytes | None |
+| The same program, inside the computer | 20,000,000 bytes sent and received | 0 bytes | None. Such traffic must not count |
+| curl, limited to 204,800 bytes a second | 204,317 bytes a second over 55 seconds | 196,385 bytes a second at the end | 4% less. The periods differ, so this is only a rough comparison |
+
+Windows dropped no events, nothing was left without a program, and the helper was gone 1.9 seconds after the end.
+
+**Not tested:** uploads over TCP, IPv6 on its own, a click on "No", other Windows accounts, and the effect on the processor during fast transfers.
 
 ## 27 December 2026, third check of the history
 
@@ -782,7 +799,7 @@ A combination that another program holds has still been tried only under Wine.
 | Limited download | SlothBar 1,858 KiB/s, Windows 1,687, `curl` 1,576. The three cover slightly different seconds |
 | Limited upload | SlothBar 393 KiB/s, `curl` 397. Windows' average was 162, probably because it covered other seconds |
 | Processor at half load | Says nothing: SlothBar and Windows both read 100%, because other programs were busy too |
-| Disk, 20 MiB a second each way | **Not explained:** SlothBar read 180.6 and wrote 159.1 MiB/s, Windows 27.3 and 31.6. The averages did not cover the same seconds. In a quiet moment later both were between 0.2 and 2.7 MiB/s |
+| Disk, 20 MiB a second each way | Not comparable, repeated in the ninth run: SlothBar read 180.6 and wrote 159.1 MiB/s, Windows 27.3 and 31.6. The averages did not cover the same seconds. In a quiet moment later both were between 0.2 and 2.7 MiB/s |
 | Speeds per application | Both times the helper started after permission, reported the downloads of the test, and was gone 2.0 and 0.8 seconds after its end. No recording session stayed. With the overlay open, SlothBar used 0.26% of all processors |
 | The Windows prompt not allowed | No helper started. The overlay said so and offered the button again. The prompt ended after 123 seconds, so it probably ran out instead of being refused |
 | Log files | No warnings besides the prompt that was not allowed |
@@ -793,6 +810,34 @@ A combination that another program holds has still been tried only under Wine.
 - How exact the speeds per application are. The script recorded neither the size of the file nor the speed that `curl` reached.
 - An adapter that goes away. The computer was not using Wi-Fi.
 - Another scale, as intended. The script did not know custom sizes, and Windows switched the main display to what looks like 225% until the display test. The metrics had no room on the taskbar then and moved to the floating widget, and they returned to the taskbar with the old size.
+
+**Ninth run, 28 December 2026,** the same build and computer. It was meant to repeat the clicks, and compared the disk again:
+
+| Check | Result |
+|---|---|
+| Disk with 20 MiB a second each way from the test and other programs beside it, averages over the same 20.3 seconds | Read: 33.85 MiB/s in SlothBar and in Windows. Written: 24.06 and 23.97. Two idle disks showed 0 in both |
+| Graphics at partial load, busiest engine | SlothBar 11.6%, Windows 12.5% |
+| Memory in use | SlothBar 44,872 MiB, Windows 44,858 MiB |
+| Processor | Says nothing: it was at 99.9% before the test added any load |
+
+**Not tested:** everything that needs a click, again. The pointer could not be moved, most likely because a program that runs as administrator was in front, where Windows ignores input from other programs. The script now notices this and asks. The exact speeds per application were not measured either.
+
+**Tenth run, 28 December 2026,** the same build and computer, with real mouse clicks and keys. Other programs kept the processor at 100% the whole time:
+
+| Check | Result |
+|---|---|
+| Menu, opened with a right click on the strip: Open SlothBar, Settings, Network details, Quit SlothBar | All four worked. The window came after 57 ms and the network overlay after 62 ms. SlothBar ended with exit code 0 |
+| Overlays opened by a click | Shown 58 to 88 ms after the click by SlothBar's own log. None closed by itself |
+| Place of a known program | CPU: row 1. RAM: row 7, with 1.0 GiB. **GPU: not among the six rows that were visible.** The list covers one graphics processor at a time, so it may have shown the other one. The script did not record which |
+| Sorting the network list by upload and by download, closing it with a second click | As expected |
+| Details of the program from the CPU list | The right program, after 26 ms |
+| Details of the program from the RAM list | **Not confirmed:** they were not those of the test program. The list may have changed its order just before the click. The script now looks for the row again when the pointer is on it |
+| Pinned details while another program is clicked, then Escape after unpinning | They stayed while the RAM list closed. Escape closed them and gave the keyboard back |
+| Keys that reached the other program | None |
+| Disk per drive, 20 seconds | Read: 21.22 MiB/s in SlothBar, 21.17 in Windows. Written: 22.28 and 22.21 |
+| Graphics, memory | SlothBar 12.8%, Windows 13.6%. SlothBar 45,230 MiB, Windows 45,224 MiB |
+
+**Not tested:** the menu on the icon itself, because the script used the one on the strip.
 
 ## 27 December 2026, Windows taskbar strip and tray
 

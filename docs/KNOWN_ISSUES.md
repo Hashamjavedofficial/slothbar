@@ -7,7 +7,7 @@
 | Rows of the application tables tell Windows that they are switches, not that they are selected | A screen reader can announce a selected row as "on" | The library behind it does not support selected table rows on Windows yet |
 | On macOS, adapter types are guessed from names, and gateways, link speed and connections per application are missing | Wi-Fi counts as Ethernet. Automatic selection cannot prefer the adapter that leads to the internet | Native macOS collectors |
 | Automatic selection uses the physical adapters with a default route. Behind a virtual switch or a VPN that removes the route, it adds up all connected physical adapters | A computer that forwards traffic between two adapters can then count it twice | Choose the adapter by hand |
-| Speeds per application exist only for Windows, and how exact they are was not measured there yet | Elsewhere connections are counted, and speeds show a reason instead of a number | On Windows, "Show speeds" in the network overlay |
+| Speeds per application exist only for Windows, where they were compared with known amounts on one computer | On other systems connections are counted, and speeds show a reason instead of a number | Native collectors for macOS and Linux |
 | A program of your account could replace the helper for these speeds before you allow it | It would get administrator rights | [Explained in SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows). A signature and an installation for all users would help |
 | Wi-Fi signal and name on Windows use calls that Microsoft documents as free of location access, but nobody has confirmed this on a real computer yet | Windows could still ask for location access when the network details open | Check on Windows 11 24H2 or later |
 | The Wi-Fi name is not read on Linux and macOS | It shows a reason instead | Native collectors |
@@ -50,8 +50,9 @@
 | At most 100 missed scheduled reports are written after a break | Older ones must be exported by hand. The window says so | By design, so that a wrong clock does not fill the folder |
 | Reports cannot be sent by email | Scheduled reports are only saved to a folder | QTA-06 in phase 10 |
 | On macOS, cached and compressed memory, core types, thread counts, disk use per process and GPU engines are missing | Shown with a reason | Native macOS collectors |
+| On macOS, a disk is identified by the name of its volume | Of two volumes with the same name, such as two called "Untitled", only one appears in the disk rates | Native macOS collectors |
 | CPU temperature is missing on Windows | Shown with a reason | None. It needs a kernel driver, and SlothBar ships none |
-| On Windows, total GPU use and processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, disks, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
+| On Windows, processor clock and power gave plausible values on one computer and were not compared with other tools. GPU use per application, thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
 | Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |

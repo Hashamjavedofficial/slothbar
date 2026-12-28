@@ -173,7 +173,7 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 - An ordinary recording session is enough, so other tools can go on using the NT Kernel Logger.
 - The session has a fixed name, as [Microsoft asks](https://learn.microsoft.com/windows/win32/api/evntrace/nf-evntrace-starttracew), so that a session left behind can be found and stopped. Two copies of SlothBar cannot measure at the same time.
 
-**Not proven:** real events have never been received, because that needs Windows. A test for it is part of CI on Windows, which has not run yet.
+**Result:** on one Windows 11 computer the totals matched [what the test programs counted themselves](TEST_RESULTS.md) to within 0.3%. A test with real events is also part of CI on Windows, which has not run yet.
 
 ## 29. Windows are drawn by the processor (2026-12-27, provisional)
 
