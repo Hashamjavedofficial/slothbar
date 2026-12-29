@@ -32,6 +32,26 @@ Then build and package on the system itself:
 
 `packaging/package.py` also works directly on a Debian or Ubuntu computer with `rpm`, `patchelf` and `squashfs-tools`. The packages then need a C library at least as new as that computer's, and the script prints which.
 
+## The Microsoft Store
+
+The project owner chose the Microsoft Store as the way to install SlothBar on Windows without a warning. Microsoft signs what the Store installs, for free. Any certificate that we could use ourselves [still shows the warning](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) until enough people have installed a file.
+
+`python packaging/windows/store.py` makes the package, in `target/store/`. It needs the Windows SDK, and the programs and icons from above. The Packages workflow makes it too, as `store-package`. It cannot be installed as it is, because the Store adds the signature. `packaging/windows/check_store_package.ps1` signs a copy with a test certificate, installs it, starts it and removes it. Run that only on a machine that is thrown away.
+
+The Store version differs from the installer in five ways:
+
+| | Store | Installer and ZIP |
+|---|---|---|
+| Windows | 11 | 10 and 11 |
+| Speeds per application | Not offered, because the Store accepts [no program that asks for administrator rights](https://learn.microsoft.com/windows/msix/desktop/desktop-to-uwp-prepare) | On request, with the [helper](../SECURITY.md#network-speed-per-application-on-windows) |
+| Settings and history | `%LOCALAPPDATA%\Packages\<package>\LocalState`. Windows deletes them with SlothBar | `%LOCALAPPDATA%\SlothBar`. They stay unless you choose otherwise |
+| Starting at sign-in | A task that Windows lists under Settings > Apps > Startup. If you turn it off there, only Windows can turn it on again | An entry in the registry |
+| Version | The first number is one higher, so 0.2.0 is 1.2.0.0. The Store does not allow a 0 there | As released |
+
+The two versions do not share settings or history, and both can be installed at once.
+
+Before the first upload, the values from **Product management > Product identity** in Partner Center go into `IDENTITY` in `store.py`. Until then the package is called `SlothBar.Test`. The Store also asks why the package needs `runFullTrust`: SlothBar is an ordinary desktop program that places its readings beside the taskbar and reads system counters, which a restricted app cannot do.
+
 ## What users see because nothing is signed
 
 - **Windows** may show "Windows protected your PC". SmartScreen does not know the publisher.
@@ -52,6 +72,7 @@ The Windows installer never closes a running copy. It asks the user to quit Slot
 | Check | Command |
 |---|---|
 | Install, upgrade and remove on Windows | `python packaging/windows/check_installer.py <installer>` |
+| Install, start and remove the Store package | `packaging/windows/check_store_package.ps1`, on a machine that is thrown away |
 | Signature, processors and start on macOS | `bash packaging/macos/check_package.sh <disk image>` |
 | Start on Linux | `bash scripts/smoke_window.sh <AppImage>` |
 
