@@ -65,6 +65,23 @@ fn with_task<T: Send>(
 mod tests {
     use super::*;
 
+    /// `packaging/windows/check_store_package.ps1` runs this inside the installed package.
+    #[test]
+    #[ignore = "needs the installed package"]
+    fn the_task_can_be_turned_on_and_off() {
+        assert_eq!(
+            StartupTask.state().expect("reads"),
+            AutostartState::Disabled
+        );
+        StartupTask.set(true).expect("turns on");
+        assert_eq!(StartupTask.state().expect("reads"), AutostartState::Enabled);
+        StartupTask.set(false).expect("turns off");
+        assert_eq!(
+            StartupTask.state().expect("reads"),
+            AutostartState::Disabled
+        );
+    }
+
     #[test]
     fn a_task_that_stays_off_says_why() {
         for on in [StartupTaskState::Enabled, StartupTaskState::EnabledByPolicy] {

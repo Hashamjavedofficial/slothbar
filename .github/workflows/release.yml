@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - name: Collect the packages and compare them with their checksums
         run: |
-          gh run download "$GITHUB_RUN_ID" --dir packages
+          gh run download "$GITHUB_RUN_ID" --pattern "unsigned-packages-*" --dir packages
           mkdir files
           for folder in packages/*/; do
             (cd "$folder" && sha256sum --check --strict SHA256SUMS-*.txt)
