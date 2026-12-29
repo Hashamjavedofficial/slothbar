@@ -880,11 +880,11 @@ A combination that another program holds has still been tried only under Wine.
 | Afterwards | The copy, its settings and its start at sign-in were as before, and so were the entries of other programs |
 | Log files of two of the five starts | One warning: the taskbar did not answer once, about when the network was disconnected |
 
-**The strips were gone for a moment** when the network came back. Windows had built its taskbar anew, and the log says it was ready after 1.26 seconds. The pointer was in the middle of the display at that time, so a display was probably connected together with the network. A restart of Explorer is not ruled out.
+**The strips were gone for a moment** when the network came back. Windows had built its taskbar anew, and the log says it was ready after 1.26 seconds. The pointer was in the middle of the display at that time, so a display may have been connected together with the network. A restart of Explorer is not ruled out. The cause was not found.
 
 **Not tested:**
 
-- The menu opened from the icon itself. The icon was among the hidden ones, something else was under the pointer, and the script clicked nothing.
+- The menu opened from the icon itself, by the script. The icon was among the hidden ones, something else was under the pointer, and the script clicked nothing. The owner tried it by hand afterwards: the menu opened, and "Open SlothBar" worked.
 - Removal on this computer, because the copy stays in use. The [check on GitHub's Windows machine](#28-december-2026-packages-built-by-github) covers it.
 - The content of the history after the update. The script compared only the size of the main file, which does not hold the newest records. The history was opened without a warning after an earlier end in the same run.
 - A real sign-out and sign-in, and another scale.
