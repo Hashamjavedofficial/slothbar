@@ -14,8 +14,8 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation, HCF_HIGHCONTRASTON, HIGHCONTRASTW, IUIAutomation, IUIAutomation2,
     TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId,
     UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_CustomControlTypeId,
-    UIA_GroupControlTypeId, UIA_ListControlTypeId, UIA_PaneControlTypeId, UIA_ToolBarControlTypeId,
-    UIA_WindowControlTypeId,
+    UIA_GroupControlTypeId, UIA_ListControlTypeId, UIA_PaneControlTypeId, UIA_ProcessIdPropertyId,
+    UIA_ToolBarControlTypeId, UIA_WindowControlTypeId,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{ABM_GETSTATE, ABS_AUTOHIDE, APPBARDATA, SHAppBarMessage};
@@ -142,6 +142,7 @@ impl Surveyor {
                 UIA_ControlTypePropertyId,
                 UIA_AutomationIdPropertyId,
                 UIA_ClassNamePropertyId,
+                UIA_ProcessIdPropertyId,
             ] {
                 cache.AddProperty(property)?;
             }
@@ -151,6 +152,11 @@ impl Surveyor {
             let mut elements = Vec::new();
             for index in 0..found.Length()? {
                 let element = found.GetElement(index)?;
+                // The strip belongs to the taskbar, so it can be listed there. It must not make
+                // room for itself.
+                if element.CachedProcessId()?.cast_unsigned() == std::process::id() {
+                    continue;
+                }
                 let kind = element.CachedControlType()?;
                 let container = [
                     UIA_PaneControlTypeId,
