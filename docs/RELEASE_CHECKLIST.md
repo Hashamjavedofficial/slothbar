@@ -15,19 +15,19 @@ Nothing is published before every gate has evidence for the commit that is relea
 
 ## Version 0.2.0, the first usable preview
 
-State on 29 December 2026. The version numbers follow the [roadmap](ROADMAP.md#release-gates): 0.1.0 is an internal step, so 0.2.0 is the first version that is published. It is marked as a pre-release.
+**[Published](https://github.com/Hashamjavedofficial/slothbar/releases/tag/v0.2.0) on 29 December 2026 at 20:59 UTC.** This was the state then. The version numbers follow the [roadmap](ROADMAP.md#release-gates): 0.1.0 is an internal step, so 0.2.0 is the first version that is published. It is marked as a pre-release.
 
 | Gate | State | What is missing |
 |---|---|---|
 | Public repository with `main` | **Passed** | It is public since 28 December 2026 |
-| CI on three systems | **Passed** | `cdd5aab` passed on Windows, Linux, and Macs with Apple silicon and Intel. It has to pass once more for the tagged commit. The latest result is on the [Actions page](https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml) |
-| Packages from the tagged commit | **Open** | The [workflow passed](TEST_RESULTS.md#28-december-2026-packages-built-by-github) for `d25dd2b` on all three systems. It has to pass once more for the tagged commit |
+| CI on three systems | **Passed** | `ea25fa5`, the tagged commit, passed on Windows, Linux, and Macs with Apple silicon and Intel |
+| Packages from the tagged commit | **Passed** | Built from the tag `v0.2.0` (`ea25fa5`) and tried by the workflow on all three systems. The checksums of the published files match. Nobody has installed these exact files by hand yet |
 | Preview test on real Windows 11 | **Passed with one gap** | A planned test at another scale ([#37](https://github.com/Hashamjavedofficial/slothbar/issues/37)). It is in the release notes. See below |
 | Administrator helper for speeds per application | **Passed** | It started after permission, [counted within 0.3% of what the test programs counted themselves](TEST_RESULTS.md#27-december-2026-network-speed-per-application) and ended cleanly on one Windows 11 computer. A click on "No", uploads over TCP and other Windows accounts were not tried |
 | Budgets | **Accepted as they are** | Processor time is met on Windows, and so is memory with the main window open. After that window closes, private memory is 0.4 MB over the 35 MB for the background. The first overlay takes 125 to 153 ms instead of 100. Issues [#7](https://github.com/Hashamjavedofficial/slothbar/issues/7) and [#8](https://github.com/Hashamjavedofficial/slothbar/issues/8) |
 | Upgrade from an earlier version | Does not apply | There is no earlier version |
 | Documents and [release notes](releases/v0.2.0.md) | **Passed** | Nothing |
-| Owner's approval | Given | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) is approved for 0.2.0 only |
+| Owner's approval | **Given** | The owner asked on 28 December 2026 to publish the first version once it is done. The [step that uploads the files](#publish) is approved for 0.2.0 only |
 
 ### Preview test on real Windows 11
 
