@@ -8,6 +8,7 @@ The first published version. 0.1.0 was an internal step.
 
 ### Added
 
+- A [user guide](docs/USER_GUIDE.md), and pictures on the front page.
 - "Settings" and "Network details" in the menu of the tray icon.
 - Keyboard shortcuts that work in every program, for the metrics on the taskbar, the window and the details of each metric. There are none until the user chooses one, and one that is taken is reported. On Windows and on Linux with X11.
 - A question before the window closes and changes to the layout or a data plan that were not saved are lost.
