@@ -2,7 +2,7 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.2.0 (date of release)
+## 0.2.0 (29 December 2026)
 
 The first published version. 0.1.0 was an internal step.
 
@@ -53,7 +53,7 @@ The first published version. 0.1.0 was an internal step.
 - `slothbar-cli usage`, `report` and `history`.
 - Overlays for network, CPU, RAM and GPU with history, search, sorting, pinning, resizing and keyboard control.
 - An application inspector that shows every resource of one program on one time axis, with its processes and what else was running at an earlier moment.
-- A note in the CPU overlay when much of the processor use belongs to no listed application
+- A note in the CPU overlay when much of the processor use belongs to no listed application.
 - Product names and icons of applications in the overlays on Windows. Search finds both product and file names.
 - Windows are drawn without the graphics driver on Windows and Linux, which takes much less memory.
 - Privacy mode in the network overlay, which hides addresses, also the public one.
