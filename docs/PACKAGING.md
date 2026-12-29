@@ -36,7 +36,7 @@ Then build and package on the system itself:
 
 The project owner chose the Microsoft Store as the way to install SlothBar on Windows without a warning. Microsoft signs what the Store installs, for free. Any certificate that we could use ourselves [still shows the warning](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) until enough people have installed a file.
 
-`python packaging/windows/store.py` makes the package, in `target/store/`. It needs the Windows SDK, and the programs and icons from above. The Packages workflow makes it too, as `store-package`. It cannot be installed as it is, because the Store adds the signature. `packaging/windows/check_store_package.ps1` signs a copy with a test certificate, installs it, starts it and removes it. Run that only on a machine that is thrown away.
+`python packaging/windows/store.py` makes the package, in `target/store/`. It needs the Windows SDK, and the programs and icons from above. The Packages workflow makes it too, as `store-package`. For an upload, start that workflow from the tag of the release. It cannot be installed as it is, because the Store adds the signature. `packaging/windows/check_store_package.ps1` signs a copy with a test certificate, installs it, starts it and removes it. Run that only on a machine that is thrown away.
 
 The Store version differs from the installer in five ways:
 
