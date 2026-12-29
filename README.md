@@ -1,45 +1,181 @@
-# SlothBar
+<p align="center">
+  <img src="docs/images/banner.png" alt="SlothBar. Everything at a glance." width="100%">
+</p>
 
-**Everything at a glance.** A free, open-source desktop monitor for network, CPU, GPU and memory, written in Rust.
+<p align="center">
+  <b>See what your computer is doing, right on the taskbar.</b><br>
+  CPU, GPU, memory and internet speed. Click a number to see which program is behind it.
+</p>
 
-SlothBar is being built for one moment: your computer slows down, you click the busy metric on the taskbar, see which program is responsible, and get back to work.
+<p align="center">
+  Free and open source · Windows 11 first · Linux and macOS for testers
+</p>
 
-> **Early development.** [Version 0.2.0](https://github.com/Hashamjavedofficial/slothbar/releases) is a first preview. The measurement engine, a command line tool, a window with settings and the overlays work today, and so does the Linux tray icon. The Windows taskbar strip has run on one Windows 11 computer so far, and the macOS menu bar has not run on a Mac. [Project status](docs/PROJECT_STATUS.md) lists exactly what works.
+<p align="center">
+  <a href="https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml"><img src="https://github.com/Hashamjavedofficial/slothbar/actions/workflows/ci.yml/badge.svg?branch=main" alt="Automated checks"></a>
+</p>
 
-## What it will be
+<p align="center">
+  <a href="https://github.com/Hashamjavedofficial/slothbar/releases"><b>Download</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-to-use-it">How to use it</a> ·
+  <a href="docs/USER_GUIDE.md">User guide</a> ·
+  <a href="#questions">Questions</a>
+</p>
 
-- **Taskbar first.** CPU, GPU and RAM on the left, download and upload beside the notification area. Click any of them for the programs behind it.
-- **Honest readings.** A missing measurement says why. It is never shown as zero.
-- **Quiet.** Collectors run only while something needs them.
-- **Private.** Everything stays on your computer. No account, telemetry or advertising.
-- **No administrator rights.** The one exception is optional: on Windows, speeds per application need a small helper, and Windows asks you each time it starts. [What the helper can do](SECURITY.md#network-speed-per-application-on-windows).
+![Three SlothBar overlays side by side: network, CPU and GPU, each with a graph and a list of programs](docs/images/overlays-light.png)
 
-Windows 11 x64 comes first, followed by macOS and Linux. The [roadmap](ROADMAP.md) has the order of work, and [platform support](docs/PLATFORM_SUPPORT.md) explains what each system allows.
+<p align="center"><sub>Three of the four overlays, shown with sample data. RAM has one too.</sub></p>
 
-## Build it
+SlothBar is a free, open-source monitor for one moment: your computer slows down, you click the busy number, see the program responsible, and get back to work.
 
-Install [Rust](https://rustup.rs) and a C compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS, `build-essential` on Debian and Ubuntu). The right Rust version is installed automatically.
+> [!NOTE]
+> **Version 0.2.0 is a first preview.** It was tested on one Windows 11 laptop. Linux and macOS versions are included for testers, and nobody has used SlothBar on a real Mac yet. [Known issues](docs/KNOWN_ISSUES.md) has the full list.
 
-```sh
-cargo run --release -p slothbar            # the window
-cargo run --release -p slothbar-cli -- capabilities
-cargo run --release -p slothbar-cli -- sample cpu memory network
-cargo run --release -p slothbar-cli -- stream network --count 5
-cargo run --release -p slothbar-cli -- quality           # contacts other computers
-cargo run --release -p slothbar-cli -- speed-test --help # needs a server that you choose
+## What you get
+
+| | |
+|---|---|
+| **Live numbers on the taskbar** | CPU, GPU and RAM on the left, download and upload beside the clock. On Linux there is a tray icon, on macOS menu bar items, and on every system a floating widget. |
+| **The program behind the number** | Each number opens an overlay with a graph and a list of programs you can search and sort. |
+| **One program, every resource** | Follow a single program through processor, memory, disk, graphics and network on one time axis. |
+| **Up to 24 hours back** | See what happened earlier and compare it with the time before. |
+| **Data use under control** | Set a data plan, get a warning before you reach it, and save reports as PDF, CSV or JSON. |
+| **Internet checks** | Latency, packet loss, outages and speed tests. All off until you turn them on. |
+| **Your layout** | Six presets, your own order, colors and sizes, light, dark and high contrast themes, and keyboard shortcuts. |
+
+**Private by design.** No account, no advertising, no telemetry. Your readings stay on your computer, and SlothBar contacts nobody until you turn on a feature that needs it. [What each feature sends](SECURITY.md#connections).
+
+**Honest readings.** If something can't be measured on your computer, SlothBar says why. It never shows a made-up zero.
+
+## Screenshots
+
+**The main window.** Every graph shares one time axis, so a spike in one line is easy to compare with the others.
+
+![The SlothBar main window with graphs for CPU, RAM, download, upload and disk, and a list of the busiest programs](docs/images/timeline.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/inspector-dark.png" alt="The application inspector in the dark theme, with eight graphs for one program and its processes"></td>
+    <td width="50%"><img src="docs/images/network-dark.png" alt="The network overlay in the dark theme, with download and upload speeds for each program"></td>
+  </tr>
+  <tr>
+    <td>One program in detail, dark theme. <i>Sample data.</i></td>
+    <td>Internet use of each program, dark theme. <i>Sample data.</i></td>
+  </tr>
+</table>
+
+**Make it yours.** Choose a preset or arrange every number yourself, with a live preview.
+
+![The layout settings with six presets, a list of metrics and a live preview](docs/images/layout.png)
+
+<sub>The main window and the settings were captured on a Linux test computer without a graphics processor, which is why GPU has no reading there. Speeds for each program are available on Windows only.</sub>
+
+## Install
+
+Get the file for your system from the **[Releases page](https://github.com/Hashamjavedofficial/slothbar/releases)**:
+
+| System | File |
+|---|---|
+| Windows 11 (x64) | The file ending in `windows-x64-setup-unsigned.exe`, or the ZIP to run it without installing |
+| Linux (x64) | AppImage, DEB or RPM. Needs glibc 2.35 or later, as in Ubuntu 22.04 |
+| macOS 11 or later | The file ending in `macos-universal-unsigned.dmg` |
+
+### Windows
+
+1. Download the setup file and open it.
+2. Windows shows **"Windows protected your PC"**, because SlothBar is not signed yet. If you trust the file, choose **More info**, then **Run anyway**.
+3. Follow the installer. It needs no administrator rights.
+4. Start SlothBar and choose **Start monitoring**. The numbers appear on your taskbar.
+
+### Linux
+
+Install the DEB or RPM with your package manager, or make the AppImage executable and start it. GNOME shows the tray icon only with its AppIndicator extension.
+
+### macOS
+
+Open the disk image and drag SlothBar to Applications. macOS refuses to open it at first. You can allow it under **System Settings > Privacy & Security**.
+
+<details>
+<summary><b>Check that your download is genuine</b></summary>
+
+<br>
+
+Each release has a `SHA256SUMS` file. Compare its line for your file with what your computer calculates:
+
+```powershell
+# Windows, in PowerShell. Put in the name of your file
+Get-FileHash .\SlothBar-0.2.0-windows-x64-setup-unsigned.exe
 ```
 
-The command line tool prints JSON. It uses the same engine as the window. [Packages](docs/PACKAGING.md) explains how to build an installer.
-
-These commands read the history that the window saved:
-
 ```sh
-cargo run --release -p slothbar-cli -- usage
-cargo run --release -p slothbar-cli -- report 2026-12-01 2026-12-31 --format pdf > december.pdf
-cargo run --release -p slothbar-cli -- history
+# Linux
+sha256sum --check --ignore-missing SHA256SUMS
+
+# macOS
+shasum -a 256 SlothBar-0.2.0-macos-universal-unsigned.dmg
 ```
+
+</details>
+
+## How to use it
+
+| To do this | Do that |
+|---|---|
+| See what is slowing you down | Click **CPU**, **GPU** or **RAM** on the taskbar |
+| See what is using your internet | Click the **download** or **upload** speed, then **Show speeds**. Windows asks for permission each time |
+| Look at one program closely | Click it in the list |
+| Keep an overlay open | Click the pin at its top |
+| Open the main window | Click the sloth beside the clock |
+| Move, hide or restyle the numbers | **Settings > Taskbar and widget** |
+| Get a warning before your data runs out | **Settings > Data plans and reports** |
+| Pause or quit | Right-click the sloth beside the clock |
+
+Can't see the sloth? Windows may have put it behind the small arrow beside the clock. Drag it out to keep it in view.
+
+The [user guide](docs/USER_GUIDE.md) explains every part, including data plans, reports and the [command line tool](docs/USER_GUIDE.md#command-line-tool).
+
+## Questions
+
+<details>
+<summary><b>Is it really free?</b></summary>
+<br>
+Yes. SlothBar is open source under the Apache License 2.0. There is no paid version, account or advertising.
+</details>
+
+<details>
+<summary><b>Why does Windows warn me about the installer?</b></summary>
+<br>
+Windows warns about programs without a signature from a publisher it knows. SlothBar is not signed yet (<a href="https://github.com/Hashamjavedofficial/slothbar/issues/33">#33</a>). Download it only from this page, and compare the checksum if you want to be sure.
+</details>
+
+<details>
+<summary><b>Does it slow my computer down?</b></summary>
+<br>
+Hardly. On the Windows 11 test laptop it used 0.10% to 0.13% of the processor in the background, and 27 to 36 MB of memory of its own. SlothBar measures only what something needs. <a href="docs/PERFORMANCE.md">All measurements</a>.
+</details>
+
+<details>
+<summary><b>Does it need administrator rights?</b></summary>
+<br>
+No. The one exception is optional: internet speeds for each program on Windows need a small helper, and Windows asks you each time it starts. <a href="SECURITY.md#network-speed-per-application-on-windows">What the helper can do</a>.
+</details>
+
+<details>
+<summary><b>Why is there no CPU temperature on Windows?</b></summary>
+<br>
+Reading it needs a driver deep inside Windows, and SlothBar does not install one.
+</details>
+
+<details>
+<summary><b>The numbers disappeared from the taskbar</b></summary>
+<br>
+If the taskbar has no room left, SlothBar moves them to a floating widget. If you just started SlothBar from Start, they appear once Start has closed. For anything else, please <a href="https://github.com/Hashamjavedofficial/slothbar/issues/new/choose">tell us</a>.
+</details>
 
 ## Settings and data
+
+SlothBar keeps your settings in `settings.toml` and your history in `history.db`, in one folder:
 
 | System | Folder |
 |---|---|
@@ -47,37 +183,28 @@ cargo run --release -p slothbar-cli -- history
 | macOS | `~/Library/Application Support/SlothBar` |
 | Linux | `$XDG_DATA_HOME/slothbar`, or `~/.local/share/slothbar` |
 
-SlothBar keeps your settings and profiles in `settings.toml` in that folder, and saves history in `history.db`. Set `SLOTHBAR_DATA_DIR` to use another folder. Delete the folder to remove everything.
+Removing SlothBar keeps this folder unless you choose to delete it. Delete the folder to remove everything. To use another folder, set `SLOTHBAR_DATA_DIR`.
 
-### Data plans
+## Help and feedback
 
-A plan in `settings.toml` counts traffic against a limit and warns at 50, 75, 90 and 100 percent. Limits are in bytes. Leave a limit out for no limit.
+- **Something is wrong, or you have an idea:** [open an issue](https://github.com/Hashamjavedofficial/slothbar/issues/new/choose).
+- **A question:** ask in [Discussions](https://github.com/Hashamjavedofficial/slothbar/discussions).
+- **A security problem:** [report it privately](SECURITY.md#report-a-vulnerability).
 
-```toml
-application_history = false      # true saves which applications were busy
+If SlothBar helps you, a star on this page helps others find it.
 
-[usage]
-time_zone = "Europe/Berlin"      # left out: the system's time zone
+## For developers
 
-[usage.reports]
-enabled = true
-cycle = { every = "month", day = 1 }
+SlothBar is written in Rust. Install [Rust](https://rustup.rs) and a C compiler (Visual Studio Build Tools on Windows, Xcode command line tools on macOS, `build-essential` on Debian and Ubuntu). Then:
 
-[[usage.plans]]
-id = "home"
-name = "Home"
-cycle = { every = "month", day = 31 }   # the last day in shorter months
-limits = { combined = 200000000000 }    # also: download, upload
+```sh
+git clone https://github.com/Hashamjavedofficial/slothbar
+cd slothbar
+cargo run --release -p slothbar
 ```
 
-SlothBar makes no network connections unless you turn on internet quality checks, speed tests or the public address. [Security and privacy](SECURITY.md) has the details.
-
-## Contributing
-
-Bug reports, hardware results and code are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [architecture](docs/ARCHITECTURE.md). For help, see [SUPPORT.md](SUPPORT.md).
+[Contributing](CONTRIBUTING.md) · [Architecture](docs/ARCHITECTURE.md) · [Packages](docs/PACKAGING.md) · [Project status](docs/PROJECT_STATUS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-[Apache License 2.0](LICENSE). Bundled fonts have [their own licence](assets/fonts/OFL.txt).
-
-SlothBar is not affiliated with the Emacs package `slothbar`.
+[Apache License 2.0](LICENSE). The bundled fonts have [their own license](assets/fonts/OFL.txt). SlothBar is not affiliated with the Emacs package `slothbar`.
