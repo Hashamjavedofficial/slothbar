@@ -17,6 +17,7 @@ use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
     DeleteDC, HDC, SelectObject,
 };
+use windows::Win32::System::Threading::AttachThreadInput;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -27,15 +28,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, EVENT_OBJECT_CREATE,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
-    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor,
-    GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowThreadProcessId, HWND_NOTOPMOST,
-    HWND_TOPMOST, IDC_ARROW, IsWindow, LoadCursorW, MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE,
-    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
-    SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WINEVENT_OUTOFCONTEXT,
-    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DPICHANGED,
-    WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETFOCUS, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GW_HWNDPREV, GW_OWNER, GWL_EXSTYLE,
+    GWLP_HWNDPARENT, GetAncestor, GetForegroundWindow, GetWindow, GetWindowLongW,
+    GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IsWindow, LoadCursorW,
+    MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    ULW_ALPHA, UpdateLayeredWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP,
+    WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP,
+    WM_SETFOCUS, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP, WindowFromPoint,
 };
 use windows::core::w;
 
@@ -213,6 +215,8 @@ struct Surface {
     shown: bool,
     /// Whether the window is in front of others now.
     on_top: bool,
+    /// Whether the window belongs to its taskbar.
+    attached: bool,
     adapter: Adapter,
 }
 
@@ -671,8 +675,9 @@ impl StripHost {
 
     /// Keeps the strip above the taskbar, which comes forward when the user clicks it or opens
     /// Task View.
-    fn raise(&self) {
-        for surface in &self.surfaces {
+    fn raise(&mut self) {
+        for surface in &mut self.surfaces {
+            surface.attach();
             if surface.shown && surface.is_covered() {
                 surface.set_order(HWND_TOPMOST);
             }
@@ -919,7 +924,7 @@ impl Surface {
     fn new(wanted: Wanted) -> windows::core::Result<Self> {
         // SAFETY: the class is registered, and the window is created on the thread that runs its
         // messages. It never takes the focus by itself and never appears in the task switcher.
-        let create = |owner| unsafe {
+        let window = unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 w!("SlothBarStrip"),
@@ -929,21 +934,14 @@ impl Surface {
                 0,
                 0,
                 0,
-                owner,
+                None,
                 None,
                 Some(module()),
                 None,
             )
-        };
-        let window = match wanted.place.owner() {
-            Some(taskbar) => create(Some(taskbar)).or_else(|error| {
-                tracing::warn!(%error, "the strip does not belong to the taskbar");
-                create(None)
-            }),
-            None => create(None),
         }?;
         let adapter = Adapter::new(window, false, Actions(window.0 as isize));
-        Ok(Self {
+        let mut surface = Self {
             window,
             wanted,
             bounds: Rect::new(0, 0, 0, 0),
@@ -954,12 +952,45 @@ impl Surface {
             drag: None,
             shown: false,
             on_top: true,
+            attached: false,
             adapter,
-        })
+        };
+        surface.attach();
+        Ok(surface)
     }
 
-    /// Whether this window can show `wanted`. Its owner never changes, and Windows closes it
-    /// together with its taskbar, for example when Explorer ends.
+    /// Makes the taskbar the owner of this window. Windows ignores that without an error while it
+    /// has lifted the taskbar, for example when SlothBar is started from Start, so this is tried
+    /// again until it worked.
+    fn attach(&mut self) {
+        let Some(taskbar) = self.wanted.place.owner().filter(|_| !self.attached) else {
+            return;
+        };
+        // SAFETY: the window belongs to this thread, and a taskbar that is gone makes the calls
+        // fail without effect.
+        unsafe {
+            SetWindowLongPtrW(self.window, GWLP_HWNDPARENT, taskbar.0 as isize);
+            // Asked only now: a window that was lifted later reports no owner although it has one.
+            if GetWindow(self.window, GW_OWNER).ok() != Some(taskbar) {
+                return;
+            }
+            // An owner in another program joins the input of both threads. Then a click on Start
+            // would wait for SlothBar if it was busy.
+            let (own, explorer) = (
+                GetWindowThreadProcessId(self.window, None),
+                GetWindowThreadProcessId(taskbar, None),
+            );
+            if own != explorer {
+                let separated = AttachThreadInput(own, explorer, false).as_bool();
+                tracing::debug!(separated, "the strip belongs to the taskbar");
+            }
+        }
+        self.attached = true;
+        self.set_order(HWND_TOPMOST);
+    }
+
+    /// Whether this window can show `wanted`. It stays with its taskbar, and Windows closes both
+    /// together, for example when Explorer ends.
     fn can_become(&self, wanted: &Wanted) -> bool {
         self.wanted.place.owner() == wanted.place.owner()
             && (wanted.place.is_floating() || self.wanted.groups == wanted.groups)
@@ -1533,7 +1564,7 @@ impl StripHost {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, SWP_SHOWWINDOW};
+    use windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW;
 
     use super::*;
     use crate::surface::{Picture, ShellTheme};
@@ -1629,6 +1660,7 @@ mod tests {
         };
         let strip = Surface::new(on(first)).expect("a window");
         assert_eq!(owner(&strip), first);
+        assert!(strip.attached);
         assert!(strip.can_become(&on(first)));
         assert!(!strip.can_become(&on(second)));
         assert!(!strip.can_become(&floating()));
