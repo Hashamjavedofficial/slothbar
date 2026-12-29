@@ -865,6 +865,30 @@ A combination that another program holds has still been tried only under Wine.
 | Details of the test program from the RAM list, three times, with the row looked up again when the pointer was on the list | The right program each time. The wrong one in the tenth run came from the script |
 | Log file | No warnings or errors |
 
+**Twelfth run, 29 December 2026,** the installer that GitHub built from `d25dd2b` (0.2.0-dev, SHA-256 `9c627601…`), on the same computer. The owner downloaded it with a browser and installed it by hand, past the warning "Windows protected your PC". The script then worked with that copy, in a normal terminal:
+
+| Check | Result |
+|---|---|
+| Entries after the installation | Listed under installed apps with name, version, publisher and both uninstall commands. The link in the Start menu leads to the program, and no file is missing |
+| Network disconnected and connected again | "No monitored network adapter is connected" on the taskbar, then speeds again. About 2.6 seconds after the connection was back, during which the strips were gone, see below |
+| Start at sign-in, switched in Settings | Off removed the entry, on wrote the right command. That command, run by the script, showed the strips after 382 ms and no window |
+| List of child processes in the details | The test program and its one child process, the same two process IDs as in Windows |
+| Background use | 20.8 MB private working set, 25.4 MB private bytes |
+| Silent installer while SlothBar runs | Exit code 2. SlothBar kept running |
+| Installer with pages while SlothBar runs | It asked to quit SlothBar. After that and Retry it installed over the copy and started it. The settings, the start at sign-in and the places on the taskbar were the same. It was the same version, so this says nothing about an update from an older one |
+| Clean end, four times | Exit code 0 after 44 to 694 ms |
+| Afterwards | The copy, its settings and its start at sign-in were as before, and so were the entries of other programs |
+| Log files of two of the five starts | One warning: the taskbar did not answer once, about when the network was disconnected |
+
+**The strips were gone for a moment** when the network came back. Windows had built its taskbar anew, and the log says it was ready after 1.26 seconds. The pointer was in the middle of the display at that time, so a display was probably connected together with the network. A restart of Explorer is not ruled out.
+
+**Not tested:**
+
+- The menu opened from the icon itself. The icon was among the hidden ones, something else was under the pointer, and the script clicked nothing.
+- Removal on this computer, because the copy stays in use. The [check on GitHub's Windows machine](#28-december-2026-packages-built-by-github) covers it.
+- The content of the history after the update. The script compared only the size of the main file, which does not hold the newest records. The history was opened without a warning after an earlier end in the same run.
+- A real sign-out and sign-in, and another scale.
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |
