@@ -175,6 +175,15 @@ impl Place {
     const fn is_on_top(self) -> bool {
         !matches!(self, Self::Floating { on_top: false, .. })
     }
+
+    /// The taskbar that a window here belongs to. Windows lifts its taskbar above every ordinary
+    /// window while Start, Search or a flyout is open, and takes along only what belongs to it.
+    fn owner(self) -> Option<HWND> {
+        match self {
+            Self::Taskbar { window, .. } => Some(HWND(window as *mut _)),
+            Self::Floating { .. } => None,
+        }
+    }
 }
 
 fn register_class() {
@@ -636,10 +645,11 @@ impl StripHost {
     fn reconcile(&mut self, wanted: Vec<Wanted>, arrangement: &Arrangement) {
         let mut old = std::mem::take(&mut self.surfaces);
         for wanted in wanted {
-            let same = old.iter().position(|surface| {
-                surface.wanted.place.is_floating() == wanted.place.is_floating()
-                    && (wanted.place.is_floating() || surface.wanted.groups == wanted.groups)
-            });
+            // The next survey finds the taskbar that follows one that is gone.
+            if wanted.place.owner().is_some_and(|taskbar| !exists(taskbar)) {
+                continue;
+            }
+            let same = old.iter().position(|surface| surface.can_become(&wanted));
             let surface = match same {
                 Some(index) => {
                     let mut surface = old.swap_remove(index);
@@ -674,7 +684,7 @@ impl StripHost {
         // SAFETY: a window that has closed is detected first, and the call fails without effect if
         // SlothBar is not in front.
         unsafe {
-            if IsWindow(Some(self.focus_before)).as_bool() {
+            if exists(self.focus_before) {
                 let _ = SetForegroundWindow(self.focus_before);
             }
         }
@@ -886,6 +896,11 @@ fn is_own_overlay(window: HWND) -> bool {
     process == std::process::id() && style.cast_unsigned() & WS_EX_TOPMOST.0 != 0
 }
 
+fn exists(window: HWND) -> bool {
+    // SAFETY: the function accepts any value.
+    unsafe { IsWindow(Some(window)) }.as_bool()
+}
+
 /// Whether `first` is in front of `second`.
 fn is_above(first: HWND, second: HWND) -> bool {
     let mut window = second;
@@ -905,7 +920,7 @@ impl Surface {
     fn new(wanted: Wanted) -> windows::core::Result<Self> {
         // SAFETY: the class is registered, and the window is created on the thread that runs its
         // messages. It never takes the focus by itself and never appears in the task switcher.
-        let window = unsafe {
+        let create = |owner| unsafe {
             CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
                 w!("SlothBarStrip"),
@@ -915,11 +930,18 @@ impl Surface {
                 0,
                 0,
                 0,
-                None,
+                owner,
                 None,
                 Some(module()),
                 None,
             )
+        };
+        let window = match wanted.place.owner() {
+            Some(taskbar) => create(Some(taskbar)).or_else(|error| {
+                tracing::warn!(%error, "the strip does not belong to the taskbar");
+                create(None)
+            }),
+            None => create(None),
         }?;
         let adapter = Adapter::new(window, false, Actions(window.0 as isize));
         Ok(Self {
@@ -935,6 +957,14 @@ impl Surface {
             on_top: true,
             adapter,
         })
+    }
+
+    /// Whether this window can show `wanted`. Its owner never changes, and Windows closes it
+    /// together with its taskbar, for example when Explorer ends.
+    fn can_become(&self, wanted: &Wanted) -> bool {
+        self.wanted.place.owner() == wanted.place.owner()
+            && (wanted.place.is_floating() || self.wanted.groups == wanted.groups)
+            && exists(self.window)
     }
 
     /// Brings the window in line with `wanted`, drawing only if the picture would differ.
@@ -1488,6 +1518,8 @@ impl StripHost {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::GW_OWNER;
+
     use super::*;
     use crate::surface::{Picture, ShellTheme};
 
@@ -1512,15 +1544,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_visible_widget_follows_the_setting_to_stay_on_top() {
-        register_class();
-        let place = |on_top| Place::Floating {
-            corner: Some((0, 0)),
-            on_top,
-        };
+    fn wanted(place: Place) -> Wanted {
         let area = Rect::new(0, 0, 800, 600);
-        let mut surface = Surface::new(Wanted {
+        Wanted {
             groups: vec![0],
             level: 0,
             look: Look {
@@ -1529,7 +1555,7 @@ mod tests {
                 edge: None,
                 thickness: 0,
             },
-            place: place(true),
+            place,
             monitor: Monitor {
                 id: "display".to_owned(),
                 bounds: area,
@@ -1538,8 +1564,78 @@ mod tests {
                 primary: true,
             },
             visible: true,
-        })
-        .expect("a window");
+        }
+    }
+
+    /// A window that stands in for a taskbar.
+    fn taskbar() -> HWND {
+        // SAFETY: the class belongs to Windows, and the window stays on this thread.
+        unsafe {
+            CreateWindowExW(
+                WS_EX_TOPMOST,
+                w!("Static"),
+                w!("taskbar"),
+                WS_POPUP,
+                0,
+                0,
+                800,
+                48,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window")
+    }
+
+    // Windows lifts its taskbar above every other window while Start is open. Only windows that
+    // belong to the taskbar go with it.
+    #[test]
+    fn a_strip_belongs_to_its_taskbar_and_is_replaced_with_it() {
+        register_class();
+        let (first, second) = (taskbar(), taskbar());
+        let on = |taskbar: HWND| {
+            wanted(Place::Taskbar {
+                bounds: Rect::new(0, 0, 100, 48),
+                window: taskbar.0 as isize,
+            })
+        };
+        let floating = || {
+            wanted(Place::Floating {
+                corner: None,
+                on_top: true,
+            })
+        };
+        let owner = |surface: &Surface| {
+            // SAFETY: the window is open.
+            unsafe { GetWindow(surface.window, GW_OWNER) }.unwrap_or_default()
+        };
+        let strip = Surface::new(on(first)).expect("a window");
+        assert_eq!(owner(&strip), first);
+        assert!(strip.can_become(&on(first)));
+        assert!(!strip.can_become(&on(second)));
+        assert!(!strip.can_become(&floating()));
+        let widget = Surface::new(floating()).expect("a window");
+        assert!(owner(&widget).is_invalid());
+        assert!(widget.can_become(&floating()));
+        // SAFETY: both windows belong to this thread.
+        unsafe {
+            DestroyWindow(first).expect("the taskbar closes");
+            DestroyWindow(second).expect("the taskbar closes");
+        }
+        assert!(!strip.can_become(&on(first)));
+        assert!(widget.can_become(&floating()));
+    }
+
+    #[test]
+    fn a_visible_widget_follows_the_setting_to_stay_on_top() {
+        register_class();
+        let place = |on_top| Place::Floating {
+            corner: Some((0, 0)),
+            on_top,
+        };
+        let mut surface = Surface::new(wanted(place(true))).expect("a window");
         for on_top in [true, false, true] {
             surface.wanted.place = place(on_top);
             surface.draw(&mut Dot, 0, &mut Vec::new());
