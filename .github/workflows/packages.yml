@@ -107,7 +107,7 @@ jobs:
             dnf remove --assumeyes --quiet slothbar
             if command -v slothbar; then exit 1; fi'
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-packages-${{ runner.os }}
           path: dist/*
@@ -115,7 +115,7 @@ jobs:
           retention-days: 14
       # Apart from the others, because only the Store can use it. The Release workflow calls this one
       # and publishes every file that it finds, so the package is left out there.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Windows' && github.workflow == 'Packages'
         with:
           name: store-package

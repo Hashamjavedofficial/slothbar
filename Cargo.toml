@@ -54,7 +54,7 @@ sysinfo = { version = "0.40", default-features = false, features = ["component",
 starship-battery = "0.12"
 tempfile = "3"
 thiserror = "2"
-toml = "0.9"
+toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 tungstenite = "0.30"
