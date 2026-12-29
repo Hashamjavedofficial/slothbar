@@ -31,14 +31,14 @@ State on 29 December 2026. The version numbers follow the [roadmap](ROADMAP.md#r
 
 ### Preview test on real Windows 11
 
-The [five steps](ROADMAP.md#first-usable-preview-test-v020), with a release build installed from the package. Results so far come from [single runs](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) on one laptop, the last one with the installer that GitHub built from `d25dd2b`, the others with development builds.
+The [five steps](ROADMAP.md#first-usable-preview-test-v020), with a release build installed from the package. Results so far come from [single runs](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) on one laptop, with the installer that GitHub built from `d25dd2b`, with GitHub's package of the last fix (`880aef7`), and before that with development builds.
 
 | Step | Seen on real Windows | Still to do |
 |---|---|---|
 | 1. Clean profile, icon and metrics | The first launch, strip with all metrics, one tray icon, and Open, Settings, Network details and Quit in the menu of the strip. The menu opened from the icon itself, and its line Open, by hand | Nothing |
 | 2. Known load against Windows' own tools | Total processor use, memory, GPU, disk and network, and a known program in the CPU, RAM and GPU lists | Nothing |
 | 3. Sorting, one program in two overlays, children, pinning, focus | Opening, closing and focus of overlays, by mouse and by shortcut, sorting, pinning, details of one program from the CPU and RAM lists, with the list of its child processes | Nothing |
-| 4. Layout, restart, scaling, displays, full screen, adapters | Applying and cancelling a layout, keeping it after a restart, three displays, a display that goes away, full screen, an Explorer restart, a taskbar that hides itself, a network that goes away and comes back | Another scale. It was seen once by accident, at about 225%: the metrics moved to the floating widget and came back |
+| 4. Layout, restart, scaling, displays, full screen, adapters | Applying and cancelling a layout, keeping it after a restart, three displays, a display that goes away, full screen, an Explorer restart, a taskbar that hides itself, a network that goes away and comes back, and Start, Search, quick settings, the calendar, hidden icons and Task View, after a [fix](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) | Another scale. It was seen once by accident, at about 225%: the metrics moved to the floating widget and came back |
 | 5. Hiding the dashboard and quitting | Background use, one running copy, a clean end, also with the administrator helper running | Nothing |
 
 ### Not required for 0.2.0

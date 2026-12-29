@@ -134,9 +134,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | ID | Capability | Phase | Release | Windows | macOS | Linux | Architectures | Restrictions | Evidence | Issue |
 |---|---|---|---|---|---|---|---|---|---|---|
-| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | In progress | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | [#7](https://github.com/Hashamjavedofficial/slothbar/issues/7) |
+| OVL-01 | Overlay anchored to the clicked metric, opening inward and on the right display | 6 | v0.2.0 | Implemented | In progress | Researching | All | Exact anchoring is restricted on Wayland | [Panels](PLATFORM_SUPPORT.md#linux-panels) | [#7](https://github.com/Hashamjavedofficial/slothbar/issues/7), [#38](https://github.com/Hashamjavedofficial/slothbar/issues/38) |
 | OVL-02 | Cached snapshot first, with its age, then live data | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| OVL-03 | Search, sort, scroll, pin, resize, Escape and focus return | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | [#38](https://github.com/Hashamjavedofficial/slothbar/issues/38) |
 | OVL-04 | CPU overlay with application groups and 60 s to 24 h history | 6 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 | OVL-05 | GPU overlay with engines, applications and device selection | 6 | v0.2.0 | Implemented | In progress | In progress | All | See HW-05 and HW-06 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
 | OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
