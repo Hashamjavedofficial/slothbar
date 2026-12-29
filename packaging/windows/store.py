@@ -67,9 +67,14 @@ def main():
         write(manifest, fill("windows/AppxManifest.xml", version=store_version(build.numbers), **IDENTITY))
 
         # The index tells Windows which icon fits which size.
-        run(tool("makepri"), "createconfig", "/cf", work / "index.xml", "/dq", "en-US", "/o")
-        run(tool("makepri"), "new", "/pr", source, "/cf", work / "index.xml", "/mn", manifest,
+        index = work / "index.xml"
+        run(tool("makepri"), "createconfig", "/cf", index, "/dq", "en-US", "/o")
+        # Without this section, all sizes stay in one index. It would split them for separate downloads.
+        write(index, re.sub(r"<packaging>.*?</packaging>", "", index.read_text(encoding="utf-8-sig"), flags=re.S))
+        run(tool("makepri"), "new", "/pr", source, "/cf", index, "/mn", manifest,
             "/of", source / "resources.pri", "/o")
+        if list(source.glob("resources.*.pri")):
+            fail("the icons are spread over several indexes")
         package = build.package(f"SlothBar-{build.version}-windows-x64-store.msix")
         run(tool("makeappx"), "pack", "/d", source, "/p", package, "/o")
     print(package)

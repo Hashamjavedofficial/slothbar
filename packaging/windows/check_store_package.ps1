@@ -34,7 +34,7 @@ $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64
 $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=SlothBar Test" `
     -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
 try {
-    Export-Certificate $certificate -FilePath "$work\test.cer" | Out-Null
+    Export-Certificate -Cert $certificate -FilePath "$work\test.cer" | Out-Null
     Import-Certificate "$work\test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
     & $signtool.FullName sign /q /fd SHA256 /sha1 $certificate.Thumbprint $signed
     Check "the copy for this check is signed" ($LASTEXITCODE -eq 0)
@@ -50,23 +50,6 @@ try {
     $version = & "$env:LOCALAPPDATA\Microsoft\WindowsApps\slothbar-cli.exe" --version
     Check "the command line tool runs by its name: $version" ("$version" -like "slothbar-cli *")
 
-    # Everything below runs inside the package, as it does from Start.
-    function Invoke-Inside($program, $arguments) {
-        $result = "$work\result.txt"
-        Remove-Item $result, "$result.code" -ErrorAction SilentlyContinue
-        $script = "$work\inside.cmd"
-        Set-Content $script -Encoding Ascii -Value @(
-            "@`"$program`" $arguments > `"$result`" 2>&1", "@echo %ERRORLEVEL%> `"$result.code`"")
-        Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId SlothBar -Command cmd.exe -Args "/c `"$script`""
-        if (-not (Wait-For { (Test-Path "$result.code") -and (Get-Content "$result.code") })) { throw "$program did not end" }
-        Get-Content $result | Out-Host
-        [int](Get-Content "$result.code")
-    }
-
-    $test = Get-ChildItem "$root\target\release\deps\slothbar_platform-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1
-    $code = Invoke-Inside $test.FullName "--ignored --exact windows::startup_task::tests::the_task_can_be_turned_on_and_off"
-    Check "starting at sign-in can be turned on and off" ($code -eq 0 -and (Select-String "1 passed" "$work\result.txt" -Quiet))
-
     Start-Process "shell:AppsFolder\$family!SlothBar"
     Check "starts from Start" (Wait-For { Get-Process slothbar -ErrorAction SilentlyContinue })
     Check "keeps its history in the package's folder" (Wait-For { Test-Path "$data\history.db" })
@@ -74,6 +57,24 @@ try {
     Check "is still running" ($null -ne (Get-Process slothbar -ErrorAction SilentlyContinue))
     Check "leaves the folder of the other version alone" (-not (Test-Path $plain))
     Get-ChildItem $data | Format-Table Name, Length | Out-Host
+
+    # Runs a program inside the package, as Windows runs SlothBar from Start.
+    function Invoke-Inside($program, $arguments) {
+        $result = "$work\result.txt"
+        Remove-Item $result, "$result.code" -ErrorAction SilentlyContinue
+        $script = "$work\inside.cmd"
+        Set-Content $script -Encoding Ascii -Value @(
+            "@`"$program`" $arguments > `"$result`" 2>&1", "@(echo %ERRORLEVEL%)> `"$result.code`"")
+        Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId SlothBar -Command cmd.exe -Args "/c `"$script`"" | Out-Null
+        if (-not (Wait-For { (Test-Path "$result.code") -and (Get-Content "$result.code") })) { throw "$program did not end" }
+        Get-Content $result | Out-Host
+        [int](Get-Content "$result.code")
+    }
+
+    # Windows knows the task only after the first start, so this comes last.
+    $test = Get-ChildItem "$root\target\release" -Recurse -Filter "slothbar_platform-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1
+    $code = Invoke-Inside $test.FullName "--ignored --exact windows::startup_task::tests::the_task_can_be_turned_on_and_off"
+    Check "starting at sign-in can be turned on and off" ($code -eq 0 -and (Select-String "1 passed" "$work\result.txt" -Quiet))
 
     Stop-Process -Name slothbar
     Remove-AppxPackage $installed.PackageFullName
