@@ -9,6 +9,13 @@ updates:
         patterns: ["egui*", "eframe", "epaint*"]
       minor:
         update-types: [minor, patch]
+    # The window libraries use these too. A newer version here alone would put both into SlothBar,
+    # so they are updated by hand together with egui.
+    ignore:
+      - dependency-name: skrifa
+      - dependency-name: vello_cpu
+      - dependency-name: windows
+      - dependency-name: x11rb
   - package-ecosystem: github-actions
     directory: /
     schedule:
