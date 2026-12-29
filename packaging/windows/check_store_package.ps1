@@ -6,9 +6,13 @@
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 
+$failed = 0
+
+# Goes on after a failure, so that one run shows everything that is wrong.
 function Check($what, $passed) {
-    if (-not $passed) { throw "FAILED: $what" }
-    Write-Host "passed: $what"
+    if ($passed) { Write-Host "passed: $what"; return }
+    Write-Host "FAILED: $what"
+    $script:failed++
 }
 
 function Wait-For($condition) {
@@ -44,8 +48,9 @@ try {
     Check "installs for the current user" ($null -ne $installed)
     $family = $installed.PackageFamilyName
     $data = "$env:LOCALAPPDATA\Packages\$family\LocalState"
-    $files = (Get-ChildItem $installed.InstallLocation -Filter *.exe).Name | Sort-Object
-    Check "has the program and the command line tool, and no helper" (($files -join " ") -eq "slothbar-cli.exe slothbar.exe")
+    $programs = (Get-ChildItem $installed.InstallLocation -Filter *.exe).Name
+    Check "has two programs and no helper: $programs" `
+        (@($programs).Count -eq 2 -and $programs -contains "slothbar.exe" -and $programs -contains "slothbar-cli.exe")
 
     $version = & "$env:LOCALAPPDATA\Microsoft\WindowsApps\slothbar-cli.exe" --version
     Check "the command line tool runs by its name: $version" ("$version" -like "slothbar-cli *")
@@ -76,7 +81,7 @@ try {
     $code = Invoke-Inside $test.FullName "--ignored --exact windows::startup_task::tests::the_task_can_be_turned_on_and_off"
     Check "starting at sign-in can be turned on and off" ($code -eq 0 -and (Select-String "1 passed" "$work\result.txt" -Quiet))
 
-    Stop-Process -Name slothbar
+    Stop-Process -Name slothbar -ErrorAction SilentlyContinue
     Remove-AppxPackage $installed.PackageFullName
     Check "is removed with its data" (Wait-For { -not (Test-Path $data) })
 }
@@ -86,3 +91,4 @@ finally {
     Get-ChildItem Cert:\LocalMachine\TrustedPeople, Cert:\CurrentUser\My |
         Where-Object Thumbprint -eq $certificate.Thumbprint | Remove-Item
 }
+if ($failed) { throw "$failed checks failed" }
