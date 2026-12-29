@@ -78,7 +78,7 @@ try {
 
     # Windows knows the task only after the first start, so this comes last.
     $test = Get-ChildItem "$root\target\release" -Recurse -Filter "slothbar_platform-*.exe" | Sort-Object LastWriteTime | Select-Object -Last 1
-    $code = Invoke-Inside $test.FullName "--ignored --exact windows::startup_task::tests::the_task_can_be_turned_on_and_off"
+    $code = Invoke-Inside $test.FullName "--ignored the_task_can_be_turned_on_and_off"
     Check "starting at sign-in can be turned on and off" ($code -eq 0 -and (Select-String "1 passed" "$work\result.txt" -Quiet))
 
     Stop-Process -Name slothbar -ErrorAction SilentlyContinue
