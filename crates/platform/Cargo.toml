@@ -35,7 +35,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [target.'cfg(windows)'.dependencies]
 accesskit.workspace = true
 accesskit_windows.workspace = true
+slothbar-native.workspace = true
 windows = { workspace = true, features = [
+  "ApplicationModel",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Security",

@@ -376,7 +376,7 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
             print(&mut output, &snapshot.connections.reading)?;
         }
         Command::AppTraffic { seconds } => {
-            if !AppTraffic::SUPPORTED {
+            if !AppTraffic::supported() {
                 return Err("this system has no helper that measures applications".into());
             }
             let _guards = [Topic::ProcessNetwork, Topic::Processes].map(|t| engine.request(t));

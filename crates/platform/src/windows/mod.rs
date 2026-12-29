@@ -19,6 +19,7 @@ mod desktop;
 mod instance;
 mod recovery;
 mod shortcut;
+mod startup_task;
 mod strip;
 mod switcher;
 mod thread;
@@ -109,6 +110,9 @@ pub(crate) fn listen_for_shortcuts(wake: Wake) -> Result<Box<dyn ShortcutListene
 }
 
 pub(crate) fn autostart(executable: &Path) -> Result<Box<dyn Autostart>, ShellError> {
+    if slothbar_native::package::family_name().is_some() {
+        return Ok(Box::new(startup_task::StartupTask));
+    }
     Ok(Box::new(autostart::RunKey::new(executable)))
 }
 
