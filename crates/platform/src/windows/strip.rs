@@ -27,14 +27,15 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DestroyWindow, EVENT_OBJECT_CREATE,
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE, EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_REORDER,
-    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GW_HWNDPREV, GWL_EXSTYLE, GetForegroundWindow,
-    GetWindow, GetWindowLongW, GetWindowThreadProcessId, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW,
-    IsWindow, LoadCursorW, MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos, ShowWindow, ULW_ALPHA,
-    UpdateLayeredWindow, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CAPTURECHANGED,
-    WM_CONTEXTMENU, WM_DPICHANGED, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETFOCUS,
-    WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    EVENT_OBJECT_SHOW, EVENT_SYSTEM_FOREGROUND, GA_ROOT, GW_HWNDPREV, GWL_EXSTYLE, GetAncestor,
+    GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowThreadProcessId, HWND_NOTOPMOST,
+    HWND_TOPMOST, IDC_ARROW, IsWindow, LoadCursorW, MA_NOACTIVATE, OBJID_WINDOW, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WINEVENT_OUTOFCONTEXT,
+    WINEVENT_SKIPOWNPROCESS, WM_APP, WM_CAPTURECHANGED, WM_CONTEXTMENU, WM_DPICHANGED,
+    WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETFOCUS, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WindowFromPoint,
 };
 use windows::core::w;
 
@@ -668,13 +669,11 @@ impl StripHost {
         // Whatever is left in `old` closes its window here, so a change never leaves duplicates.
     }
 
-    /// Keeps the strip above the taskbar, which comes forward when the user clicks it.
+    /// Keeps the strip above the taskbar, which comes forward when the user clicks it or opens
+    /// Task View.
     fn raise(&self) {
         for surface in &self.surfaces {
-            if let Place::Taskbar { window, .. } = surface.wanted.place
-                && surface.shown
-                && is_above(HWND(window as *mut _), surface.window)
-            {
+            if surface.shown && surface.is_covered() {
                 surface.set_order(HWND_TOPMOST);
             }
         }
@@ -1065,6 +1064,22 @@ impl Surface {
         unsafe {
             let _ = ShowWindow(self.window, if shown { SW_SHOWNOACTIVATE } else { SW_HIDE });
         }
+    }
+
+    /// Whether the taskbar is in front of this window.
+    fn is_covered(&self) -> bool {
+        let Some(taskbar) = self.wanted.place.owner() else {
+            return false;
+        };
+        let middle = POINT {
+            x: self.bounds.x + self.bounds.width / 2,
+            y: self.bounds.y + self.bounds.height / 2,
+        };
+        // While Windows has lifted the taskbar, the order of the windows cannot be read, so what
+        // is visible in the middle of the strip counts too.
+        // SAFETY: both functions accept any point and any window.
+        let visible = unsafe { GetAncestor(WindowFromPoint(middle), GA_ROOT) };
+        visible == taskbar || is_above(taskbar, self.window)
     }
 
     fn put_in_order(&mut self) {
@@ -1518,7 +1533,7 @@ impl StripHost {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::WindowsAndMessaging::GW_OWNER;
+    use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, SWP_SHOWWINDOW};
 
     use super::*;
     use crate::surface::{Picture, ShellTheme};
@@ -1573,7 +1588,8 @@ mod tests {
         unsafe {
             CreateWindowExW(
                 WS_EX_TOPMOST,
-                w!("Static"),
+                // Unlike a label, it is found under the pointer.
+                w!("Button"),
                 w!("taskbar"),
                 WS_POPUP,
                 0,
@@ -1626,6 +1642,60 @@ mod tests {
         }
         assert!(!strip.can_become(&on(first)));
         assert!(widget.can_become(&floating()));
+    }
+
+    #[test]
+    fn a_strip_notices_that_the_taskbar_covers_it() {
+        struct Filled;
+
+        impl StripContent for Filled {
+            fn update(&mut self) -> Arrangement {
+                Arrangement::default()
+            }
+
+            fn lengths(&mut self, _: usize, _: &Look) -> Vec<i32> {
+                vec![100]
+            }
+
+            fn draw(&mut self, _: &[usize], _: usize, _: &Look, _: Pointing) -> Picture {
+                Picture {
+                    width: 100,
+                    height: 48,
+                    pixels: vec![255; 100 * 48 * 4],
+                    targets: Vec::new(),
+                }
+            }
+        }
+
+        register_class();
+        let taskbar = taskbar();
+        let mut strip = Surface::new(wanted(Place::Taskbar {
+            bounds: Rect::new(300, 200, 100, 48),
+            window: taskbar.0 as isize,
+        }))
+        .expect("a window");
+        // SAFETY: the window belongs to this thread.
+        unsafe {
+            SetWindowPos(
+                taskbar,
+                Some(HWND_TOPMOST),
+                200,
+                200,
+                800,
+                48,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+        }
+        .expect("the taskbar is shown");
+        strip.draw(&mut Filled, 0, &mut Vec::new());
+        assert!(!strip.is_covered());
+        // Without its window, only the taskbar is left there.
+        strip.show(false);
+        assert!(strip.is_covered());
+        strip.show(true);
+        assert!(!strip.is_covered());
+        // SAFETY: the window belongs to this thread.
+        unsafe { DestroyWindow(taskbar) }.expect("the taskbar closes");
     }
 
     #[test]
