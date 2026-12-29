@@ -252,5 +252,5 @@ Run in a release build on a real Windows 11 computer. Record expected and actual
 |---|---|
 | Review the privileged helper for per-application network rates | Phase 6 |
 | Provide or approve physical test machines | Phases 4 to 8, then 11 |
-| Approve a Windows signing route. [SignPath Foundation](https://signpath.org/terms) is free for qualifying projects, but it requires an existing release, multi-factor sign-in for the team and a published signing policy | v0.9.0, sooner if possible |
+| Open a [Microsoft Store developer account](https://storedeveloper.microsoft.com), reserve the name and submit the [Store package](PACKAGING.md#the-microsoft-store). The owner chose this route on 29 December 2026. [SignPath Foundation](https://signpath.org/terms) can sign the other downloads later: it is free, but it expects a release and a project that people already use | v0.9.0, sooner if possible |
 | Decide on paid Apple Developer membership | PKG-02, v0.8.0 |

@@ -26,7 +26,7 @@
 | On macOS, SlothBar only started from its disk image on one of GitHub's machines and stayed open for ten seconds. Nobody has used the menu bar or start at sign-in | They may fail | Check by hand on a real Mac |
 | The Linux tray shows arrows instead of the sloth | It looks different from Windows | Panels do not say which colors they use. Find a drawing that suits light and dark ones |
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
-| Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
+| Packages are unsigned | Windows and macOS warn or refuse at first | A [Microsoft Store version](PACKAGING.md#the-microsoft-store) for Windows, which has no warning, is being prepared |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
 | The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges ran only with a stand-in. Notifications have not run on Windows, and a real sign-in was not tried | More tests on real Windows 11 |
 | The metrics were gone from the Windows taskbar for up to 2.6 seconds once, when the network came back | Windows had built its taskbar anew. They came back by themselves. The [cause is unknown](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11): another display or a restart of Explorer | [#36](https://github.com/Hashamjavedofficial/slothbar/issues/36) |

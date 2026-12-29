@@ -229,7 +229,7 @@ impl Surfaces {
 
 fn app_speeds(status: &AppTrafficStatus) -> AppSpeeds {
     match status {
-        _ if !AppTraffic::SUPPORTED => AppSpeeds::NotOffered,
+        _ if !AppTraffic::supported() => AppSpeeds::NotOffered,
         AppTrafficStatus::Off | AppTrafficStatus::Stopped(_) => AppSpeeds::Offered,
         AppTrafficStatus::Asking => AppSpeeds::Asking,
         AppTrafficStatus::Measuring => AppSpeeds::Measured,

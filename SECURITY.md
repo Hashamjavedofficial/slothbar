@@ -21,7 +21,7 @@ Only the latest release and the latest code on `main` are supported.
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
 | Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-These files are in a [folder on your computer](README.md#settings-and-data). On Linux and macOS only your user can open it. A folder that you choose with `SLOTHBAR_DATA_DIR` keeps its permissions if it exists already. By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). The Microsoft Store version keeps them in [a folder of its own](docs/PACKAGING.md#the-microsoft-store), which Windows deletes when you remove SlothBar. On Linux and macOS only your user can open it. A folder that you choose with `SLOTHBAR_DATA_DIR` keeps its permissions if it exists already. By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
 Application history is also deleted after its time from the copies that SlothBar makes before a restore or an update. The daily backup can hold it for a day longer. A damaged history file that was set aside is not changed, so it can hold application history until you delete history in SlothBar.
 
@@ -85,6 +85,8 @@ Any other connection that is added will be off until you turn it on, and will be
 SlothBar runs as a normal user. It installs no driver or service and places no code in other programs. Everything except the feature below works without administrator rights.
 
 ### Network speed per application, on Windows
+
+The Microsoft Store version does not have this feature or the helper.
 
 Windows tells only administrators how much each program transfers. If you ask SlothBar for these speeds, it starts a small second program, `slothbar-traffic-helper.exe`, and Windows asks you to allow it. The main program never gets these rights.
 

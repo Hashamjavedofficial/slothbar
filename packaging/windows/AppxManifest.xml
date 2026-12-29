@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Describes the package for the Microsoft Store. packaging/windows/store.py fills in the names between @ signs. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:uap11="http://schemas.microsoft.com/appx/manifest/uap/windows10/11"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap10 uap11 desktop rescap">
+  <Identity Name="@NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>SlothBar</DisplayName>
+    <PublisherDisplayName>@OWNER@</PublisherDisplayName>
+    <Logo>icons\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <!-- Windows 11. Windows 10 would ignore the parameter of the startup task and open the window at every sign-in. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <!-- An ordinary desktop program with the rights of the user. It never asks for administrator rights. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <Applications>
+    <Application Id="SlothBar" Executable="slothbar.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+      <uap:VisualElements DisplayName="SlothBar" Description="Desktop monitor for processor, memory and network"
+        BackgroundColor="transparent" Square150x150Logo="icons\Square150x150Logo.png" Square44x44Logo="icons\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Off until the user turns it on. crates/platform/src/windows/startup_task.rs uses this name. -->
+        <desktop:Extension Category="windows.startupTask" Executable="slothbar.exe" EntryPoint="Windows.FullTrustApplication"
+          uap11:Parameters="--background">
+          <desktop:StartupTask TaskId="SlothBar" Enabled="false" DisplayName="SlothBar" />
+        </desktop:Extension>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="slothbar-cli.exe" EntryPoint="Windows.FullTrustApplication"
+          uap11:Subsystem="console">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="slothbar-cli.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

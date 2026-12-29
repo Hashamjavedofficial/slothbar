@@ -57,13 +57,44 @@ fn default_directory() -> Option<PathBuf> {
             .filter(|path| path.is_absolute())
     };
     if cfg!(windows) {
-        absolute("LOCALAPPDATA").map(|path| path.join("SlothBar"))
+        absolute("LOCALAPPDATA").map(|path| path.join(windows_folder(package())))
     } else if cfg!(target_os = "macos") {
         env::home_dir().map(|home| home.join("Library/Application Support/SlothBar"))
     } else {
         absolute("XDG_DATA_HOME")
             .or_else(|| env::home_dir().map(|home| home.join(".local/share")))
             .map(|path| path.join("slothbar"))
+    }
+}
+
+/// Where the data is below the local application data. A package has a folder of its own. Windows
+/// would redirect new files in any other place, but not files of a copy without a package, so
+/// that a database and its log could end up in different folders.
+fn windows_folder(package: Option<&str>) -> PathBuf {
+    package.map_or_else(
+        || PathBuf::from("SlothBar"),
+        |family| Path::new("Packages").join(family).join("LocalState"),
+    )
+}
+
+fn package() -> Option<&'static str> {
+    #[cfg(windows)]
+    return slothbar_native::package::family_name();
+    #[cfg(not(windows))]
+    None
+}
+
+#[cfg(test)]
+mod folder_tests {
+    use super::*;
+
+    #[test]
+    fn a_package_keeps_its_data_apart() {
+        assert_eq!(windows_folder(None), Path::new("SlothBar"));
+        assert_eq!(
+            windows_folder(Some("SlothBar_123")),
+            Path::new("Packages/SlothBar_123/LocalState")
+        );
     }
 }
 

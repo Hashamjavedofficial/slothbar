@@ -84,8 +84,15 @@ impl State {
 }
 
 impl AppTraffic {
-    /// Whether this system has a helper. Without one, [`Self::show`] changes nothing.
-    pub const SUPPORTED: bool = cfg!(windows);
+    /// Whether there is a helper. Without one, [`Self::show`] changes nothing. The Microsoft Store
+    /// accepts no program that asks for administrator rights, so its version has none.
+    #[must_use]
+    pub fn supported() -> bool {
+        #[cfg(windows)]
+        return slothbar_native::package::family_name().is_none();
+        #[cfg(not(windows))]
+        false
+    }
 
     /// Starts to measure, which makes Windows ask for administrator rights. Call it only after the
     /// user chose to see speeds per application. Returns at once.
@@ -97,11 +104,11 @@ impl AppTraffic {
                 state.status,
                 AppTrafficStatus::Asking | AppTrafficStatus::Measuring
             );
-            if idle && Self::SUPPORTED {
+            if idle && Self::supported() {
                 state.status = AppTrafficStatus::Asking;
             }
             // A thread from a moment ago may still be there. It notices the new view.
-            Self::SUPPORTED && !std::mem::replace(&mut state.working, true)
+            Self::supported() && !std::mem::replace(&mut state.working, true)
         };
         if start {
             #[cfg(windows)]
@@ -179,7 +186,7 @@ impl AppTraffic {
 
 /// Why there are no speeds until the user asks for them.
 fn off() -> Unavailable {
-    if AppTraffic::SUPPORTED {
+    if AppTraffic::supported() {
         Unavailable::new(UnavailableKind::PermissionDenied)
             .with_detail("Windows shares the traffic of each application only with administrators")
             .with_recovery("Choose to show speeds. Windows asks for your permission each time")

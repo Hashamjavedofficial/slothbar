@@ -37,7 +37,7 @@ flowchart LR
 | `bench` | `slothbar-bench`: repeatable measurements and leak checks | Be part of a release |
 | `application` | `slothbar`: connects everything | Contain business rules |
 
-Dependencies point towards `core`. Collector crates may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.
+Dependencies point towards `core`. Collector crates, `storage` and `platform` may use `native`, which depends on nothing here. Collector crates, `storage`, `platform` and view crates do not depend on each other, except that `ui` uses `widgets`, `theme` and the result types of `analytics`, and `usage` joins `storage`, `analytics` and `notifications`.
 
 System-specific code goes in a module inside the crate that needs it, such as `crates/platform/src/windows/`, behind `cfg`. There is no separate top-level `platform/` folder, because Cargo already keeps those modules apart.
 

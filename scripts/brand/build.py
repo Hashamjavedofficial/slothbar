@@ -14,7 +14,7 @@ from icons import ICONS, icon_svg
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-BRAND, TRAY, UI = ROOT / "assets/brand", ROOT / "assets/icons/tray", ROOT / "assets/icons/ui"
+BRAND, STORE, TRAY, UI = ROOT / "assets/brand", ROOT / "assets/brand/store", ROOT / "assets/icons/tray", ROOT / "assets/icons/ui"
 
 
 def render(jobs):
@@ -53,7 +53,7 @@ def scene(w, h, s, mx, my, wx, wy, ws, tag, tagsize):
 
 
 def main():
-    for d in (BRAND, TRAY, UI):
+    for d in (BRAND, STORE, TRAY, UI):
         d.mkdir(parents=True, exist_ok=True)
     light = M.mark()
     dark = M.mark(fur=M.MOSS)
@@ -95,6 +95,18 @@ def main():
     app.save(BRAND / "app-icon.png"); linux.save(BRAND / "linux.png")
     bn.convert("RGB").save(BRAND / "github-banner.png"); so.convert("RGB").save(BRAND / "social-preview.png")
     tl.save(BRAND / "tray-light.png"); td.save(BRAND / "tray-dark.png")
+
+    # The Microsoft Store package. A tile has room around the icon, and the other images have none.
+    names, jobs = [], []
+    for scale in (100, 200, 400):
+        names.append(f"Square150x150Logo.scale-{scale}.png"); jobs.append((M.svg(M.tile(inset=172)), 150 * scale // 100))
+        names.append(f"Square44x44Logo.scale-{scale}.png"); jobs.append((big, 44 * scale // 100))
+        names.append(f"StoreLogo.scale-{scale}.png"); jobs.append((big, 50 * scale // 100))
+    for n, im in zip(names, render(jobs)):
+        im.save(STORE / n)
+    for n in (16, 20, 24, 32, 48, 256):
+        for form in ("", "_altform-unplated", "_altform-lightunplated"):
+            ico[n].save(STORE / f"Square44x44Logo.targetsize-{n}{form}.png")
 
     names, jobs = [], []
     for theme in M.TRAY_COLOR:

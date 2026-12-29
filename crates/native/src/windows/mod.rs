@@ -6,6 +6,7 @@ pub mod elevation;
 pub mod gpu;
 pub mod memory;
 pub mod network;
+pub mod package;
 pub mod pipe;
 pub mod power;
 pub mod processes;
