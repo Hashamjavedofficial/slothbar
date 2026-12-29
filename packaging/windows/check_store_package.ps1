@@ -70,7 +70,9 @@ try {
         $script = "$work\inside.cmd"
         Set-Content $script -Encoding Ascii -Value @(
             "@`"$program`" $arguments > `"$result`" 2>&1", "@(echo %ERRORLEVEL%)> `"$result.code`"")
-        Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId SlothBar -Command cmd.exe -Args "/c `"$script`"" | Out-Null
+        # Without PreventBreakaway, a program that cmd starts would be outside the package.
+        Invoke-CommandInDesktopPackage -PackageFamilyName $family -AppId SlothBar -PreventBreakaway `
+            -Command cmd.exe -Args "/c `"$script`"" | Out-Null
         if (-not (Wait-For { (Test-Path "$result.code") -and (Get-Content "$result.code") })) { throw "$program did not end" }
         Get-Content $result | Out-Host
         [int](Get-Content "$result.code")

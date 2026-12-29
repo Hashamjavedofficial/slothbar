@@ -69,6 +69,7 @@ mod tests {
     #[test]
     #[ignore = "needs the installed package"]
     fn the_task_can_be_turned_on_and_off() {
+        slothbar_native::package::family_name().expect("runs inside the package");
         assert_eq!(
             StartupTask.state().expect("reads"),
             AutostartState::Disabled
