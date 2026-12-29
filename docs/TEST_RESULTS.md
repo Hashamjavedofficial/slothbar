@@ -870,7 +870,7 @@ A combination that another program holds has still been tried only under Wine.
 | Check | Result |
 |---|---|
 | Entries after the installation | Listed under installed apps with name, version, publisher and both uninstall commands. The link in the Start menu leads to the program, and no file is missing |
-| Network disconnected and connected again | "No monitored network adapter is connected" on the taskbar, then speeds again. About 2.6 seconds after the connection was back, during which the strips were gone, see below |
+| Network disconnected and connected again | "No monitored network adapter is connected" on the taskbar. The speeds were there again 2.6 seconds after the connection was seen, and the strips were gone in between, see below |
 | Start at sign-in, switched in Settings | Off removed the entry, on wrote the right command. That command, run by the script, showed the strips after 382 ms and no window |
 | List of child processes in the details | The test program and its one child process, the same two process IDs as in Windows |
 | Background use | 20.8 MB private working set, 25.4 MB private bytes |

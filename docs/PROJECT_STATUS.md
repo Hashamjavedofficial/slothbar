@@ -43,8 +43,8 @@ Updated: 28 December 2026. Version in development: 0.2.0, the first usable previ
 | One running copy. A second start opens the first one's window | Real | Windows: works on one computer. macOS: the Linux code, not run |
 | Showing a notification, used by data limit alerts | Real on Xfce | Windows: written, not run on Windows. macOS: written, never run |
 | Keyboard shortcuts that work in every program, chosen in Settings | Real on X11 with one window manager (Openbox). Not offered on Wayland | Windows: used on one Windows 11 computer. The message about keys that another program uses was seen only under Wine. macOS: missing |
-| Start at sign-in, with a switch in Settings | Tested | Written, not run |
-| [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer and ZIP: checked under Wine. macOS: never built |
+| Start at sign-in, with a switch in Settings | Tested | Windows: the switch and the command work on one Windows 11 computer, a real sign-in was not tried. macOS: written, not run |
+| [Packages](PACKAGING.md), unsigned | DEB installed and started on Ubuntu 24.04, AppImage started, RPM installed on Fedora 43 without its dependencies | Windows installer: installed, and installed over a running copy, on one Windows 11 computer. Windows ZIP and macOS disk image: [built and tried by GitHub](TEST_RESULTS.md#28-december-2026-packages-built-by-github), not by a person |
 
 ## What does not exist yet
 
