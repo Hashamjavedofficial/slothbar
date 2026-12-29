@@ -6,9 +6,10 @@
 |---|---|---|
 | [CI](../.github/workflows/ci.yml) | Pull requests, `main`, and Mondays for new advisories | Read the repository. No secrets |
 | [Packages](../.github/workflows/packages.yml) | By hand, and pull requests that change packaging | Read the repository, and keep [unsigned packages](PACKAGING.md) with the run for two weeks |
+| [Release](../.github/workflows/release.yml) | By hand, from a version tag | Create a draft release. Only its last job can write to the repository, and that job runs no code of the project |
 | [Dependabot](../.github/dependabot.yml) | Weekly | Open pull requests for crates and actions |
 
-Workflows use hosted runners, read-only tokens and actions pinned to a commit. Contributor code never runs with write access or secrets. Releases are not automated yet.
+Workflows use hosted runners, read-only tokens and actions pinned to a commit. Contributor code never runs with write access or secrets. A person publishes each draft release.
 
 ## Routine
 

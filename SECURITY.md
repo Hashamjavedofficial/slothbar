@@ -4,7 +4,7 @@
 
 Please use [private vulnerability reporting](https://github.com/Hashamjavedofficial/slothbar/security/advisories/new). Do not open a public issue. Include the version or commit, your operating system, and the steps to reproduce the problem. Never send passwords, tokens or network captures.
 
-Only the latest code on `main` is supported until the first release.
+Only the latest release and the latest code on `main` are supported.
 
 ## What SlothBar stores
 

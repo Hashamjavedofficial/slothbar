@@ -1,0 +1,72 @@
+name: Release
+
+# Run by hand from a version tag. It builds and tests the packages again, and then prepares a draft
+# release. A person looks at the draft and publishes it. See docs/RELEASE_CHECKLIST.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tag, version and notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: They belong together
+        run: |
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          # The owner approved write access for this version. Ask again before changing it.
+          [ "$version" = 0.2.0 ] || { echo "The owner has not approved this step for $version" >&2; exit 1; }
+          if [ "$GITHUB_REF" != "refs/tags/v$version" ]; then
+            echo "Start this from the tag v$version, not from $GITHUB_REF" >&2
+            exit 1
+          fi
+          grep --quiet "^## $version " CHANGELOG.md || { echo "The changelog has no date for $version" >&2; exit 1; }
+          if grep --quiet "Not published yet" "docs/releases/v$version.md"; then
+            echo "The release notes are still a draft" >&2
+            exit 1
+          fi
+
+  packages:
+    needs: check
+    uses: ./.github/workflows/packages.yml
+
+  draft:
+    name: Draft release
+    needs: packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Only this job can write, and it runs no code of the project.
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect the packages and compare them with their checksums
+        run: |
+          gh run download "$GITHUB_RUN_ID" --dir packages
+          mkdir files
+          for folder in packages/*/; do
+            (cd "$folder" && sha256sum --check --strict SHA256SUMS-*.txt)
+            cat "$folder"SHA256SUMS-*.txt >> files/SHA256SUMS
+            rm "$folder"SHA256SUMS-*.txt
+            mv "$folder"* files/
+          done
+          ls -l files
+      - name: Create the draft
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --draft --prerelease --verify-tag \
+            --title "SlothBar ${GITHUB_REF_NAME#v}" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
