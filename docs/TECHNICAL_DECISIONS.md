@@ -82,6 +82,14 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Seen on a real Windows 11 taskbar:** UI Automation reported Start, every application button, every notification icon and the clock, and the strip covered none of them. It looked like part of the taskbar. After an Explorer restart it came back without duplicates, but after 6.4 and 7.5 seconds instead of 5, because a new taskbar is visible about 5 seconds before UI Automation can describe it. If the new taskbar is exactly where the old one was, SlothBar now uses the old description at once, together with whatever is reported meanwhile. The price is that a control that moved during the restart can be covered for some seconds. With it, the strip was back after 0.4 seconds. Other edges have not been tried there.
 
+**Changed on 29 December 2026: the strips belong to their taskbar.** They are still our own top-level windows, but the taskbar is their owner. Windows 11 lifts its taskbar into a layer above every ordinary window while Start, Search or another panel is open, and only windows that belong to it go along. The [test on real Windows](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) showed three things that the code depends on:
+
+- Windows ignores a new owner without an error while the taskbar is lifted. SlothBar checks it and tries again.
+- An owner in another program joins the input of both threads, so a busy SlothBar could hold up a click on Start. SlothBar separates the input again right away.
+- Task View puts the taskbar in front of its own windows, and the order of windows in the higher layer cannot be read. SlothBar looks at what is visible in the middle of each strip instead.
+
+The price is that Windows closes the strips together with the taskbar when Explorer ends. SlothBar makes new ones, which takes 2 to 3 seconds.
+
 **Revisit:** if tests on real taskbars show that the strip falls behind the taskbar or lags visibly.
 
 ## 16. The strip is drawn in software, without egui (2026-12-27, decision D3, provisional)

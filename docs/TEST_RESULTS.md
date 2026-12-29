@@ -889,6 +889,24 @@ A combination that another program holds has still been tried only under Wine.
 - The content of the history after the update. The script compared only the size of the main file, which does not hold the newest records. The history was opened without a warning after an earlier end in the same run.
 - A real sign-out and sign-in, and another scale.
 
+**Thirteenth run, 29 December 2026,** on the same computer, after the owner reported that the metrics vanish with a click on Start.
+
+**Cause:** while Start, Search or another panel is open, Windows lifts its taskbar into a layer above all ordinary windows, also those that stay on top. The strips were still there, but covered. The taskbar can stay in that layer after the panel has closed, once for more than six minutes. A small test window that belonged to the taskbar was lifted with it.
+
+**Fix:** the strips now belong to their taskbar. Tried with the package that GitHub built from `880aef748`, beside the installed copy and with a clean profile:
+
+| Check | Result |
+|---|---|
+| Start by mouse and by key, Search, quick settings, calendar, hidden icons | The strips stayed in front |
+| Task View | Covered for about 0.2 seconds after it opens, and one strip once for 0.04 seconds after it closes. They came back by themselves |
+| SlothBar stopped for 4 seconds, then a click on Start, four times | Start opened after 2 to 22 ms, as fast as without. A test window that did not separate its input from the taskbar held Start up for 3.4 seconds after a click on it |
+| SlothBar started while Start is open | Covered until the taskbar came down, then in front after about 0.5 seconds. They stayed in front with the next two Starts |
+| Explorer restarted | The strips closed with the old taskbar. They were gone for about 2.8 seconds and came back once each, in the same places |
+| 25 seconds with an ordinary window in front | Same places, 0.21% of all processors, 33.3 MB private bytes after overlays had been open |
+| A metric clicked while Start is open | **Fault:** in the four clicks that were followed closely, the overlay closed again within 0.6 seconds three times, and was not seen once. With Start closed it opened and stayed. Before the fix the metrics were covered then and could not be clicked |
+
+**Not tested:** Windows 10, taskbars on other displays and edges while a panel is open there, and notifications that lift the taskbar.
+
 ## 27 December 2026, Windows taskbar strip and tray
 
 | Check | Result |
