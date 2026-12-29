@@ -28,7 +28,7 @@
 | "System" always means the light theme on Linux | It ignores a dark desktop | Ask the desktop portal |
 | Packages are unsigned | Windows and macOS warn or refuse at first | [An owner decision](PACKAGING.md#what-users-see-because-nothing-is-signed) |
 | Notifications on macOS have never run on a Mac | An alert may not appear, or may carry another program's name | Show them from the packaged application (phase 11) |
-| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges ran only with a stand-in. Notifications and starting at sign-in have not run on Windows | More tests on real Windows 11 |
+| The Windows strip was tested on one real Windows 11 computer, with the taskbar at the bottom | Other edges ran only with a stand-in. Notifications have not run on Windows, and a real sign-in was not tried | More tests on real Windows 11 |
 | After an Explorer restart the strip relies on what was on the taskbar before, until Windows describes the new one | A control that moved meanwhile can be covered for some seconds | None planned. The strip gives way as soon as Windows reports the control |
 | The first overlay after the start took 125 to 153 ms to open on Windows, and a second one 116 and 180 ms | Over the budget of 100 ms. Later ones took 41 to 84 ms | Preparing when the pointer reaches the strip did not change this on real Windows. Most of the time goes into creating the first window |
 | About 4 MB of private memory stay in use on Windows after the main window has closed | 35.4 MB, just over the budget of 35 MB in the background. The private working set, which Task Manager shows, is 30 MB | Measure again after the next change to the main window |
