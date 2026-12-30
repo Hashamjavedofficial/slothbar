@@ -72,8 +72,10 @@
 | Overlay sizes and pins from an imported settings file apply after a restart | Until then the overlays keep their own | Pass them to the open overlays |
 | On macOS an overlay redraws at most ten times a second while the main window is hidden | Scrolling is less smooth | Give each overlay its own drawing |
 
-## Accepted advisory
+## Accepted advisories
 
-[RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724) (medium) affects `zbus` before 6.9, which the Linux accessibility bridge brings in. Another program in the same desktop session could disconnect SlothBar's link to a screen reader until SlothBar restarts. It does not expose data, and Windows and macOS builds do not contain it.
+The Linux accessibility bridge, `accesskit_unix`, needs version 5 of `zbus`. That brings in `zvariant`, `zvariant_derive` and `zbus_names`, which have become a part of `zbus` 6 and get no updates of their own (RUSTSEC-2026-0370 to 0372). No weakness is known in the versions that SlothBar uses. The alternative is to remove screen reader support on Linux, which is worse. The three exceptions are in `deny.toml` and must go as soon as the bridge moves to `zbus` 6. Windows and macOS builds do not contain these crates.
 
-No release of `accesskit_unix` accepts the fixed version yet. The alternative is to remove screen reader support on Linux, which is worse. The same bridge brings in `zvariant`, `zvariant_derive` and `zbus_names`, which have become a part of `zbus` 6 and get no updates of their own (RUSTSEC-2026-0370 to 0372). The four exceptions are in `deny.toml` and must go as soon as an update is available.
+## Fixed after 0.2.0
+
+The Linux packages of 0.2.0 contain `zbus` 5.19.0 and 6.9.0, which have three known weaknesses: [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), [0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) and [0741](https://rustsec.org/advisories/RUSTSEC-2026-0741). Another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader until SlothBar restarts, or make it use much memory. They do not expose data. The next version has the fixes. Windows and macOS builds are not affected.

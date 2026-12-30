@@ -134,9 +134,9 @@ The price is that Windows closes the strips together with the taskbar when Explo
 
 ## 23. Our own tray and menu bar code on Linux and macOS (2026-12-27)
 
-**Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6.9, and calls AppKit through `objc2`.
+**Why:** the common `tray-icon` crate needs GTK 3 and libappindicator on Linux, which would add another interface toolkit and its memory. On macOS its icon does not react to VoiceOver's press action unless a menu opens on the left click. SlothBar speaks the StatusNotifierItem and menu protocols through `zbus` 6, and calls AppKit through `objc2`.
 
-**Price:** about 1,400 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to 6.9.
+**Price:** about 1,400 lines to maintain, and a second version of `zbus` until the accessibility bridge moves to it.
 
 **Revisit:** if a panel needs the older XEmbed icons.
 
