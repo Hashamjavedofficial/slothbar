@@ -8,7 +8,9 @@ Seen in pictures from the Windows 11 laptop: a red line, 1 pixel high and 21 wid
 
 A new test for Windows compares the content of such a window with its outline. Under Wine 9 it fails without the change, by one row, and passes with it.
 
-**Not tested yet:** how the edges look on real Windows now, and with them the thin frame that Windows 11 draws around the window.
+**Windows Server 2025**, a machine of GitHub at 100% scale. Without the change, the content of an overlay begins one row below the window's outline, a second, fainter frame shows around it, and its own line at the bottom is missing. With the change, content and outline are the same, and the overlay has one line on every side. The application itself gave the same result, also after dragging the upper edge by 40 pixels, which moved only that edge. The red line did not show there even without the change, so its absence proves nothing on that machine.
+
+**Not tested yet:** the laptop with Windows 11 on which the red line was seen.
 
 ## 28 December 2026, packages built by GitHub
 
