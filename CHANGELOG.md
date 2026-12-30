@@ -4,7 +4,9 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
-Nothing yet.
+### Security
+
+- On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).
 
 ## 0.2.0 (30 December 2026)
 
