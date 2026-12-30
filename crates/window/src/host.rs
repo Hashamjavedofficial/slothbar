@@ -17,7 +17,7 @@ use egui_winit::accesskit_winit;
 use softbuffer::Surface;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::error::EventLoopError;
+use winit::error::{EventLoopError, OsError};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy, OwnedDisplayHandle,
@@ -127,7 +127,7 @@ impl ApplicationHandler<UserEvent> for Preparation {
             .with_transparent(true)
             .with_taskbar(false);
         let context = Context::default();
-        match egui_winit::create_window(&context, event_loop, &builder) {
+        match create_window(&context, event_loop, &builder) {
             Ok(window) => {
                 let id = ViewportId::ROOT;
                 egui_winit::State::new(context, id, event_loop, None, None, None).init_accesskit(
@@ -549,11 +549,7 @@ impl<P: Program> Host<P> {
         // Screen readers have to be connected before a window is visible.
         step("the content is laid out");
         let builder = viewport.builder.clone().with_visible(false);
-        let window = Arc::new(egui_winit::create_window(
-            &self.context,
-            event_loop,
-            &builder,
-        )?);
+        let window = Arc::new(create_window(&self.context, event_loop, &builder)?);
         #[cfg(windows)]
         if id == ViewportId::ROOT {
             show_icon(&window);
@@ -734,6 +730,24 @@ const fn is_wayland(_: &ActiveEventLoop) -> bool {
     false
 }
 
+fn create_window(
+    context: &Context,
+    event_loop: &ActiveEventLoop,
+    builder: &ViewportBuilder,
+) -> Result<Window, OsError> {
+    let window = egui_winit::create_window(context, event_loop, builder)?;
+    #[cfg(windows)]
+    if builder.decorations == Some(false) {
+        use winit::platform::windows::WindowExtWindows;
+
+        // `egui_winit` asks for a shadow. For that, `winit` moves the content down by one row,
+        // which hides its last row and shows a piece of the title bar with its red close button
+        // above the first one.
+        window.set_undecorated_shadow(false);
+    }
+    Ok(window)
+}
+
 /// Gives a window the icon of the program file. Windows shows a generic one otherwise.
 #[cfg(windows)]
 fn show_icon(window: &Window) {
@@ -745,5 +759,44 @@ fn show_icon(window: &Window) {
     if let Ok(icon) = Icon::from_resource(1, None) {
         window.set_window_icon(Some(icon.clone()));
         window.set_taskbar_icon(Some(icon));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+
+    #[derive(Default)]
+    struct Measured(Option<Window>);
+
+    impl ApplicationHandler<UserEvent> for Measured {
+        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+            let builder = ViewportBuilder::default()
+                .with_visible(false)
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_inner_size([300.0, 200.0]);
+            self.0 = create_window(&Context::default(), event_loop, &builder).ok();
+            event_loop.exit();
+        }
+
+        fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+    }
+
+    #[test]
+    fn nothing_of_the_system_shows_around_a_window_without_decorations() {
+        let mut event_loop = EventLoop::with_user_event()
+            .with_any_thread(true)
+            .build()
+            .expect("an event loop");
+        let mut measured = Measured::default();
+        event_loop.run_app_on_demand(&mut measured).expect("a run");
+        let window = measured.0.expect("a window");
+        assert_eq!(
+            window.inner_position().expect("a position"),
+            window.outer_position().expect("a position")
+        );
+        assert_eq!(window.inner_size(), window.outer_size());
     }
 }

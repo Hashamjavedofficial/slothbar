@@ -2,6 +2,14 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 30 December 2026, red line at the top of overlays on Windows
+
+Seen in pictures from the Windows 11 laptop: a red line, 1 pixel high and 21 wide, above the X of every overlay. `winit` moves the content of a window without decorations down by one row to get a shadow from Windows. The free row shows a piece of Windows' own title bar with its close button, and the last row of the overlay is cut off. The same pictures show that too. SlothBar no longer asks for that shadow, which was hardly visible.
+
+A new test for Windows compares the content of such a window with its outline. Under Wine 9 it fails without the change, by one row, and passes with it.
+
+**Not tested yet:** how the edges look on real Windows now, and with them the thin frame that Windows 11 draws around the window.
+
 ## 28 December 2026, packages built by GitHub
 
 The Packages workflow ran for the first time, on commit `d25dd2b`. All packages are unsigned.
