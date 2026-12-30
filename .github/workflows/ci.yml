@@ -19,11 +19,19 @@ jobs:
       - name: With the change
         shell: pwsh
         run: |
+          if (-not (Select-String -Path crates/window/src/host.rs -SimpleMatch 'set_undecorated_shadow(false)')) { throw 'the change is not in this version' }
           cargo build --release -p slothbar-ui --example overlays --locked
           ./edges.ps1
+      - name: The application, like on a PC
+        shell: powershell
+        run: |
+          cargo build --release --bin slothbar --locked
+          ./test-edges.ps1 -Exe (Resolve-Path target/release/slothbar.exe).Path
+          Get-ChildItem results-9-*/*.png | ForEach-Object { "PICTURE $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
       - name: Without the change
         shell: pwsh
         run: |
+          if (-not (Select-String -Path crates/window/src/host.rs -SimpleMatch 'set_undecorated_shadow(false)')) { throw 'nothing to undo' }
           (Get-Content crates/window/src/host.rs) -replace 'set_undecorated_shadow\(false\)', 'set_undecorated_shadow(true)' | Set-Content crates/window/src/host.rs
           cargo build --release -p slothbar-ui --example overlays --locked
           ./edges.ps1
