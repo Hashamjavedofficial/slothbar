@@ -1,7 +1,7 @@
 //! Speeds per application, measured by a helper with administrator rights.
 //!
-//! The helper runs only while an [`AppTrafficView`] exists, and Windows asks the user each time it
-//! starts. Without it, SlothBar counts connections and says why there are no speeds.
+//! The helper runs only while an [`AppTrafficView`] exists, and Windows asks the user each
+//! time it starts. Without it, SlothBar counts connections and says why there are no speeds.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -189,7 +189,7 @@ fn off() -> Unavailable {
     if AppTraffic::supported() {
         Unavailable::new(UnavailableKind::PermissionDenied)
             .with_detail("Windows shares the traffic of each application only with administrators")
-            .with_recovery("Choose to show speeds. Windows asks for your permission each time")
+            .with_recovery("Choose to show speeds. Windows asks for your permission")
     } else {
         Unavailable::new(UnavailableKind::Unsupported)
             .with_detail("This version cannot measure the traffic of each application here")

@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Changed
+
+- The network overlay has a clear button for the use per application. One permission from Windows now lasts until SlothBar quits, so the speeds and totals are there each time the overlay opens. Before, they ended when the overlay closed.
+
 ### Security
 
 - On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).
