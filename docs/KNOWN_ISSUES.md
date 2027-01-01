@@ -79,3 +79,5 @@ The Linux accessibility bridge, `accesskit_unix`, needs version 5 of `zbus`. Tha
 ## Fixed after 0.2.0
 
 The Linux packages of 0.2.0 contain `zbus` 5.19.0 and 6.9.0, which have three known weaknesses: [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724), [0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) and [0741](https://rustsec.org/advisories/RUSTSEC-2026-0741). Another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader until SlothBar restarts, or make it use much memory. They do not expose data. The next version has the fixes. Windows and macOS builds are not affected.
+
+The same versions of `zbus` also have [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752), a deadlock in programs that add or remove objects on the bus while they answer a call. The tray icon of SlothBar does not do that, and a look at the code of the accessibility bridge found no such place either. The next version has the fix anyway.
