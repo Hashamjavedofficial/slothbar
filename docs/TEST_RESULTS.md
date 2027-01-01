@@ -15,6 +15,18 @@ The application itself on Linux, on a virtual display with a window manager, use
 | **End now** in the disk overlay | Ended. For one measurement, the shell that had started the program showed what it wrote last |
 | Today's total with tracking on | Shown, and **By program** beside it |
 
+The same on Windows Server 2025, a machine of GitHub, with three programs made the same way, and Notepad:
+
+| Check | Result |
+|---|---|
+| **Close program** for the program that closes when asked | It was asked once and was gone at once |
+| The same for the program that refuses | It was asked once. After 5 seconds the overlay offered to end it, and **End now** did |
+| The same for Notepad with text that was not saved | Notepad came to the front and asked whether to save. Nothing was lost |
+| Windows Explorer | It has no cross |
+| The disk overlay | The writing program came first. **End now** ended it |
+
+**Not tested:** a program that runs as administrator, apps from the Microsoft Store, and closing programs on a Mac.
+
 ## 1 January 2027, disk use per program
 
 On Linux, in a debug build of the application with tracking on.
