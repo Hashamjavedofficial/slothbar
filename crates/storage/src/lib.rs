@@ -16,7 +16,7 @@ use thiserror::Error;
 pub use history::{History, MetricKey, Span, SpanKind, TrafficMinute};
 pub use location::{create_data_directory, data_directory};
 pub use maintenance::{DeleteScope, DeletionPreview, StorageSize};
-pub use query::{MetricPoint, Source, TrafficPoint, TrafficTotal};
+pub use query::{MetricPoint, ProgramDisk, Source, TrafficPoint, TrafficTotal};
 pub use recorder::{Recorder, RecorderOptions, SessionTraffic};
 pub use recovery::Recovery;
 pub use settings_file::{load_settings, save_settings};

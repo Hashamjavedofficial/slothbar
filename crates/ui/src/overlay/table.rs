@@ -1417,6 +1417,8 @@ mod tests {
             threads: Reading::unsupported(),
             disk_read: Reading::unsupported(),
             disk_write: Reading::unsupported(),
+            disk_read_total: Reading::unsupported(),
+            disk_write_total: Reading::unsupported(),
             gpu: Reading::unsupported(),
             network: Reading::unsupported(),
         }

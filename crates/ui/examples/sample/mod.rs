@@ -410,6 +410,8 @@ fn processes(seconds: f64) -> (ProcessTable, ProcessGpuTable, ProcessNetworkTabl
             threads: Reading::Available(8 + (load.memory_mib / 12) as u32),
             disk_read_rate: Reading::Available(vary(load.cpu * 40_000.0)),
             disk_write_rate: Reading::Available(vary(load.cpu * 16_000.0)),
+            disk_read_total: Reading::Available((load.cpu * 90.0) as u64 * MIB),
+            disk_write_total: Reading::Available((load.cpu * 36.0) as u64 * MIB),
         });
         if load.gpu > 0.0 {
             gpu.entries.push(ProcessGpu {

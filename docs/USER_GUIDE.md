@@ -66,6 +66,12 @@ Windows itself, the taskbar and SlothBar cannot be ended here. A program that ru
 
 Click a program in an overlay, or choose **Inspect** in the main window under **Applications**. You see everything SlothBar can measure about it on one time axis, and all of its processes. Click a moment in the graphs to see what was running then.
 
+## What each program reads and writes
+
+Open **Hardware > Disks** in the main window. **Now** lists the programs that are using files at this moment.
+
+Choose **Start tracking** to also see totals for today, this week, this month and this year. SlothBar then saves the names of programs and how much they read and wrote, on your computer only. It counts from that moment on, and only while SlothBar is running. **Stop tracking** ends it, and you can delete the totals under **Settings > Privacy and history**. [What the numbers mean](MEASUREMENTS.md#disks).
+
 ## The main window
 
 | Page | What it shows |
@@ -116,6 +122,7 @@ You can also write a plan into `settings.toml` in the [data folder](../README.md
 application_history = false      # true saves which applications were busy
 
 [usage]
+record_disk_use = false          # true saves what each program reads and writes
 time_zone = "Europe/Berlin"      # left out: the system's time zone
 
 [usage.reports]
@@ -153,6 +160,7 @@ limits = { combined = 200000000000 }    # also: download, upload
 | `slothbar-cli sample cpu memory network` | Takes one measurement |
 | `slothbar-cli stream network --count 5` | Prints one line per measurement |
 | `slothbar-cli usage` | Shows your data use and plans |
+| `slothbar-cli disk-usage 2026-12-01 2026-12-31` | Shows what each program read and wrote. Needs tracking |
 | `slothbar-cli report 2026-12-01 2026-12-31 > december.csv` | Saves a report. The **Reports** page can also save a PDF |
 | `slothbar-cli history` | Checks the saved history and shows its size |
 | `slothbar-cli quality` | Checks the internet connection. **Contacts other computers** |

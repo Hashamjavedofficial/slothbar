@@ -30,6 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let options = RecorderOptions {
         retention: Retention::default(),
         applications: true,
+        disk_use: true,
     };
     let mut recorder =
         Recorder::with_options(History::open(&path)?, SessionId(1), options, || None);

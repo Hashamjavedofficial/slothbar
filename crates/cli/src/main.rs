@@ -81,6 +81,13 @@ enum Command {
     },
     /// Show recorded data usage and the state of your data plans.
     Usage,
+    /// Show what each program read from and wrote to disks. SlothBar must be set to track this.
+    DiskUsage {
+        /// The first day, such as 2027-01-01. Today if not given.
+        from: Option<Date>,
+        /// The last day. Today if not given.
+        to: Option<Date>,
+    },
     /// Print a usage report with one entry per day.
     Report {
         /// The first day, such as 2027-01-01.
@@ -210,7 +217,7 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
 fn run(command: Command) -> Result<(), Box<dyn Error>> {
     if matches!(
         command,
-        Command::Usage | Command::Report { .. } | Command::History
+        Command::Usage | Command::DiskUsage { .. } | Command::Report { .. } | Command::History
     ) {
         return run_history(&command);
     }
@@ -238,6 +245,16 @@ fn run_history(command: &Command) -> Result<(), Box<dyn Error>> {
                 .ok_or("the last day is before the first")?;
             let report = queries.report("All adapters", &PlanScope::Automatic, period, now)?;
             output.write_all(&report.export((*format).into(), settings.units))?;
+        }
+        Command::DiskUsage { from, to } => {
+            let today = queries.calendar().day_of(now);
+            let to = to.unwrap_or(today);
+            let period = queries
+                .calendar()
+                .days(from.unwrap_or(to), to)
+                .ok_or("the last day is before the first")?;
+            let used = queries.disk_use(period.range)?;
+            writeln!(output, "{}", serde_json::to_string_pretty(&used)?)?;
         }
         Command::History => {
             queries.history().check()?;
@@ -436,7 +453,7 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
                 printed += 1;
             }
         }
-        Command::Usage | Command::Report { .. } | Command::History => {}
+        Command::Usage | Command::DiskUsage { .. } | Command::Report { .. } | Command::History => {}
     }
     Ok(())
 }

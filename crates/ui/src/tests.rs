@@ -977,3 +977,47 @@ fn nothing_is_cut_off_at_the_right_edge_of_a_narrow_window() {
         }
     }
 }
+
+#[test]
+fn tracking_of_disk_use_starts_with_one_click_and_shows_totals() {
+    let mut harness = open(Page::Dashboard(Tab::Hardware));
+    harness.set_size(egui::vec2(SIZE[0], 1_600.0));
+    harness.get_by_role_and_label(Role::Tab, "Disks").click();
+    harness.run();
+    // The list of the moment needs no consent.
+    assert!(
+        harness
+            .state()
+            .window
+            .questions(&Settings::default())
+            .is_empty()
+    );
+    assert!(words(&harness).contains("Write 2.0 kB/s"));
+    assert!(harness.query_by_label("Stop tracking").is_none());
+    click(&mut harness, "Start tracking");
+    let [Action::Change(settings)] = harness.state().actions.as_slice() else {
+        panic!("{:?}", harness.state().actions);
+    };
+    assert!(settings.usage.record_disk_use);
+    harness.state_mut().settings = (**settings).clone();
+    harness.state_mut().actions.clear();
+
+    click(&mut harness, "Disk use of programs: This month");
+    assert_eq!(
+        harness.state().window.questions(&Settings::default()),
+        [Question::DiskUse(Cycle::Month { day: 1 })]
+    );
+    harness.run();
+    let words = words(&harness);
+    assert!(
+        words.contains("Read 9.0 GB, Written 2.0 GB, Total 11.0 GB"),
+        "{words}"
+    );
+    assert!(words.contains("Recorded for 3 h 12 min"), "{words}");
+    assert!(harness.query_by_label("Start tracking").is_none());
+    click(&mut harness, "Stop tracking");
+    assert!(matches!(
+        harness.state().actions.as_slice(),
+        [Action::Change(settings)] if !settings.usage.record_disk_use
+    ));
+}

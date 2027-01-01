@@ -94,6 +94,8 @@ impl Source {
                 threads: Reading::Available(entry.threads),
                 disk_read_rate: rates.read,
                 disk_write_rate: rates.written,
+                disk_read_total: Reading::Available(entry.read_bytes),
+                disk_write_total: Reading::Available(entry.written_bytes),
             });
         });
         self.tracker.finish();

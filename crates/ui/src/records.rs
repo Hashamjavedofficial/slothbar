@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use slothbar_analytics::TimeRange;
 use slothbar_analytics::calendar::Period;
 use slothbar_analytics::usage::RangeUsage;
-use slothbar_analytics::view::{ConnectionHistory, PastActivity};
+use slothbar_analytics::view::{ConnectionHistory, DiskUse, PastActivity};
 use slothbar_core::speed::SpeedTestResult;
 use slothbar_core::usage::{Cycle, PlanScope};
 
@@ -39,6 +39,8 @@ pub enum Question {
     Activity(i64),
     /// The speed tests of the last [`SPEED_TEST_DAYS`] days.
     SpeedTests,
+    /// What programs read from and wrote to disks in the current period of this length.
+    DiskUse(Cycle),
     /// How much would be deleted.
     Deletion(Forget),
 }
@@ -54,6 +56,8 @@ pub enum Reply {
     Activity(PastActivity),
     /// To [`Question::SpeedTests`], oldest first.
     SpeedTests(Vec<SpeedTestResult>),
+    /// To [`Question::DiskUse`].
+    DiskUse(DiskUse),
     /// To [`Question::Deletion`].
     Deletion(Deletion),
 }
@@ -73,7 +77,7 @@ pub struct Periods {
 /// A part of the saved history that the user can delete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Forget {
-    /// Which applications were running, and nothing else.
+    /// Which applications were running and what they read and wrote, and nothing else.
     Applications,
     /// All of it.
     Everything,
@@ -128,6 +132,16 @@ impl Answers {
     pub fn usage(&self, question: &Question) -> Option<Result<&Periods, &str>> {
         match self.get(question)? {
             Ok(Reply::Usage(periods)) => Some(Ok(periods)),
+            Ok(_) => None,
+            Err(error) => Some(Err(error)),
+        }
+    }
+
+    /// What programs read and wrote in the period that `question` is about.
+    #[must_use]
+    pub fn disk_use(&self, question: &Question) -> Option<Result<&DiskUse, &str>> {
+        match self.get(question)? {
+            Ok(Reply::DiskUse(used)) => Some(Ok(used)),
             Ok(_) => None,
             Err(error) => Some(Err(error)),
         }

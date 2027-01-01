@@ -121,6 +121,8 @@ pub(crate) fn applications(sample: &ActivitySample) -> Vec<Application> {
                 threads: Reading::unsupported(),
                 disk_read_rate: known(row.disk_read_rate),
                 disk_write_rate: known(row.disk_write_rate),
+                disk_read_total: Reading::from_option(None),
+                disk_write_total: Reading::from_option(None),
             })
             .collect(),
     };

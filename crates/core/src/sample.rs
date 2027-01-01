@@ -581,6 +581,13 @@ pub struct ProcessSample {
     pub disk_read_rate: Reading<f64>,
     /// Bytes per second written, counted like `disk_read_rate`.
     pub disk_write_rate: Reading<f64>,
+    /// Bytes read since the process started, counted like `disk_read_rate`. On Linux, this can
+    /// include programs that it started and that ended before they were measured.
+    #[serde(default)]
+    pub disk_read_total: Reading<u64>,
+    /// Bytes written since the process started, counted like `disk_read_total`.
+    #[serde(default)]
+    pub disk_write_total: Reading<u64>,
 }
 
 /// What a process does within a multi-process application such as a browser or code editor.
