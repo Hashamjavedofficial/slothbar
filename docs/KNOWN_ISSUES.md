@@ -44,6 +44,8 @@
 | A data limit alert can appear twice on Windows | Only if the shell takes more than five seconds to accept it, because SlothBar then tries again | Accepted. A lost alert would be worse |
 | PDF reports cannot show every script | Characters outside Western European languages in adapter and plan names become "?" | Embed a font if users need it. CSV and JSON are not affected |
 | Application history keeps the 24 busiest applications of each minute | Quiet applications are missing. The number left out is saved | By design, to limit size |
+| Disk use per program on Windows counts all files, including network drives and data that never reaches the disk | The totals can be higher than what the disk did | Exact figures need administrator rights |
+| Disk use per program is not counted for programs that start and end within a few seconds | Short commands and the last seconds of a program are missing from the totals on Windows. On Linux they count for the program that started them | By design. Seeing every start needs administrator rights |
 | Traffic measured while the clock is wrong is saved under the wrong date | It counts towards the wrong day or billing period | There is no reliable way to find the right date later. Deleting all history removes it |
 | After a break of more than three days, old traffic and metrics are kept until the third day of use | They stay a little longer than chosen, and for good if every break is longer than 60 days | By design, so that a wrong clock deletes nothing. Application history goes on time |
 | A clock that is years ahead on three days of use in a row is trusted | Old history expires too early. Application history goes within an hour of recording | There is no reliable way to tell this from a real change |

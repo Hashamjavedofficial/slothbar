@@ -2,6 +2,18 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 1 January 2027, disk use per program
+
+On Linux, in a debug build of the application with tracking on.
+
+| Check | Result |
+|---|---|
+| A program wrote 200,000,000 bytes in 40 steps and then ended | 200,376,320 bytes saved for it. Linux counts whole blocks of 4,096 bytes |
+| Eight copies of 20 MB, each ending within a second or two | One was seen and counted for `cp`. The others were counted for the shell that had started them |
+| The list under **Now** while one program was writing | The same speed as the disk itself, 5.7 MB/s |
+
+The Windows version was only built, and tested without real Windows. Its totals have not been compared with known amounts there.
+
 ## 28 December 2026, packages built by GitHub
 
 The Packages workflow ran for the first time, on commit `d25dd2b`. All packages are unsigned.

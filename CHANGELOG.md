@@ -4,6 +4,15 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Added
+
+- **Hardware > Disks** lists what each program reads and writes now. Choose **Start tracking** to see totals for today, this week, this month and this year. Tracking is off at first, because it saves the names of programs. `slothbar-cli disk-usage` prints the same totals.
+
+### Fixed
+
+- On Linux, a program such as a terminal also showed the disk use of programs that it had started and that had ended.
+- The sizes under **Hardware > Disks > Space** no longer cover the percentage.
+
 ### Security
 
 - On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).

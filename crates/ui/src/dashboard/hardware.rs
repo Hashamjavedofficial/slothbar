@@ -279,7 +279,17 @@ fn meters(
 ) {
     const MIN_WIDTH: f32 = 150.0;
     let gap = space::XL;
-    let columns = ((ui.available_width() + gap) / (MIN_WIDTH + gap))
+    // The name, the note and the figure share a line, and must not overlap.
+    let needed = all
+        .iter()
+        .map(|(name, _, note)| {
+            let line = format!("{name} {note} No reading ");
+            let font = data_font(text::TABLE);
+            let ink = view.palette.text;
+            ui.painter().layout_no_wrap(line, font, ink).size().x
+        })
+        .fold(MIN_WIDTH, f32::max);
+    let columns = ((ui.available_width() + gap) / (needed + gap))
         .floor()
         .max(1.0);
     let width = ((ui.available_width() + gap) / columns - gap).floor();
@@ -522,21 +532,20 @@ fn disks(ui: &mut Ui, view: &View<'_>, state: &mut Programs, actions: &mut Vec<A
         "storage space",
         &view.snapshot.storage_capacity.reading,
         |ui, view, sample| {
-            for volume in sample.volumes.iter().filter(|volume| volume.total > 0) {
-                let used = volume.total.saturating_sub(volume.available);
-                let share = (used as f64 / volume.total as f64 * 100.0) as f32;
-                let note = format!(
-                    "{} free of {}",
-                    units.bytes(volume.available),
-                    units.bytes(volume.total)
-                );
-                meters(
-                    ui,
-                    view,
-                    palette.disk,
-                    &[(volume.mount.clone(), Some(share), note)],
-                );
-            }
+            let volumes = sample.volumes.iter().filter(|volume| volume.total > 0);
+            let all: Vec<_> = volumes
+                .map(|volume| {
+                    let used = volume.total.saturating_sub(volume.available);
+                    let share = (used as f64 / volume.total as f64 * 100.0) as f32;
+                    let note = format!(
+                        "{} free of {}",
+                        units.bytes(volume.available),
+                        units.bytes(volume.total)
+                    );
+                    (volume.mount.clone(), Some(share), note)
+                })
+                .collect();
+            meters(ui, view, palette.disk, &all);
         },
     );
 }
