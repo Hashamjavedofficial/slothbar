@@ -6,7 +6,7 @@ use slothbar_core::sample::{ProcessKey, ProcessSample, ProcessTable};
 use slothbar_core::units::bytes_per_second;
 use slothbar_core::{Payload, Timestamp, Update};
 
-use super::{MAX_PENDING, MAX_PLAUSIBLE_RATE};
+use super::{MAX_GAP, MAX_PENDING, MAX_PLAUSIBLE_RATE};
 use crate::history::ProgramUse;
 use crate::query::QUARTER;
 
@@ -40,6 +40,13 @@ impl Programs {
     }
 
     fn add(&mut self, at: Timestamp, table: &ProcessTable) {
+        // Measuring was paused, or the computer slept. Nobody knows when the bytes in between moved.
+        if self
+            .sampled
+            .is_some_and(|before| at.elapsed_since(before) > MAX_GAP)
+        {
+            self.pause();
+        }
         let before = self.sampled.replace(at);
         let mut previous = std::mem::take(&mut self.previous);
         self.previous.reserve(table.processes.len());
@@ -270,6 +277,27 @@ mod tests {
     }
 
     #[test]
+    fn what_happens_while_measuring_is_paused_does_not_count() {
+        let mut recorder = recorder(History::in_memory().expect("opens"));
+        // Two samples, an hour without any, and two more. A program started in that hour.
+        for (second, read) in [(1_000, 0), (1_002, 5), (4_602, 9_000), (4_604, 9_003)] {
+            let editor = (1, 10, "editor", Some((read, 0)));
+            let backup = (2, 2_000, "backup", Some((700, 0)));
+            let running = [editor, backup];
+            let listed = if second < 2_000 {
+                &running[..1]
+            } else {
+                &running[..]
+            };
+            recorder
+                .observe(&processes(second, listed))
+                .expect("records");
+        }
+        recorder.flush().expect("writes");
+        assert_eq!(all(&recorder), [entry("editor", 8, 0)]);
+    }
+
+    #[test]
     fn a_failed_write_is_repeated_and_nothing_counts_twice() {
         let mut recorder = recorder(History::in_memory().expect("opens"));
         let deny = |recorder: &Recorder, deny: &str| {
@@ -381,7 +409,7 @@ mod tests {
         recorder
             .delete(&DeleteScope::Before(1_800_000))
             .expect("deletes");
-        assert_eq!(all(&recorder), [entry("secret-program", 900, 0)]);
+        assert_eq!(all(&recorder), [entry("secret-program", 99, 0)]);
         recorder
             .delete(&DeleteScope::Applications)
             .expect("deletes");
