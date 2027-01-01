@@ -12,6 +12,7 @@ use slothbar_theme::tokens::{icon as icon_size, space, stroke, text};
 use slothbar_theme::{Icon, Metric, data_font, data_strong, hang_line, icon, ui_font, ui_medium};
 
 use super::content::{Content, Detail, Headline, columns, explain, rate_headlines};
+use super::ending::{self, EndQuestion};
 use super::graph::{Graph, Line, Series, graph, range_buttons, resample, round_up};
 use super::paint::{Canvas, Level, Notice, age_text, duration_text, memory_text};
 use super::table::{TableView, Totals, table};
@@ -81,7 +82,8 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
         detail(canvas, &content.detail, shared);
     }
     let foot = canvas.rect.bottom() - FOOTER_HEIGHT;
-    let footer = applications(window, canvas, foot, &content, shared);
+    let list_end = ending::show(window, canvas, foot, shared);
+    let footer = applications(window, canvas, list_end, &content, shared);
     draw_footer(canvas, foot, &footer, &content, inputs);
 }
 
@@ -1234,9 +1236,18 @@ fn applications(
                 _ => "No applications",
             },
             processes: false,
+            // What ran earlier may be gone, and its process ids can be in use again.
+            may_end: if window.cursor.is_none() {
+                inputs.may_end
+            } else {
+                &|_, _| false
+            },
         },
     );
     shared.inspect = output.open.or(shared.inspect);
+    if let Some(row) = output.end {
+        window.question = EndQuestion::new(row, shared);
+    }
     footer
 }
 

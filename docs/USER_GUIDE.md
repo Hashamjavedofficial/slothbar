@@ -43,10 +43,24 @@ Click a number to open its overlay: a graph, the most important facts, and the p
 | Find a program | Type its name in the search field |
 | Sort | Click the title of a column |
 | See the processes of a program | Click the arrow beside its name |
+| Close a program | Point at it and click the cross at the end of its name, or right-click it. [More](#closing-a-program) |
 | Keep the overlay open | Click the pin. Otherwise it closes when you click elsewhere |
 | Close it | Press Escape or click the cross |
 
 **Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper, each time it starts. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
+
+## Closing a program
+
+Point at a program in an overlay and click the cross beside its name. You can also right-click it, or select it with the arrow keys and press Delete. SlothBar asks before anything happens:
+
+| Choice | What it does |
+|---|---|
+| **Close program** | Asks the program to close, like its own close button. It can save first, or ask you whether to |
+| **End now** | Stops the program and all of its processes at once. What was not saved is lost |
+
+Some programs only hide when they are asked to close. SlothBar then says that the program is still running, and you can end it. To end one process of a program, click the arrow beside the program first.
+
+Windows itself, the taskbar and SlothBar cannot be ended here. A program that runs as administrator or belongs to another user cannot be ended either, because SlothBar does not ask for more rights.
 
 ## One program in detail
 

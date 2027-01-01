@@ -10,6 +10,7 @@ use slothbar_core::overlay::{OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
 use slothbar_network::{AppTraffic, AppTrafficStatus, AppTrafficView};
 use slothbar_platform::geometry::place_overlay;
+use slothbar_platform::programs;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::Page;
 use slothbar_ui::dashboard::Tab;
@@ -168,6 +169,7 @@ impl Surfaces {
                 usage: &data_usage(view.as_deref()),
                 speed_test: &background.speed_test(),
                 app_speeds: app_speeds(&background.app_traffic().status()),
+                may_end: &programs::may_end,
             },
         );
         self.release_unused();
@@ -204,6 +206,13 @@ impl Surfaces {
                 Action::ShowAppSpeeds => {
                     self.app_speeds = Some(background.app_traffic().show());
                     context.request_repaint();
+                }
+                Action::EndProgram(request) => {
+                    if let Err(why) = programs::end(&request) {
+                        tracing::info!(how = ?request.how, ?why, "a program was not ended");
+                        self.overlays.refuse_end(&request, &why);
+                        context.request_repaint();
+                    }
                 }
                 Action::HideAppSpeeds => self.app_speeds = None,
                 Action::ChooseAdapter | Action::SetUpSpeedTest => {

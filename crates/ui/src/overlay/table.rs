@@ -12,6 +12,7 @@ use egui::{
 use slothbar_core::Reading;
 use slothbar_core::applications::{Application, Member, Usage};
 use slothbar_core::apps::AppCatalog;
+use slothbar_core::ending::MayEnd;
 use slothbar_core::overlay::AppColumn;
 use slothbar_core::sample::{GpuEngineKind, ProcessKey, ProcessRole};
 use slothbar_core::units::UnitFormat;
@@ -23,6 +24,7 @@ use super::paint::{Canvas, letter_tile, memory_text};
 
 const HEADER_HEIGHT: f32 = 24.0;
 const SEARCH_HEIGHT: f32 = 26.0;
+const END_BUTTON: f32 = 22.0;
 
 /// Applications that are known by name in the operating system's catalog.
 #[derive(Default)]
@@ -341,6 +343,12 @@ fn app_item(app: &Application) -> Item<'_> {
     }
 }
 
+/// Moves the keyboard focus to the table.
+pub(crate) fn focus_table(ui: &egui::Ui) {
+    let id = ui.scope_id().with("application-table");
+    ui.memory_mut(|memory| memory.request_focus(id));
+}
+
 /// Which row is meant, independent of its position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct RowId {
@@ -361,6 +369,8 @@ struct Row {
 pub(crate) struct TableOutput {
     /// The application to inspect.
     pub open: Option<ProcessKey>,
+    /// The application or process to close, after a question.
+    pub end: Option<RowId>,
     pub sort_changed: bool,
 }
 
@@ -586,6 +596,18 @@ pub(crate) struct TableView<'a> {
     /// The rows are processes of one application: they have no icons, no search and nothing
     /// to open.
     pub processes: bool,
+    /// Whether a process can be offered for closing.
+    pub may_end: MayEnd<'a>,
+}
+
+impl TableView<'_> {
+    fn may_end(&self, row: Row) -> bool {
+        let app = &self.apps[row.app];
+        match row.member {
+            None => (self.may_end)(app.root, &app.name),
+            Some(index) => (self.may_end)(app.members[index].key, &app.members[index].name),
+        }
+    }
 }
 
 /// Draws the search box, the header and the rows from `canvas.y` down to `bottom`.
@@ -693,6 +715,12 @@ pub(crate) fn table(
         for key in pressed {
             let open = state.press(key, &ids, page).filter(|_| !view.processes);
             output.open = open.or(output.open);
+            if key == Key::Delete {
+                let selected = ids.iter().position(|id| Some(*id) == state.selected);
+                output.end = selected
+                    .filter(|index| view.may_end(rows[*index]))
+                    .map(|index| ids[index]);
+            }
         }
         let typed = typed_text(canvas.ui);
         if !typed.trim().is_empty() && !view.processes {
@@ -742,13 +770,17 @@ pub(crate) fn table(
         .flatten();
     let row_height = view.row_height;
     let (rect, p, table_focused) = (canvas.rect, canvas.p, focus.has_focus());
-    let mut clicked: Option<(RowId, bool)> = None;
+    let mut clicked: Option<(RowId, RowClick)> = None;
     canvas
         .ui
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
-            let mut area = ScrollArea::vertical().id_salt("rows").auto_shrink(false);
+            let mut area = ScrollArea::vertical()
+                .id_salt("rows")
+                .auto_shrink(false)
+                // Otherwise it would reach over what follows if there is little room.
+                .min_scrolled_height(0.0);
             if std::mem::take(&mut state.reset_scroll) {
                 area = area.vertical_scroll_offset(0.0);
             }
@@ -784,7 +816,7 @@ pub(crate) fn table(
                         continue;
                     };
                     let selected = selected_index == Some(index);
-                    let toggled = draw_row(
+                    let click = draw_row(
                         &row_canvas,
                         line,
                         *row,
@@ -794,21 +826,23 @@ pub(crate) fn table(
                         name_right,
                         (selected, selected && table_focused),
                     );
-                    if let Some(toggled) = toggled {
-                        clicked = Some((TableState::id(view.apps, *row), toggled));
+                    if let Some(click) = click {
+                        clicked = Some((TableState::id(view.apps, *row), click));
                     }
                 }
             });
         });
-    if let Some((id, toggled)) = clicked {
+    if let Some((id, click)) = clicked {
         state.selected = Some(id);
         canvas
             .ui
             .memory_mut(|memory| memory.request_focus(table_id));
-        if toggled {
-            state.toggle(id.app);
-        } else if !view.processes {
-            output.open = Some(id.app);
+        match click {
+            RowClick::Toggle => state.toggle(id.app),
+            RowClick::End => output.end = Some(id),
+            RowClick::Menu => {}
+            RowClick::Open if view.processes => {}
+            RowClick::Open => output.open = Some(id.app),
         }
     }
     state.pointer_inside = canvas.ui.rect_contains_pointer(body);
@@ -1048,8 +1082,20 @@ fn row_text(view: &TableView<'_>, row: Row, edges: &[Edge]) -> String {
     sentence
 }
 
-/// Draws one row. Returns `Some(true)` if its group was toggled and `Some(false)` if it was
-/// clicked elsewhere.
+/// What a click on a row asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowClick {
+    /// Show or hide the processes of a group.
+    Toggle,
+    /// Inspect the application.
+    Open,
+    /// Ask whether to close it.
+    End,
+    /// Its menu opened.
+    Menu,
+}
+
+/// Draws one row. Returns what was clicked.
 #[expect(clippy::too_many_arguments)]
 fn draw_row(
     canvas: &Canvas<'_>,
@@ -1060,7 +1106,7 @@ fn draw_row(
     edges: &[Edge],
     name_right: f32,
     (selected, focused): (bool, bool),
-) -> Option<bool> {
+) -> Option<RowClick> {
     let p = canvas.p;
     let app = &view.apps[row.app];
     let key = TableState::id(view.apps, row);
@@ -1086,7 +1132,7 @@ fn draw_row(
     let main = row.member.is_none();
     let color = if main { p.text } else { p.text_secondary };
 
-    let mut toggled = false;
+    let mut click = response.clicked().then_some(RowClick::Open);
     if main && app.child_count() > 0 {
         let open = state.expanded.contains(&app.root);
         let hit = Rect::from_min_size(
@@ -1106,7 +1152,9 @@ fn draw_row(
                 format!("Processes of {}", row_name(view, row)),
             )
         });
-        toggled = chevron.clicked();
+        if chevron.clicked() {
+            click = Some(RowClick::Toggle);
+        }
         icon(
             painter,
             if open {
@@ -1128,6 +1176,30 @@ fn draw_row(
         view.names.draw_icon(canvas, view.catalog, app, tile);
     }
 
+    let name = row_name(view, row);
+    let may_end = view.may_end(row);
+    // The pointer leaves the row itself when it reaches the button.
+    let end_button = may_end && (selected || canvas.ui.rect_contains_pointer(line));
+    let name_right = if end_button {
+        let size = END_BUTTON.min(line.height());
+        let rect = Rect::from_min_size(
+            pos2(name_right - size, center - size / 2.0),
+            vec2(size, size),
+        );
+        // One process alone cannot be asked politely.
+        let verb = if main && !view.processes {
+            "Close"
+        } else {
+            "End"
+        };
+        if end_program_button(canvas, rect, key, &format!("{verb} {name}")) {
+            click = Some(RowClick::End);
+        }
+        rect.left() - space::XS
+    } else {
+        name_right
+    };
+
     // Child count and growth mark go after the name, so reserve their width first.
     let count = (main
         && app.child_count() > 0
@@ -1138,7 +1210,6 @@ fn draw_row(
         canvas.width_of(count, data_font(text::TABLE)) + space::SM
     }) + if growth.is_some() { 16.0 } else { 0.0 };
     let name_left = canvas.left() + if view.processes { 0.0 } else { 40.0 };
-    let name = row_name(view, row);
     let label = canvas.clipped(
         pos2(name_left, center),
         name_right - name_left - reserved,
@@ -1153,7 +1224,11 @@ fn draw_row(
             Align2::LEFT_CENTER,
             count,
             data_font(text::TABLE),
-            p.text_tertiary,
+            if selected {
+                p.text_secondary
+            } else {
+                p.text_tertiary
+            },
         );
         x = rect.right() + space::XS;
     }
@@ -1186,7 +1261,28 @@ fn draw_row(
 
     let sentence = row_text(view, row, edges);
     response.widget_info(|| WidgetInfo::selected(Role::Row, true, selected, &sentence));
-    let clicked = response.clicked();
+    if response.secondary_clicked() {
+        click = Some(RowClick::Menu);
+    }
+    if may_end || !view.processes {
+        response.context_menu(|ui| {
+            if !view.processes && ui.button("Show details").clicked() {
+                click = Some(RowClick::Open);
+            }
+            let label = if main && !view.processes {
+                "Close program…"
+            } else {
+                "End process…"
+            };
+            let end = ui.add_enabled(may_end, egui::Button::new(label));
+            if end
+                .on_disabled_hover_text("This computer needs it to work")
+                .clicked()
+            {
+                click = Some(RowClick::End);
+            }
+        });
+    }
     // At the right end, so that it leaves the names of the neighbors readable.
     let mut details = egui::Tooltip::for_enabled(&response);
     details.popup = details
@@ -1194,11 +1290,33 @@ fn draw_row(
         .align(egui::RectAlign::BOTTOM_END)
         .align_alternatives(&[egui::RectAlign::TOP_END]);
     details.show(|ui| tooltip(ui, view, row, &name));
-    if toggled {
-        Some(true)
+    click
+}
+
+/// The button that leads to the question whether to close the program of a row.
+fn end_program_button(canvas: &Canvas<'_>, rect: Rect, row: RowId, label: &str) -> bool {
+    let p = canvas.p;
+    let id = canvas.ui.scope_id().with(("end", row));
+    let response = canvas.ui.interact(rect, id, Sense::CLICK);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    let color = if response.hovered() {
+        canvas
+            .ui
+            .painter()
+            .rect_filled(rect, radius::CONTROL, p.selected);
+        p.text
     } else {
-        clicked.then_some(false)
-    }
+        p.text_tertiary
+    };
+    let corner = rect.center() - vec2(icon_size::SMALL, icon_size::SMALL) / 2.0;
+    icon(
+        canvas.ui.painter(),
+        Icon::Close,
+        corner,
+        icon_size::SMALL,
+        color,
+    );
+    response.on_hover_text(label).clicked()
 }
 
 /// Everything known about a row, including values that have no column or no room.

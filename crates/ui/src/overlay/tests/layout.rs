@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 
 use egui::{Color32, Shape};
 
+use super::super::ending::EndQuestion;
+use super::super::table::RowId;
 use super::*;
 
 /// One painted line of text.
@@ -158,6 +160,16 @@ fn check(sizes: &[egui::Vec2], scales: &[f32], modes: &[Mode], prepare: &dyn Fn(
                     }
                     if let Some(ago) = screen.look_back {
                         screen.overlays.select(screen.now.monotonic - ago);
+                    }
+                    if screen.asking {
+                        let chrome = RowId {
+                            app: chrome(),
+                            member: None,
+                        };
+                        let name = "Example Professional Photo Studio and Editor 2027";
+                        let window = &mut screen.overlays.windows[0];
+                        window.table.selected = Some(chrome);
+                        window.question = Some(EndQuestion::about(chrome, name.to_owned()));
                     }
                     for _ in 0..3 {
                         screen.frame(Vec::new());
@@ -371,6 +383,13 @@ fn a_past_moment_stays_readable() {
         screen.record_past(300, |_, _| {});
         screen.look_back = Some(Duration::from_secs(125));
     });
+}
+
+#[test]
+fn the_question_before_a_program_ends_stays_readable() {
+    let ask = |screen: &mut Screen| screen.asking = true;
+    let modes = [Mode::Light, Mode::Dark, Mode::HighContrast];
+    check(&SIZES[..3], &[1.0, 1.5], &modes, &ask);
 }
 
 #[test]

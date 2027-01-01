@@ -210,3 +210,11 @@ The price is that Windows closes the strips together with the taskbar when Explo
 **Why:** the system reports a shortcut that is already in use, and SlothBar never sees any other key. A keyboard hook would see everything the user types. A shortcut works in every program, so one like Ctrl+S would break saving elsewhere, and any default could take something the user needs.
 
 **Price:** a program that reads the keyboard by itself may not notice that SlothBar took a shortcut.
+
+## 31. Programs are asked to close before they are ended (2027-01-01)
+
+**Choice:** the overlays can close a program after a question that names it. "Close program" posts `WM_CLOSE` to its windows on Windows, uses the system's own request on macOS and sends `SIGTERM` on Linux. "End now" ends all of its processes. A program that the session needs is refused, by a list of names and, on Windows, by the system's own mark for critical processes. SlothBar never asks for more rights to do it. The project owner asked for this feature.
+
+**Why:** a program that is asked can save. Each process is opened and compared with its start time before anything is sent, so a reused process id cannot hit another program. The topmost process ends first, because it would start the others again.
+
+**Price:** a program of an administrator or another user cannot be ended. Some programs only hide when they are asked, and need the second step. A harmful program could take a name from the list to be refused here. Task Manager can still end it.

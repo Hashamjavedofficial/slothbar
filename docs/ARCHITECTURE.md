@@ -63,6 +63,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
+- **Ending programs:** an overlay asks the user, and only then returns `Action::EndProgram`. The `platform` crate checks each process again by its `ProcessKey` and refuses what the session needs. Nothing else may end a program, and nothing does so by itself.
 - **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
 - **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.

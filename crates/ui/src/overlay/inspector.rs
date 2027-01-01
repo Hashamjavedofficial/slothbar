@@ -15,9 +15,10 @@ use slothbar_theme::{
 };
 
 use super::content::columns;
+use super::ending::{self, EndQuestion};
 use super::graph::{Axis, Series, range_buttons, range_label, resample, round_up};
 use super::paint::{Canvas, Level, Notice, duration_text, memory_text};
-use super::table::{TableView, Totals, member_name, table};
+use super::table::{RowId, TableView, Totals, member_name, table};
 use super::window::Window;
 use super::{Action, Inputs, Shared, past};
 
@@ -29,6 +30,8 @@ const FOOTER_HEIGHT: f32 = 26.0;
 const LANE_HEIGHT: f32 = 41.0;
 /// A lane this low still fits its name and value on one line.
 const MIN_LANE_HEIGHT: f32 = 21.0;
+/// Less than this cuts off its text.
+const LEAST_LANE_HEIGHT: f32 = 16.0;
 /// Room for the table's search box, its header and three rows.
 const MIN_TABLE_HEIGHT: f32 = 134.0;
 /// Narrower than this, the ranges get a row of their own.
@@ -310,7 +313,8 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
         closed_notice(window, canvas, &app, shared);
     }
 
-    let foot = canvas.rect.bottom() - FOOTER_HEIGHT;
+    let bottom = canvas.rect.bottom() - FOOTER_HEIGHT;
+    let foot = ending::show(window, canvas, bottom, shared);
     let room = foot - canvas.y - AXIS_HEIGHT - stroke::BAR;
     let lanes = Lane::ALL.len() as f32;
     let beside_table = (room - MIN_TABLE_HEIGHT) / lanes;
@@ -321,13 +325,16 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
         (room / lanes).min(LANE_HEIGHT)
     }
     .floor();
-    draw_lanes(window, canvas, lane_height, &app, inputs);
+    // In the smallest window, a question leaves no room for them.
+    if lane_height >= LEAST_LANE_HEIGHT {
+        draw_lanes(window, canvas, lane_height, &app, inputs);
+    }
     let footer = if foot - canvas.y >= MIN_TABLE_HEIGHT - 1.0 {
         processes(window, canvas, foot, &app, shared)
     } else {
         None
     };
-    draw_footer(canvas, foot, footer, shared);
+    draw_footer(canvas, bottom, footer, shared);
 }
 
 fn header(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Shared<'_>) {
@@ -369,9 +376,24 @@ fn header(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Shared<'_>)
         ui_medium(text::TITLE),
         p.text,
     );
+    let mut below_right = canvas.right();
+    if let Some(app) = &window.inspector.app
+        && !window.inspector.closed()
+        && (shared.inputs.may_end)(app.root, &app.name)
+    {
+        let link = canvas.link(pos2(below_right, top + 38.0), "Close program…");
+        if link.clicked() {
+            let row = RowId {
+                app: app.root,
+                member: None,
+            };
+            window.question = EndQuestion::new(row, shared);
+        }
+        below_right = link.rect.left() - space::SM;
+    }
     let below = canvas.clipped(
         pos2(left, top + 36.0),
-        canvas.right() - left,
+        below_right - left,
         &detail,
         data_font(text::TABLE),
         p.text_secondary,
@@ -736,6 +758,8 @@ fn processes(
             (rows, String::new(), true)
         }
     };
+    // The rows are called by what they do.
+    let may_end = |process, _: &str| (inputs.may_end)(process, &app.name);
     // Room for the mark over the sorted column.
     canvas.y += space::XS;
     let output = table(
@@ -756,8 +780,16 @@ fn processes(
             growth: &|_| None,
             empty: "No processes",
             processes: live,
+            may_end: if live { &may_end } else { &|_, _| false },
         },
     );
+    if let Some(row) = output.end {
+        let row = RowId {
+            app: app.root,
+            member: Some(row.app),
+        };
+        window.question = EndQuestion::new(row, shared);
+    }
     shared.inspect = output.open.or(shared.inspect);
     (!footer.is_empty()).then_some(footer)
 }

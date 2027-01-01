@@ -162,6 +162,7 @@ impl Demo {
                 usage: &self.usage,
                 speed_test: &self.speed_test,
                 app_speeds,
+                may_end: &|_, name| name != "explorer.exe",
             },
         );
         for action in actions {

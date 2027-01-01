@@ -4,6 +4,7 @@
 //! releases them when it closes, so a closed overlay costs nothing.
 
 mod content;
+mod ending;
 mod graph;
 mod inspector;
 mod paint;
@@ -19,6 +20,7 @@ use egui::{Rangef, Rect, Vec2, ViewportBuilder, ViewportClass, ViewportCommand, 
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::applications::{Application, group};
 use slothbar_core::apps::AppCatalog;
+use slothbar_core::ending::{EndRefusal, EndRequest, MayEnd};
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
@@ -94,6 +96,8 @@ pub struct Inputs<'a> {
     pub speed_test: &'a SpeedTestStatus,
     /// Whether the speeds of applications are measured.
     pub app_speeds: AppSpeeds,
+    /// Which processes the user may be offered to end.
+    pub may_end: MayEnd<'a>,
 }
 
 /// Whether the speeds of applications are measured. The system does not tell them to an ordinary
@@ -139,6 +143,9 @@ pub enum Action {
     OpenHistorySettings,
     /// Hide or show addresses everywhere.
     SetPrivacyMode(bool),
+    /// End a program. The user has confirmed it. Report a failure to
+    /// [`Overlays::refuse_end`].
+    EndProgram(EndRequest),
     /// Remember how the overlays were left.
     SavePreferences(OverlaySettings),
     /// The user closed a surface with the keyboard or its close button. Give the focus back to
@@ -361,6 +368,15 @@ impl Overlays {
                 return id;
             }
             number += 1;
+        }
+    }
+
+    /// Tells the user why the program of an [`Action::EndProgram`] was not ended.
+    pub fn refuse_end(&mut self, request: &EndRequest, why: &EndRefusal) {
+        for window in &mut self.windows {
+            if let Some(question) = &mut window.question {
+                question.refused(request, why.clone());
+            }
         }
     }
 

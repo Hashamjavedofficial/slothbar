@@ -28,6 +28,7 @@ use super::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Series};
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
 
+mod ending;
 mod layout;
 
 const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
@@ -59,6 +60,8 @@ struct Screen {
     scale: f32,
     /// Which earlier moment to select after opening a surface.
     look_back: Option<Duration>,
+    /// Whether to ask about a program after opening a surface.
+    asking: bool,
     /// What the last frame painted.
     shapes: Vec<ClippedShape>,
     /// Whether a drag began to move the window.
@@ -91,6 +94,7 @@ impl Screen {
             usage: DataUsage::default(),
             scale: 1.0,
             look_back: None,
+            asking: false,
             shapes: Vec::new(),
             moved: false,
         }
@@ -153,6 +157,7 @@ impl Screen {
             usage: &self.usage,
             speed_test: &self.speed_test,
             app_speeds: self.app_speeds,
+            may_end: &|_, name| name != "explorer.exe",
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
         let mut output = self.ctx.run_ui(input, |ui| {
