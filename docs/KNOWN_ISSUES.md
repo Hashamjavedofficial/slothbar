@@ -68,6 +68,7 @@
 | Traffic totals in the network overlay are renewed once a minute | They can lag behind the graph, and are pending until the first minute is saved | By design |
 | Graphs in an overlay average their points: 5 seconds in 15 minutes, 15 seconds in 1 hour and 5 minutes in 24 hours | A short spike looks lower in a long range. In 60 seconds and 5 minutes each point is one measurement | By design. The range buttons say it |
 | A past moment lists the 24 busiest processes at most | Quieter ones are missing. The overlay says how many | By design, to keep the record small |
+| The graph in the disk overlay shows reading and writing added together | Only the numbers above it and the list tell them apart | Keep both directions in the graph's history |
 | Overlays open beside the metric only from the Windows strip, the macOS menu bar and the floating widget | From the window, and on Linux, the desktop chooses the place | Linux panels have one icon and no metrics, and Wayland does not let a program choose the place |
 | Pinned overlays, and the floating widget on macOS and Linux, blink when the main window opens or closes | They move to an event loop of their own | Accepted. Keeping the hidden window would cost its memory |
 | Quitting from the menu of the tray icon, or signing out, discards layout and data plan changes that were not saved | They have to be made again. Closing the window asks first | Signing out must not wait for an answer. The tray could ask |

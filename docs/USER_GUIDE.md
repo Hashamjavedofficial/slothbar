@@ -49,6 +49,8 @@ Click a number to open its overlay: a graph, the most important facts, and the p
 
 **Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper, each time it starts. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
 
+**Disk:** choose **Settings > Taskbar and widget**, add Disk and choose **Apply layout**. Click the new number to see what each program reads and writes now. The disk overlay also shows how busy the disk is and how much space is free. [Totals by day and month](#what-each-program-reads-and-writes) are off until you turn them on.
+
 ## Closing a program
 
 Point at a program in an overlay and click the cross beside its name. You can also right-click it, or select it with the arrow keys and press Delete. SlothBar asks before anything happens:

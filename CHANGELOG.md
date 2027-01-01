@@ -7,19 +7,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - **Hardware > Disks** lists what each program reads and writes now. Choose **Start tracking** to see totals for today, this week, this month and this year. Tracking is off at first, because it saves the names of programs. `slothbar-cli disk-usage` prints the same totals.
-
-### Fixed
-
-- On Linux, a program such as a terminal also showed the disk use of programs that it had started and that had ended.
-- The sizes under **Hardware > Disks > Space** no longer cover the percentage.
-
-### Security
-
-- On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).
-
-### Added
-
-- A program can be closed or ended from the CPU, RAM, GPU and network overlays and from its details, after a question. Programs that the computer needs are left alone.
+- A disk overlay with the speed of the disks and what each program reads and writes now. Add Disk under **Settings > Taskbar and widget** to open it from the taskbar.
+- A program can be closed or ended from the CPU, RAM, GPU, disk and network overlays and from its details, after a question. Programs that the computer needs are left alone.
 
 ### Changed
 
@@ -27,8 +16,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
+- On Linux, a program such as a terminal also showed the disk use of programs that it had started and that had ended.
+- The sizes under **Hardware > Disks > Space** no longer cover the percentage.
 - On Windows, a short red line showed at the top edge of every overlay, and the line at its bottom edge was missing.
 - The lines at the left and right edges of an overlay had small gaps.
+
+### Security
+
+- On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).
 
 ## 0.2.0 (30 December 2026)
 

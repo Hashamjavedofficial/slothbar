@@ -142,6 +142,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
 | OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | In progress | In progress | In progress | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | OVL-08 | Privacy mode hides addresses | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| OVL-09 | Disk overlay with what each application reads and writes | 6 | v0.3.0 | Implemented | In progress | Tested | All | On Windows, application rates count all files. No rates per application on macOS | [Disks](MEASUREMENTS.md#disks) | — |
 
 ## Application inspector
 
@@ -151,7 +152,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | INS-02 | Child processes, uptime and safe handling of reused process IDs | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | In progress | In progress | In progress | All | Only when history recording was on. The screen is missing | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 | INS-04 | Synchronized graph cursors across metrics | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| INS-05 | Confirmed process actions | 7 | v0.2.0 | Planned | Planned | Planned | All | Never automatic | — | — |
+| INS-05 | Confirmed process actions | 7 | v0.3.0 | Implemented | In progress | Tested | All | Never automatic. Programs of an administrator or another user are refused | [Decision 31](TECHNICAL_DECISIONS.md) | — |
 
 ## Personalization and dashboard
 

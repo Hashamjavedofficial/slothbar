@@ -2,6 +2,18 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 1 January 2027, disk use per program
+
+On Linux, in a debug build of the application with tracking on.
+
+| Check | Result |
+|---|---|
+| A program wrote 200,000,000 bytes in 40 steps and then ended | 200,376,320 bytes saved for it. Linux counts whole blocks of 4,096 bytes |
+| Eight copies of 20 MB, each ending within a second or two | One was seen and counted for `cp`. The others were counted for the shell that had started them |
+| The list under **Now** while one program was writing | The same speed as the disk itself, 5.7 MB/s |
+
+The Windows version was only built, and tested without real Windows. Its totals have not been compared with known amounts there.
+
 ## 30 December 2026, red line at the top of overlays on Windows
 
 Seen in pictures from the Windows 11 laptop: a red line, 1 pixel high and 21 wide, above the X of every overlay. `winit` moves the content of a window without decorations down by one row to get a shadow from Windows. The free row shows a piece of Windows' own title bar with its close button, and the last row of the overlay is cut off. The same pictures show that too. SlothBar no longer asks for that shadow, which was hardly visible.
@@ -17,18 +29,6 @@ An earlier try on the same day gave no answer. The strip received a second click
 **Seen there, fixed afterwards:** the lines at the left and right edges had gaps of 1 to 3 pixels where the lines inside the overlay reached them. Overlays now draw both sides again at the end. On Linux at 100%, 110%, 125%, 150% and 200% the gaps were there before and are gone, and nothing else in the pictures changed except a slightly stronger smoothing beside these two lines. A new test fails without the change. On real Windows this is not tested yet.
 
 **Not tested:** a second display.
-
-## 1 January 2027, disk use per program
-
-On Linux, in a debug build of the application with tracking on.
-
-| Check | Result |
-|---|---|
-| A program wrote 200,000,000 bytes in 40 steps and then ended | 200,376,320 bytes saved for it. Linux counts whole blocks of 4,096 bytes |
-| Eight copies of 20 MB, each ending within a second or two | One was seen and counted for `cp`. The others were counted for the shell that had started them |
-| The list under **Now** while one program was writing | The same speed as the disk itself, 5.7 MB/s |
-
-The Windows version was only built, and tested without real Windows. Its totals have not been compared with known amounts there.
 
 ## 28 December 2026, packages built by GitHub
 
