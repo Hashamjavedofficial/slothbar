@@ -10,7 +10,13 @@ A new test for Windows compares the content of such a window with its outline. U
 
 **Windows Server 2025**, a machine of GitHub at 100% scale. Without the change, the content of an overlay begins one row below the window's outline, a second, fainter frame shows around it, and its own line at the bottom is missing. With the change, content and outline are the same, and the overlay has one line on every side. The application itself gave the same result, also after dragging the upper edge by 40 pixels, which moved only that edge. The red line did not show there even without the change, so its absence proves nothing on that machine.
 
-**Not tested yet:** the laptop with Windows 11 on which the red line was seen.
+**The laptop with Windows 11 on which the red line was seen**, on 1 January 2027, one display at 110%, dark theme, over a plain green window. No red line, no second frame, and one even line along the top and bottom edges and around the four corners. Content and outline are the same. Dragging the upper edge by 40 pixels moved only that edge. Escape closed the overlay after 53 and 43 ms, a second click on the metric after 56 ms. The same build also created the window for the next overlay early, see [the times](PERFORMANCE.md#1-january-2027-first-overlay-on-real-windows).
+
+An earlier try on the same day gave no answer. The strip received a second click 0.2 seconds after the script's only one, which closed the overlay. Somebody probably used the mouse. The script now waits until nobody does, and the second click did not come back.
+
+**Seen there, not changed:** the lines at the left and right edges have gaps of 1 to 3 pixels where the lines inside the overlay reach them. They are hard to see at normal size.
+
+**Not tested:** a second display.
 
 ## 28 December 2026, packages built by GitHub
 

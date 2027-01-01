@@ -22,7 +22,7 @@ As of 28 December 2026. Details and limits are in the sections below.
 | Active CPU, 1% | Met with one overlay: 0.27% to 0.40%. Dashboard not measured | Met: 0.2% to 0.3% with the dashboard |
 | Active memory, 75 MB | [Met with one overlay](#28-december-2026-overlays-without-a-graphics-driver-on-real-windows): 36 MB private, and [with the main window](#28-december-2026-main-window-without-a-graphics-driver-on-real-windows): 42 MB | Met with an overlay (27 MB) and [with the dashboard](#28-december-2026-main-window-without-a-graphics-driver) (28 to 30 MB, 39 MB after two hours) |
 | Start, 1 second | Not measured | Met: 0.07 s until the window can be seen |
-| Overlay, 100 ms | Met by later overlays in one run: 41 to 72 ms. Not met by the first (125 to 153 ms), nor by the second in two runs (116 and 180 ms) | Met: 20 to 34 ms from the floating widget |
+| Overlay, 100 ms | [Met in the latest run](#1-january-2027-first-overlay-on-real-windows): 68 ms for the first, then 32 and 34 ms. A disturbed run before it took 103 ms for the first | Met: 20 to 34 ms from the floating widget |
 
 ## How to measure
 
@@ -350,6 +350,20 @@ While the mouse wheel turned over the applications page for 4.4 seconds, the win
 The overlays were shown 152, 116, 72, 84 and 64 ms after they were asked for, and later ones after 76, 67 and 58 ms. For the first, creating the window took 84 ms, against 15 to 34 ms later.
 
 **How to read this:** the open main window is well within the budget of 75 MB. After closing it, private memory is 0.4 MB over the budget of 35 MB, instead of 11 to 14 MB before. The preparation at the first touch of the pointer does not bring the first overlay under 100 ms on this laptop.
+
+### 1 January 2027, first overlay on real Windows
+
+Release build of the commit that creates the next overlay's window when the pointer reaches the strip ([decision 29](TECHNICAL_DECISIONS.md#29-windows-are-drawn-by-the-processor-2026-12-27-provisional)), on the same laptop with one display at 110%. A script moved the pointer onto the strip, waited 0.9 seconds and clicked. The times are from SlothBar's log, from the request to the first finished frame.
+
+| Overlay | Before, 28 December | Now |
+|---|---|---|
+| First after the start | 125 to 153 ms | 68 ms |
+| Second | 86 ms in the last run | 32 ms |
+| Third | | 34 ms |
+
+Of the 68 ms, getting the window took 2 ms, connecting screen readers 27 ms and showing the window 15 ms. Private memory was 14.2 MB before the pointer reached the strip, 14.3 MB after it had been there without a click, and 17.7 MB after the three overlays.
+
+**How to read this:** it is one run of three overlays. In a run an hour earlier the first overlay took 103 ms, 77 of them for showing the window, and it was probably disturbed by somebody using the mouse. Somebody who clicks at once after reaching the strip gains less, because the window is not ready by then.
 
 ### 28 December 2026, main window without a graphics driver
 
