@@ -96,7 +96,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Applications.** With `application_history` on, the recorder saves the busiest applications of each minute. `UsageQueries::past_activity` answers what ran at a past moment only from those rows, or says why there is no answer.
 
-**Disk use per program.** With `usage.record_disk_use` on, the recorder adds up how far the read and write counters of each process moved between two samples, and writes the sums per program name and quarter of an hour. After 35 days quarters move into days in the same way as traffic. A process that was running before the first sample, or after a pause, is counted from there on and not from its start. `UsageQueries::disk_use` returns the totals of a range and the time that was recorded. Tracking keeps the process list measured in the background.
+**Disk use per program.** With `usage.record_disk_use` on, the recorder adds up how far the read and write counters of each process moved between two samples, and writes the sums per program name and quarter of an hour. After 35 days quarters move into days in the same way as traffic. A process that was running before the first sample, or before a gap of more than 60 seconds, is counted from there on and not from its start. `UsageQueries::disk_use` returns the totals of a range and the time that was recorded. Tracking keeps the process list measured in the background.
 
 ## Usage service
 
