@@ -1,4 +1,4 @@
-# Eighth SlothBar test, about two minutes: the edges of overlays, and how fast the first ones open.
+# Ninth SlothBar test, about one minute once nobody uses the mouse or keyboard: the edges of overlays, and how fast the first ones open.
 # The installed copy is quit first and started again at the end. It is not changed, and neither are its settings.
 # The test works in its own folder and changes no setting of Windows. It moves the mouse, clicks only on SlothBar's own
 # windows, and presses Escape only while SlothBar is in front. A plain green window covers the desktop meanwhile, so
@@ -6,7 +6,7 @@
 param([string]$Exe = (Join-Path $PSScriptRoot 'slothbar-9.exe'), [string]$Installed = (Join-Path $env:LOCALAPPDATA 'Programs\SlothBar\slothbar.exe'))
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PSScriptRoot ('results-9-' + (Get-Date -Format 'HHmmss')); [void](New-Item -ItemType Directory $out)
-$report = Join-Path $out 'report.txt'; Set-Content $report "SlothBar eighth test, $(Get-Date -Format s), Windows $([Environment]::OSVersion.Version)"
+$report = Join-Path $out 'report.txt'; Set-Content $report "SlothBar ninth test, $(Get-Date -Format s), Windows $([Environment]::OSVersion.Version)"
 function Say($text) { Write-Host $text; Add-Content $report $text }
 Add-Type -TypeDefinition @'
 using System;
@@ -56,6 +56,12 @@ public static class Win {
   // Presses keys together. Only call it while the window that should get them is in front.
   public static void Chord(byte[] keys) { foreach (var k in keys) keybd_event(k, 0, 0, UIntPtr.Zero); for (int i = keys.Length - 1; i >= 0; i--) keybd_event(keys[i], 0, 2, UIntPtr.Zero); }
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr w, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] struct LAST { public uint Size; public uint Time; }
+  [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LAST l);
+  // The time of the last input of any kind, and the time now, both in ms since Windows started.
+  public static uint LastInput() { LAST l; l.Size = 8; l.Time = 0; GetLastInputInfo(ref l); return l.Time; }
+  public static uint Now() { return unchecked((uint)Environment.TickCount); }
+  public static string Under() { POINT p; uint owner; GetCursorPos(out p); var w = WindowFromPoint(p); GetWindowThreadProcessId(w, out owner); return "window class '" + Class(w) + "' of process " + owner + " at " + p.X + "," + p.Y; }
   public static void Escape() { keybd_event(27, 1, 0, UIntPtr.Zero); keybd_event(27, 1, 2, UIntPtr.Zero); }
   public static string Pixel(int x, int y) { var c = GetDC(IntPtr.Zero); var p = GetPixel(c, x, y); ReleaseDC(IntPtr.Zero, c); return p.ToString("x6"); }
   public static void PhysicalPixels() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
@@ -95,15 +101,21 @@ function Quit($process) {
   $process.WaitForExit(10000)
 }
 # Clicks only if the window under the pointer is SlothBar's.
-function ClickHere { if ([Win]::PointerOver($slothbar.Id)) { [Win]::MouseClick($swapped); $true } else { Say 'not clicked, another window is under the pointer'; $false } }
+function ClickHere { if ([Win]::PointerOver($slothbar.Id)) { [Win]::MouseClick($swapped); $script:clicked = [Win]::Now(); $true } else { Say "not clicked, under the pointer is $([Win]::Under())"; $false } }
+# Whether somebody used the mouse or keyboard since the script's last click.
+function Disturbed { $late = [int64][Win]::LastInput() - [int64]$script:clicked; if ($late -gt 60) { Say "mouse or keyboard used $late ms after the script's click"; $true } else { $false } }
+function Alive($window) { $r = Bounds $window; [Win]::IsWindowVisible($window) -and ($r.R - $r.L) -gt 50 }
 function Away { $a = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea; [void][Win]::SetCursorPos($a.Left + 60, $a.Top + 60) }
 function Hex($picture, $xs, $y) { (($xs | ForEach-Object { $picture.GetPixel($_, $y).ToArgb().ToString('x8').Substring(2) }) -join ' ') }
 function Edges($window, $name) {
+  if (-not (Alive $window)) { Say "$name`: the overlay is gone"; return $false }
   $r = Bounds $window; $c = New-Object Win+RECT; [void][Win]::GetClientRect($window, [ref]$c); $p = New-Object Win+POINT; [void][Win]::ClientToScreen($window, [ref]$p); $f = [Win]::Frame($window)
   Say "$name`: window $($r.L),$($r.T) to $($r.R),$($r.B), content at $($p.X),$($p.Y) size $($c.R)x$($c.B), frame $($f.L),$($f.T) to $($f.R),$($f.B), scale $([Win]::GetDpiForWindow($window))"
   $width = $r.R - $r.L + 20; $height = $r.B - $r.T + 20
   $picture = New-Object Drawing.Bitmap $width, $height; $graphics = [Drawing.Graphics]::FromImage($picture)
-  $graphics.CopyFromScreen($r.L - 10, $r.T - 10, 0, 0, $picture.Size); $graphics.Dispose(); $picture.Save((Join-Path $out "$name.png"))
+  $graphics.CopyFromScreen($r.L - 10, $r.T - 10, 0, 0, $picture.Size); $graphics.Dispose(); 
+  if (-not (Alive $window)) { Say "$name`: the overlay went away during the picture"; $picture.Dispose(); return $false }
+  $picture.Save((Join-Path $out "$name.png"))
   $red = 0; foreach ($y in 0..13 + ($height - 14)..($height - 1)) { foreach ($x in 0..($width - 1)) { $q = $picture.GetPixel($x, $y); if ($q.R -gt 150 -and $q.G -lt 110 -and $q.B -lt 110) { $red++ } } }
   Say "$name`: red pixels at the top and bottom edges: $red (0 expected)"
   $middle = [int]($width / 2)
@@ -113,7 +125,7 @@ function Edges($window, $name) {
   Say "$name`: across the right edge $(Hex $picture (($width - 15)..($width - 7)) ([int]($height / 2)))"
   Say "$name`: top left corner"; foreach ($y in 8..19) { Say "  $(Hex $picture (8..21) $y)" }
   Say "$name`: top right corner"; foreach ($y in 8..19) { Say "  $(Hex $picture (($width - 22)..($width - 9)) $y)" }
-  $picture.Dispose()
+  $picture.Dispose(); $true
 }
 # Points at the first metric of a strip, waits, clicks, and says how long the overlay took.
 function Open($strip, $name) {
@@ -122,12 +134,26 @@ function Open($strip, $name) {
   $w = [Diagnostics.Stopwatch]::StartNew(); if (-not (ClickHere)) { return $null }
   [void](WaitFor 5 { $script:found = Overlay; $null -ne $script:found }); $ms = $w.ElapsedMilliseconds
   if (-not $script:found) { Say "$name`: no overlay"; return $null }
-  Pump 700; Say "$name`: '$([Win]::Title($script:found))' seen about $ms ms after the click, in front: $(InFront $script:found)"
+  $title = [Win]::Title($script:found); Pump 500
+  if (-not (Alive $script:found)) { Say "$name`: seen about $ms ms after the click, then it closed. Used by a person: $(Disturbed)"; return $null }
+  Say "$name`: '$title' seen about $ms ms after the click, in front: $(InFront $script:found)"
   $script:found
+}
+
+function OpenPatiently($strip, $name) {
+  foreach ($try in 1..3) {
+    $window = Open $strip "$name, try $try"; if ($window) { return $window }
+    if (Overlay) { [void][Win]::PostMessage((Overlay), 0x10, [IntPtr]0, [IntPtr]0) }
+    Away; Pump 1500
+  }
 }
 
 $covers = @(); $slothbar = $null; $wasRunning = $false; $pointer = [Win]::Pointer()
 try {
+  Write-Host 'waiting until nobody has used the mouse or keyboard for 8 seconds'
+  $calm = WaitFor 120 { ([int64][Win]::Now() - [int64][Win]::LastInput()) -gt 8000 }
+  if ($calm -lt 0) { throw 'the mouse or keyboard was in use for two minutes, so nothing was tested' }
+  Say "nobody used the mouse or keyboard after $calm ms"
   $running = @(Get-Process 'slothbar*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike 'slothbar-cli*' })
   if (@($running | Where-Object { $_.Path -ne $Installed }).Count) { throw 'a copy of SlothBar runs that is not the installed one, so nothing was tested' }
   if ($running.Count) { $wasRunning = $true; if (-not (Quit $running[0])) { throw 'the installed copy did not quit, so nothing was tested' }; Say 'the installed copy has quit' }
@@ -135,7 +161,9 @@ try {
   # It leaves the taskbar free, because SlothBar hides its strips beside a window that fills the screen.
   foreach ($screen in [Windows.Forms.Screen]::AllScreens) {
     $cover = New-Object Windows.Forms.Form; $cover.Text = 'SlothBar test'; $cover.FormBorderStyle = 'None'; $cover.StartPosition = 'Manual'; $cover.ShowInTaskbar = $false
-    $area = $screen.WorkingArea; $cover.BackColor = [Drawing.Color]::FromArgb(0x17, 0x35, 0x2B); $cover.Show()
+    $area = $screen.WorkingArea; $cover.BackColor = [Drawing.Color]::FromArgb(0x17, 0x35, 0x2B); 
+    $note = New-Object Windows.Forms.Label; $note.Text = 'SlothBar test, about one minute. Please leave the mouse and keyboard alone.'; $note.ForeColor = [Drawing.Color]::White
+    $note.Font = New-Object Drawing.Font 'Segoe UI', 20; $note.Dock = 'Top'; $note.Height = 90; $note.TextAlign = 'MiddleRight'; $cover.Controls.Add($note); $cover.Show()
     $cover.SetBounds($area.X, $area.Y, $area.Width, $area.Height - 1); $covers += $cover
   }
   Pump 300
@@ -156,8 +184,11 @@ try {
   Used 'after pointing without clicking'
 
   foreach ($round in 1..3) {
-    $window = Open $strips[0] "overlay $round"; if (-not $window) { continue }
-    if ($round -eq 1) { Away; Pump 300; Edges $window 'overlay-1' }
+    $window = OpenPatiently $strips[0] "overlay $round"; if (-not $window) { continue }
+    if ($round -eq 1) {
+      Away; Pump 300
+      if (-not (Edges $window 'overlay-1')) { $window = OpenPatiently $strips[0] 'overlay 1 again'; if (-not $window) { continue }; Away; Pump 300; [void](Edges $window 'overlay-1') }
+    }
     if ($round -eq 2) {
       # The upper edge was the row that belonged to Windows. It has to resize the overlay like the others.
       $r = Bounds $window; [void][Win]::SetCursorPos([int](($r.L + $r.R) / 2), $r.T + 1); Pump 200
@@ -167,7 +198,7 @@ try {
         [Win]::Button($false, $swapped); Pump 500; $n = Bounds $window
         Say "dragging the upper edge up by 40: top moved by $($n.T - $r.T), bottom by $($n.B - $r.B)"
       }
-      Away; Pump 300; Edges $window 'overlay-2-resized'
+      Away; Pump 300; [void](Edges $window 'overlay-2-resized')
     }
     if ($round -lt 3) {
       if (InFront $window) { [Win]::Escape(); Say "Escape: closed after $(WaitFor 3 { -not (Overlay) }) ms" } else { Say 'Escape not pressed, the overlay is not in front' }
@@ -180,7 +211,7 @@ try {
   }
   $main = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $other = $strips | Where-Object { $r = Bounds $_; -not $main.Contains($r.L, $r.T) } | Select-Object -First 1
-  if ($other) { Away; Pump 700; $window = Open $other 'overlay on the second display'; if ($window) { Away; Pump 300; Edges $window 'overlay-second-display'; if (InFront $window) { [Win]::Escape(); Say "Escape: closed after $(WaitFor 3 { -not (Overlay) }) ms" } } }
+  if ($other) { Away; Pump 700; $window = OpenPatiently $other 'overlay on the second display'; if ($window) { Away; Pump 300; [void](Edges $window 'overlay-second-display'); if (InFront $window) { [Win]::Escape(); Say "Escape: closed after $(WaitFor 3 { -not (Overlay) }) ms" } } }
   else { Say 'no strip on a second display' }
   Away; Pump 3000; Used 'after the overlays'
 }
