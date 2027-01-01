@@ -396,10 +396,10 @@ fn lines_across_a_surface_leave_its_outline_whole() {
             screen.frame(Vec::new());
         }
         let (surface, _) = painted(&screen, size);
-        let outlines = screen.shapes.iter().enumerate().filter(|(_, shape)| {
+        let mut outlines = screen.shapes.iter().enumerate().filter(|(_, shape)| {
             matches!(&shape.shape, Shape::Rect(it) if it.rect == surface && !it.stroke.is_empty())
         });
-        let (last, outline) = outlines.last().expect("the surface has an outline");
+        let (last, outline) = outlines.next_back().expect("the surface has an outline");
         let lines: Vec<_> = screen
             .shapes
             .iter()
