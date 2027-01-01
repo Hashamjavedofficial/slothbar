@@ -1,88 +1,42 @@
 name: CI
 
+# Only for this branch: ends programs from overlays on Windows.
 on:
-  pull_request:
-  push:
-    branches: [main]
-  schedule:
-    # Advisories and runner images change even when the code does not.
-    - cron: "17 4 * * 1"
   workflow_dispatch:
+    inputs:
+      built:
+        description: The run that built the application, to skip building
+        default: ''
 
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  CARGO_INCREMENTAL: "0"
-  CARGO_TERM_COLOR: always
+  actions: read
 
 jobs:
-  lint:
-    name: Format, policy and docs
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
-        with:
-          tool: cargo-deny@0.22.3
-      - name: Formatting
-        run: cargo fmt --all -- --check
-      - name: Advisories, licences and sources
-        run: cargo deny check
-      - name: Links between documents
-        run: python3 scripts/check_links.py
-      - name: Generated design tokens
-        run: |
-          python3 -m pip install --quiet fonttools==4.69.1 skia-pathops==0.9.2
-          python3 scripts/design/gen_tokens.py --check
-
-  test:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+  try:
+    name: Ending programs on Windows
+    runs-on: windows-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Windows x64, os: windows-latest }
-          - { name: macOS Apple silicon, os: macos-latest }
-          - { name: macOS Intel, os: macos-15-intel }
-          - { name: Linux x64, os: ubuntu-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - if: inputs.built == ''
+        shell: powershell
+        run: |
+          rustup toolchain install
+          cargo build --release --bin slothbar --locked
+      - if: inputs.built != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ inputs.built }} -n slothbar -D target/release
+      - if: inputs.built == ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - name: Tests
-        run: cargo test --workspace --locked --no-fail-fast
-      - name: Network events with administrator rights
-        # Hosted Windows machines run as administrator.
-        if: runner.os == 'Windows'
-        run: cargo test -p slothbar-native --locked -- --ignored a_packet_is_reported_with_its_owner_and_size
-      - name: Release build
-        run: cargo build --workspace --release --locked
-      - name: Take a real sample
-        shell: bash
+          name: slothbar
+          path: target/release/slothbar.exe
+          retention-days: 2
+      - shell: powershell
         run: |
-          ./target/release/slothbar-cli capabilities
-          ./target/release/slothbar-cli sample cpu memory network > sample.json
-          "$(command -v python3 || command -v python)" scripts/check_sample.py sample.json
-      - name: Open the window
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0
-          bash scripts/smoke_window.sh ./target/release/slothbar
+          ./try.ps1 -Exe (Resolve-Path target/release/slothbar.exe).Path
+          Get-ChildItem results/*.png | ForEach-Object { "PICTURE $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
