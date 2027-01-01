@@ -1812,10 +1812,10 @@ mod tests {
             approached: false,
             raised: Vec::new(),
         };
-        let strip = |group: usize| Wanted {
+        let strip = |group, x| Wanted {
             groups: vec![group],
             ..wanted(Place::Taskbar {
-                bounds: Rect::new(100 * group as i32, 0, 100, 48),
+                bounds: Rect::new(x, 0, 100, 48),
                 window: taskbar.0 as isize,
             })
         };
@@ -1824,14 +1824,14 @@ mod tests {
             unsafe { IsWindowVisible(window) }.as_bool()
         };
         let arrangement = Arrangement::default();
-        host.reconcile(vec![strip(0), strip(1)], &arrangement);
+        host.reconcile(vec![strip(0, 0), strip(1, 100)], &arrangement);
         let windows = [host.surfaces[0].window, host.surfaces[1].window];
         host.surfaces[1].pointing.hovered = Some(Metric::Cpu);
         // There is no room for the second group for a moment.
-        host.reconcile(vec![strip(0)], &arrangement);
+        host.reconcile(vec![strip(0, 0)], &arrangement);
         assert_eq!(host.surfaces.len(), 1);
         assert!(visible(windows[0]) && !visible(windows[1]));
-        host.reconcile(vec![strip(0), strip(2)], &arrangement);
+        host.reconcile(vec![strip(0, 0), strip(2, 100)], &arrangement);
         assert_eq!(host.surfaces[1].window, windows[1]);
         assert_eq!(host.surfaces[1].wanted.groups, [2]);
         assert_eq!(host.surfaces[1].pointing, Pointing::default());

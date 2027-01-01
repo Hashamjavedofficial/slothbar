@@ -84,9 +84,9 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Changed on 29 December 2026: the strips belong to their taskbar.** They are still our own top-level windows, but the taskbar is their owner. Windows 11 lifts its taskbar into a layer above every ordinary window while Start, Search or another panel is open, and only windows that belong to it go along. The [test on real Windows](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) showed three things that the code depends on:
 
-- Windows ignores a new owner without an error while the taskbar is lifted. SlothBar checks it and tries again.
+- Windows ignores a new owner without an error while the taskbar is lifted. SlothBar checks it and tries again. Since 0.3.0 it also keeps the window of a metric that loses its place, hidden, because a new one could not join the taskbar then.
 - An owner in another program joins the input of both threads, so a busy SlothBar could hold up a click on Start. SlothBar separates the input again right away.
-- Task View puts the taskbar in front of its own windows, and the order of windows in the higher layer cannot be read. SlothBar looks at what is visible in the middle of each strip instead.
+- Task View puts the taskbar in front of its own windows, and the order of windows in the higher layer cannot be read. SlothBar looks at what is visible in the middle of each strip instead. Windows reports no event when the taskbar comes forward, so since 0.3.0 SlothBar looks every 15 milliseconds for 1.5 seconds after another window became active.
 
 The price is that Windows closes the strips together with the taskbar when Explorer ends. SlothBar makes new ones, which takes 2 to 3 seconds.
 

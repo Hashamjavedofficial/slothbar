@@ -4,6 +4,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Fixed
+
+- On Windows, the taskbar covered the metrics for a moment when Task View opened.
+- On Windows, a metric that lost its place on the taskbar and got it back while Start was open could stay hidden until the taskbar came down.
+
 ### Security
 
 - On Linux, another program in the same desktop session could cut SlothBar off from the tray, notifications or a screen reader, or make it use much memory. Windows and macOS were not affected. See [Known issues](docs/KNOWN_ISSUES.md#fixed-after-020).
