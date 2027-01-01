@@ -8,6 +8,9 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - On Windows, the taskbar covered the metrics for a moment when Task View opened.
 - On Windows, a metric that lost its place on the taskbar and got it back while Start was open could stay hidden until the taskbar came down.
+### Changed
+
+- The network overlay has a clear button for the use per application. One permission from Windows now lasts until SlothBar quits, so the speeds and totals are there each time the overlay opens. Before, they ended when the overlay closed.
 
 ### Security
 

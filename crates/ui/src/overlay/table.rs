@@ -748,7 +748,11 @@ pub(crate) fn table(
         .scope_builder(UiBuilder::new().max_rect(body), |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.spacing_mut().scroll = egui::style::ScrollStyle::floating();
-            let mut area = ScrollArea::vertical().id_salt("rows").auto_shrink(false);
+            let mut area = ScrollArea::vertical()
+                .id_salt("rows")
+                .auto_shrink(false)
+                // The smallest overlay has less room than the usual minimum.
+                .min_scrolled_height(0.0);
             if std::mem::take(&mut state.reset_scroll) {
                 area = area.vertical_scroll_offset(0.0);
             }

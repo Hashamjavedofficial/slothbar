@@ -46,7 +46,7 @@ Click a number to open its overlay: a graph, the most important facts, and the p
 | Keep the overlay open | Click the pin. Otherwise it closes when you click elsewhere |
 | Close it | Press Escape or click the cross |
 
-**Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper, each time it starts. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
+**Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper. It goes on measuring until you quit SlothBar, so the speeds and totals are there each time you open the overlay. Windows asks again after the next start of SlothBar. To end it earlier, choose **Stop measuring applications** in the menu of the overlay. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
 
 ## One program in detail
 

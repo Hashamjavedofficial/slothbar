@@ -58,7 +58,7 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
-- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. Do not hold a view in the background.
+- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. The application holds one view from that click until the user stops it or quits, together with a demand for the topic, because a collector that rests ends the helper.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.

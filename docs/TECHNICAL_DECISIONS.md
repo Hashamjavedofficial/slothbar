@@ -174,6 +174,8 @@ The price is that Windows closes the strips together with the taskbar when Explo
 
 **How:** SlothBar creates a pipe with a random name and starts the helper through the Windows prompt. The helper records the `Microsoft-Windows-Kernel-Network` provider, whose layout is known from [Microsoft's own reader](https://github.com/microsoft/Tx/blob/master/Generated/Microsoft_Windows_Kernel_Network.cs), and adds up bytes per process ID. SlothBar ties the IDs to processes and shows the result.
 
+**How long:** from the click on "Show speeds" until the user stops it or quits SlothBar (changed on 1 January 2027). At first it ended with the overlay. An overlay closes at every click beside it, so the user had to answer the Windows prompt again and again, and mostly saw a table without speeds. A rest of the collector still ends the helper, so nothing with administrator rights runs while measuring is paused.
+
 **Why this way:**
 
 - The helper only writes, so a fault in the main program cannot make it do anything else.
