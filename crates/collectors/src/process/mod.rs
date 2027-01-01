@@ -15,6 +15,8 @@ mod source;
 #[path = "windows.rs"]
 mod source;
 
+#[cfg(target_os = "linux")]
+mod ended;
 mod rates;
 #[cfg(any(windows, target_os = "linux"))]
 mod roles;
@@ -130,6 +132,7 @@ mod tests {
                 own.memory
             );
             assert!(own.disk_read_rate.value().is_some());
+            assert!(own.disk_write_total.value().is_some());
         }
 
         drop(stop);

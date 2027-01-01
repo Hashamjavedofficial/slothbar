@@ -11,6 +11,7 @@ use std::time::Duration;
 use slothbar_core::sample::{ProcessKey, ProcessRole, ProcessSample};
 use slothbar_core::{CollectorError, Reading, Timestamp, Unavailable, UnavailableKind};
 
+use super::ended::{Bytes, Counted, Ended};
 use super::rates::{Tracker, Usage};
 use super::roles;
 
@@ -26,6 +27,7 @@ pub(super) struct Source {
     /// When the computer started, in seconds since the Unix epoch.
     booted_at: Option<u64>,
     tracker: Tracker,
+    ended: Ended,
     /// What rarely changes while a process runs.
     known: HashMap<ProcessKey, Identity>,
     previous: Option<Timestamp>,
@@ -106,6 +108,7 @@ impl Source {
         Ok(Self {
             booted_at,
             tracker: Tracker::default(),
+            ended: Ended::default(),
             known: HashMap::new(),
             previous: None,
         })
@@ -123,7 +126,7 @@ impl Source {
             .map(|then| now.elapsed_since(then));
         let processors = crate::cpu::online()
             .unwrap_or_else(|| thread::available_parallelism().map_or(1, usize::from));
-        let mut processes = Vec::with_capacity(self.known.len() + 16);
+        let mut listed = Vec::with_capacity(self.known.len() + 16);
         for entry in entries.flatten() {
             // Threads are not listed here. Their time is already part of their process.
             let Some(pid) = entry
@@ -140,8 +143,25 @@ impl Source {
             else {
                 continue;
             };
-            processes.push(self.describe(&status, now, elapsed, processors));
+            let disk = input_output(pid);
+            listed.push((status, disk));
         }
+        let counted: Vec<_> = listed
+            .iter()
+            .map(|(status, disk)| Counted {
+                key: status.key,
+                parent_pid: status.parent_pid,
+                bytes: disk.as_ref().ok().copied(),
+            })
+            .collect();
+        let own = self.ended.separate(&counted);
+        let processes = listed
+            .into_iter()
+            .map(|(status, disk)| {
+                let disk = disk.map(|raw| own.get(&status.key).copied().unwrap_or(raw));
+                self.describe(&status, disk, now, elapsed, processors)
+            })
+            .collect();
         self.tracker.finish();
         self.known
             .retain(|_, identity| std::mem::take(&mut identity.seen));
@@ -151,12 +171,12 @@ impl Source {
     fn describe(
         &mut self,
         status: &Status,
+        disk: Result<Bytes, Unavailable>,
         now: Timestamp,
         elapsed: Option<Duration>,
         processors: usize,
     ) -> ProcessSample {
         let key = status.key;
-        let disk = input_output(key.pid);
         let (read, written) = *disk.as_ref().unwrap_or(&(0, 0));
         let usage = Usage {
             cpu: status.cpu,
@@ -164,9 +184,13 @@ impl Source {
             written,
         };
         let rates = self.tracker.observe(key, usage, elapsed, processors);
-        let (disk_read_rate, disk_write_rate) = match disk {
+        let (disk_read_rate, disk_write_rate) = match &disk {
             Ok(_) => (rates.read, rates.written),
-            Err(reason) => (reason.clone(), reason),
+            Err(reason) => (reason.clone().into(), reason.clone().into()),
+        };
+        let (disk_read_total, disk_write_total) = match disk {
+            Ok((read, written)) => (Reading::Available(read), Reading::Available(written)),
+            Err(reason) => (reason.clone().into(), reason.into()),
         };
 
         let identity = match self.known.entry(key) {
@@ -206,6 +230,8 @@ impl Source {
             ),
             disk_read_rate,
             disk_write_rate,
+            disk_read_total,
+            disk_write_total,
         }
     }
 }
@@ -272,20 +298,19 @@ fn whole_letters(short: &str) -> &str {
 }
 
 /// Bytes read and written that really came from or went to a disk.
-fn input_output(pid: u32) -> Result<(u64, u64), Reading<f64>> {
+fn input_output(pid: u32) -> Result<Bytes, Unavailable> {
     let text = fs::read_to_string(format!("/proc/{pid}/io")).map_err(|error| {
         if error.kind() == io::ErrorKind::PermissionDenied {
             Unavailable::new(UnavailableKind::PermissionDenied)
                 .with_detail("This process belongs to another user")
-                .into()
         } else {
-            Reading::unsupported()
+            Unavailable::new(UnavailableKind::Unsupported)
         }
     })?;
     let field = |name: &str| {
         text.lines()
             .find_map(|line| line.strip_prefix(name)?.trim().parse().ok())
-            .ok_or_else(Reading::unsupported)
+            .ok_or_else(|| Unavailable::new(UnavailableKind::Unsupported))
     };
     Ok((field("read_bytes:")?, field("write_bytes:")?))
 }

@@ -691,6 +691,8 @@ fn processes(second: u32) -> [Payload; 3] {
             threads: ok(24),
             disk_read_rate: ok(1.0e4 * share(index)),
             disk_write_rate: ok(2.0e3),
+            disk_read_total: ok(310 * MIB),
+            disk_write_total: ok(45 * MIB),
         })
         .collect();
     [
