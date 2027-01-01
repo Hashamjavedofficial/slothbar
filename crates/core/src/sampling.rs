@@ -89,12 +89,13 @@ impl SamplingPolicy {
     }
 }
 
-/// Network counters must be read well within a minute. After a longer interval a sleeping computer
-/// or a restarted driver cannot be told apart from traffic, and the bytes would not be counted.
+/// Network counters, and those of what programs read and write, must be read well within a minute.
+/// After a longer interval a sleeping computer, a pause or a restarted driver cannot be told apart
+/// from use, and the bytes would not be counted.
 /// The helper for traffic per application ends if nobody collects its reports for two minutes.
 const fn longest(topic: Topic) -> Duration {
     match topic {
-        Topic::Network | Topic::ProcessNetwork => Duration::from_secs(30),
+        Topic::Network | Topic::Processes | Topic::ProcessNetwork => Duration::from_secs(30),
         _ => MAX_INTERVAL,
     }
 }
@@ -123,16 +124,19 @@ mod tests {
                 (Topic::Cpu, 1),
                 (Topic::Gpu, u64::MAX),
                 (Topic::Network, 300_000),
+                (Topic::Processes, 300_000),
             ]),
             ..SamplingPolicy::default()
         };
         assert_eq!(policy.interval(Topic::Cpu, false), MIN_INTERVAL);
         assert_eq!(policy.interval(Topic::Gpu, false), MAX_INTERVAL);
-        assert_eq!(
-            policy.interval(Topic::Network, false),
-            Duration::from_secs(30),
-            "a longer interval would not be counted"
-        );
+        for counted in [Topic::Network, Topic::Processes] {
+            assert_eq!(
+                policy.interval(counted, false),
+                Duration::from_secs(30),
+                "a longer interval would not be counted"
+            );
+        }
         assert_eq!(
             policy.interval(Topic::Battery, false),
             Duration::from_secs(10)
