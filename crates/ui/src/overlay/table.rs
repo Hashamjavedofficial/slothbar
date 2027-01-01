@@ -194,6 +194,7 @@ const fn title(column: AppColumn) -> &'static str {
         AppColumn::Connections => "Conn.",
         AppColumn::DiskRead => "Read",
         AppColumn::DiskWrite => "Write",
+        AppColumn::DiskBoth => "Both",
         AppColumn::DiskTotal => "Total",
         AppColumn::Pid => "PID",
     }
@@ -217,6 +218,7 @@ const fn spoken_title(column: AppColumn) -> &'static str {
         AppColumn::Connections => "Open connections",
         AppColumn::DiskRead => "Disk reading rate",
         AppColumn::DiskWrite => "Disk writing rate",
+        AppColumn::DiskBoth => "Reading and writing together",
         AppColumn::DiskTotal => "Read and written since it started",
         AppColumn::Pid => "Process ID",
     }
@@ -235,9 +237,11 @@ const fn width(column: AppColumn) -> f32 {
         | AppColumn::SharedMemory
         | AppColumn::Transferred
         | AppColumn::DiskTotal => 60.0,
-        AppColumn::Download | AppColumn::Upload | AppColumn::DiskRead | AppColumn::DiskWrite => {
-            66.0
-        }
+        AppColumn::Download
+        | AppColumn::Upload
+        | AppColumn::DiskRead
+        | AppColumn::DiskWrite
+        | AppColumn::DiskBoth => 66.0,
     }
 }
 
@@ -261,7 +265,9 @@ fn column_width(canvas: &Canvas<'_>, column: AppColumn, units: UnitFormat) -> f3
             memory_text(units, (LONGEST * KIB * KIB * KIB) as u64)
         }
         AppColumn::Transferred | AppColumn::DiskTotal => units.bytes(888_800_000),
-        AppColumn::DiskRead | AppColumn::DiskWrite => disk_rate(888_800_000.0, units),
+        AppColumn::DiskRead | AppColumn::DiskWrite | AppColumn::DiskBoth => {
+            disk_rate(888_800_000.0, units)
+        }
         AppColumn::Download | AppColumn::Upload => units.rate(888_800_000.0 / 8.0),
         _ => return width(column),
     };
@@ -309,6 +315,9 @@ impl Item<'_> {
             AppColumn::Connections => network?.connections.value().map(|value| f64::from(*value)),
             AppColumn::DiskRead => self.usage.disk_read.value().copied(),
             AppColumn::DiskWrite => self.usage.disk_write.value().copied(),
+            AppColumn::DiskBoth => {
+                Some(self.usage.disk_read.value()? + self.usage.disk_write.value()?)
+            }
             AppColumn::DiskTotal => {
                 let usage = self.usage;
                 Some(
@@ -350,11 +359,14 @@ impl Item<'_> {
             | AppColumn::Upload
             | AppColumn::DiskRead
             | AppColumn::DiskWrite
+            | AppColumn::DiskBoth
                 if value == 0.0 =>
             {
                 "0".to_owned()
             }
-            AppColumn::DiskRead | AppColumn::DiskWrite => disk_rate(value, units),
+            AppColumn::DiskRead | AppColumn::DiskWrite | AppColumn::DiskBoth => {
+                disk_rate(value, units)
+            }
             AppColumn::Download | AppColumn::Upload => units.rate(value),
             AppColumn::Threads | AppColumn::Children | AppColumn::Connections | AppColumn::Pid => {
                 format!("{value:.0}")
