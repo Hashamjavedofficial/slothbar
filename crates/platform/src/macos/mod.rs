@@ -8,6 +8,8 @@ mod displays;
     reason = "AppKit calls back through selectors and takes raw pixels"
 )]
 mod menu_bar;
+#[expect(unsafe_code, reason = "the kernel fills in a structure")]
+pub(crate) mod programs;
 
 use std::path::Path;
 

@@ -8,6 +8,7 @@ mod autostart;
 mod displays;
 mod menu;
 mod notification;
+pub(crate) mod programs;
 mod shortcut;
 mod tray;
 

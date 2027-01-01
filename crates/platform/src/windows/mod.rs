@@ -17,6 +17,7 @@ mod autostart;
 pub(crate) mod bell;
 mod desktop;
 mod instance;
+pub(crate) mod programs;
 mod recovery;
 mod shortcut;
 mod startup_task;
