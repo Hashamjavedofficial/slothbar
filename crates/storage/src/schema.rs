@@ -158,6 +158,30 @@ const MIGRATIONS: &[&str] = &[
         limited INTEGER NOT NULL
     ) STRICT;
 ",
+    // What programs read from and wrote to disks. Every time zone's days start with a quarter of
+    // an hour, so recent days are exact.
+    "
+    CREATE TABLE program (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL UNIQUE
+    ) STRICT;
+    CREATE TABLE program_disk_quarter (
+        quarter INTEGER NOT NULL,
+        program_id INTEGER NOT NULL REFERENCES program (id),
+        read INTEGER NOT NULL CHECK (read >= 0),
+        written INTEGER NOT NULL CHECK (written >= 0),
+        PRIMARY KEY (quarter, program_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX program_disk_quarter_by_program ON program_disk_quarter (program_id);
+    CREATE TABLE program_disk_day (
+        day INTEGER NOT NULL,
+        program_id INTEGER NOT NULL REFERENCES program (id),
+        read INTEGER NOT NULL CHECK (read >= 0),
+        written INTEGER NOT NULL CHECK (written >= 0),
+        PRIMARY KEY (day, program_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX program_disk_day_by_program ON program_disk_day (program_id);
+",
 ];
 
 pub(crate) fn version(connection: &Connection) -> Result<u32, StorageError> {

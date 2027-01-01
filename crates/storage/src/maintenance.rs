@@ -4,13 +4,18 @@ use rusqlite::{Connection, Transaction, params};
 use slothbar_core::SourceId;
 use slothbar_core::usage::Retention;
 
-use crate::{History, StorageError, recovery};
+use crate::query::QUARTER;
+use crate::{History, SpanKind, StorageError, recovery};
 
 const MINUTES_PER_DAY: i64 = 24 * 60;
 const HOURS_PER_DAY: i64 = 24;
+const QUARTERS_PER_DAY: i64 = 96;
 const DAY_MILLIS: i64 = 86_400_000;
 /// Alerts belong to periods of at most a few years.
 const ALERT_DAYS: i64 = 4 * 366;
+/// How long disk use per program is kept by the quarter of an hour. It covers the longest month, so
+/// that a current monthly total is exact in every time zone.
+const PROGRAM_QUARTER_DAYS: i64 = 35;
 
 /// What a deletion covers.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,7 +27,7 @@ pub enum DeleteScope {
     Before(i64),
     /// The traffic of one adapter.
     Source(SourceId),
-    /// The record of which applications were running.
+    /// The record of which applications were running, and of what each program read and wrote.
     Applications,
 }
 
@@ -93,7 +98,53 @@ impl History {
             [(today - ALERT_DAYS) * DAY_MILLIS],
         )?;
         transaction.commit()?;
+        self.expire_programs(today, retention)?;
         self.expire_applications(now, retention)
+    }
+
+    /// Keeps older disk use per program by the day, and deletes what is past its retention, also
+    /// from the copies.
+    fn expire_programs(&mut self, today: i64, retention: Retention) -> Result<(), StorageError> {
+        let before = today - i64::from(retention.program_days);
+        self.overwriting_deleted(|connection| {
+            let transaction = connection.transaction()?;
+            delete_programs(&transaction, before)?;
+            let quarter = (today - PROGRAM_QUARTER_DAYS) * QUARTERS_PER_DAY;
+            transaction.execute(
+                "INSERT INTO program_disk_day (day, program_id, read, written)
+                 SELECT quarter / ?1, program_id, sum(read), sum(written)
+                 FROM program_disk_quarter WHERE quarter < ?2 GROUP BY quarter / ?1, program_id
+                 ON CONFLICT DO UPDATE SET
+                    read = read + excluded.read, written = written + excluded.written",
+                [QUARTERS_PER_DAY, quarter],
+            )?;
+            transaction.execute(
+                "DELETE FROM program_disk_quarter WHERE quarter < ?1",
+                [quarter],
+            )?;
+            Ok(transaction.commit()?)
+        })?;
+        self.change_copies(
+            |connection| has_programs(connection, before),
+            |transaction| delete_programs(transaction, before),
+        )
+    }
+
+    /// Changes the copies made before a restore or an update. An unreadable one must not stop the
+    /// cleanup of the history itself.
+    fn change_copies(
+        &self,
+        needed: impl Fn(&Connection) -> Result<bool, StorageError>,
+        change: impl Fn(&Transaction<'_>) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
+        if let Some(path) = &self.path {
+            for copy in recovery::intact_copies(path)? {
+                if let Err(error) = recovery::change_copy(&copy, &needed, &change) {
+                    tracing::warn!(%error, "a copy keeps old history of applications");
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Deletes application history that is past its retention, also from the copies made before a
@@ -114,19 +165,10 @@ impl History {
             delete_applications(&transaction, before)?;
             Ok(transaction.commit()?)
         })?;
-        if let Some(path) = &self.path {
-            for copy in recovery::intact_copies(path)? {
-                // An unreadable copy must not stop the cleanup of the history itself.
-                if let Err(error) = recovery::change_copy(
-                    &copy,
-                    |connection| has_applications(connection, before),
-                    |transaction| delete_applications(transaction, before),
-                ) {
-                    tracing::warn!(%error, "a copy keeps old application history");
-                }
-            }
-        }
-        Ok(())
+        self.change_copies(
+            |connection| has_applications(connection, before),
+            |transaction| delete_applications(transaction, before),
+        )
     }
 
     /// Counts what deleting `scope` would remove.
@@ -186,6 +228,16 @@ impl History {
                 "SELECT count(*) FROM process_minute WHERE minute < ?1",
                 before,
             )?;
+            for (table, step, width) in PROGRAM_LEVELS {
+                let before = match &preview.scope {
+                    DeleteScope::Before(moment) => divide_up(*moment, width),
+                    _ => i64::MAX,
+                };
+                preview.application_rows += count(
+                    &format!("SELECT count(*) FROM {table} WHERE {step} < ?1"),
+                    before,
+                )?;
+            }
         }
         Ok(preview)
     }
@@ -237,6 +289,12 @@ impl History {
 }
 
 const LEVELS: [(&str, i64); 3] = [("minute", 60_000), ("hour", 3_600_000), ("day", DAY_MILLIS)];
+
+/// The tables of disk use per program, their time column and its width in milliseconds.
+const PROGRAM_LEVELS: [(&str, &str, i64); 2] = [
+    ("program_disk_quarter", "quarter", QUARTER),
+    ("program_disk_day", "day", DAY_MILLIS),
+];
 
 fn divide_up(value: i64, width: i64) -> i64 {
     value.div_euclid(width) + i64::from(value.rem_euclid(width) != 0)
@@ -300,7 +358,9 @@ fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), S
                  DELETE FROM span; DELETE FROM alert; DELETE FROM outage;
                  DELETE FROM speed_test;
                  DELETE FROM process_minute; DELETE FROM process_minute_summary;
-                 DELETE FROM process;",
+                 DELETE FROM process;
+                 DELETE FROM program_disk_quarter; DELETE FROM program_disk_day;
+                 DELETE FROM program;",
         )?,
         DeleteScope::Before(moment) => {
             for (level, width) in LEVELS {
@@ -312,6 +372,7 @@ fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), S
                 }
             }
             delete_applications(&transaction, divide_up(*moment, 60_000))?;
+            delete_programs_before(&transaction, |width| divide_up(*moment, width))?;
             // Stretches overlap if the clock was set back. Keep the longest rest of each kind.
             transaction.execute(
                 "INSERT INTO span (kind, start_ms, end_ms)
@@ -338,9 +399,10 @@ fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), S
         }
         DeleteScope::Applications => {
             delete_applications(&transaction, i64::MAX)?;
+            delete_programs_before(&transaction, |_| i64::MAX)?;
             transaction.execute(
-                "DELETE FROM span WHERE kind = ?1",
-                [crate::SpanKind::Applications.code()],
+                "DELETE FROM span WHERE kind IN (?1, ?2)",
+                [SpanKind::Applications.code(), SpanKind::Programs.code()],
             )?;
         }
     }
@@ -367,6 +429,48 @@ fn delete_applications(transaction: &Transaction<'_>, before: i64) -> Result<(),
         transaction.execute(
             "DELETE FROM process WHERE NOT EXISTS
              (SELECT 1 FROM process_minute WHERE process_id = process.id)",
+            [],
+        )?;
+    }
+    Ok(())
+}
+
+/// Whether there is disk use per program from before the day `before`.
+fn has_programs(connection: &Connection, before: i64) -> Result<bool, StorageError> {
+    for (table, step, width) in PROGRAM_LEVELS {
+        // Earlier versions of the database had none.
+        if connection.table_exists(None, table)?
+            && connection
+                .prepare(&format!("SELECT 1 FROM {table} WHERE {step} < ?1 LIMIT 1"))?
+                .exists([before * (DAY_MILLIS / width)])?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn delete_programs(transaction: &Transaction<'_>, before: i64) -> Result<(), StorageError> {
+    delete_programs_before(transaction, |width| before * (DAY_MILLIS / width))
+}
+
+/// Deletes disk use per program. `before` gives the first step to keep for the width of a step.
+fn delete_programs_before(
+    transaction: &Transaction<'_>,
+    before: impl Fn(i64) -> i64,
+) -> Result<(), StorageError> {
+    let mut removed = 0;
+    for (table, step, width) in PROGRAM_LEVELS {
+        removed += transaction.execute(
+            &format!("DELETE FROM {table} WHERE {step} < ?1"),
+            [before(width)],
+        )?;
+    }
+    if removed > 0 {
+        transaction.execute(
+            "DELETE FROM program
+             WHERE NOT EXISTS (SELECT 1 FROM program_disk_quarter WHERE program_id = program.id)
+               AND NOT EXISTS (SELECT 1 FROM program_disk_day WHERE program_id = program.id)",
             [],
         )?;
     }

@@ -12,9 +12,10 @@ use slothbar_theme::{data_font, data_strong};
 
 use super::lanes::{self, Timeline};
 use super::network::unsupported;
+use super::programs::{self, Programs};
 use crate::controls::{caption, describe_choices, explain, explanation, heading, list_entry};
 use crate::table::{self, Column, RowStyle, column};
-use crate::{View, value};
+use crate::{Action, View, value};
 
 /// The devices in the list on the left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -62,15 +63,26 @@ impl Device {
             Self::Processor => vec![Topic::Cpu],
             Self::Memory => vec![Topic::Memory],
             Self::Graphics => vec![Topic::Gpu],
-            Self::Disks => vec![Topic::DiskActivity, Topic::StorageCapacity],
+            Self::Disks => vec![
+                Topic::DiskActivity,
+                Topic::StorageCapacity,
+                Topic::Processes,
+            ],
             Self::Battery => vec![Topic::Battery],
             Self::Sensors => vec![Topic::Sensors],
         }
     }
 }
 
-/// Draws the page.
-pub fn show(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, device: &mut Device) {
+/// Draws the page. Returns actions.
+pub fn show(
+    ui: &mut Ui,
+    view: &View<'_>,
+    timeline: &mut Timeline,
+    device: &mut Device,
+    programs: &mut Programs,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
     egui::Panel::left("devices")
         .exact_size(140.0)
         .resizable(false)
@@ -114,7 +126,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, device: &mut 
                 }
                 Device::Disks => {
                     lanes::show(ui, view, timeline, &[Metric::Disk], 184.0);
-                    page(ui, |ui| disks(ui, view));
+                    page(ui, |ui| disks(ui, view, programs, &mut actions));
                 }
                 Device::Battery => {
                     lanes::show(ui, view, timeline, &[Metric::Battery], 184.0);
@@ -123,6 +135,7 @@ pub fn show(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, device: &mut 
                 Device::Sensors => page(ui, |ui| sensors(ui, view)),
             });
     });
+    actions
 }
 
 fn page(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
@@ -463,7 +476,7 @@ fn gpu(ui: &mut Ui, view: &View<'_>, device: &GpuDevice) {
     }
 }
 
-fn disks(ui: &mut Ui, view: &View<'_>) {
+fn disks(ui: &mut Ui, view: &View<'_>, state: &mut Programs, actions: &mut Vec<Action>) {
     const DISKS: [Column; 4] = [
         column("Disk", 140.0),
         column("Read", 90.0),
@@ -499,6 +512,8 @@ fn disks(ui: &mut Ui, view: &View<'_>) {
             });
         },
     );
+    ui.add_space(space::LG);
+    actions.extend(programs::show(ui, view, state));
     ui.add_space(space::LG);
     heading(ui, palette, "Space");
     with(

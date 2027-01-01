@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Transaction, params};
@@ -75,6 +76,16 @@ pub(crate) struct MetricMinute {
     pub high: f64,
 }
 
+/// What a program read and wrote in a part of a quarter of an hour. It is added to what is saved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ProgramUse {
+    /// Quarters of an hour since the Unix epoch.
+    pub quarter: i64,
+    pub name: Arc<str>,
+    pub read: u64,
+    pub written: u64,
+}
+
 /// What a recorded stretch of time means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SpanKind {
@@ -86,6 +97,8 @@ pub enum SpanKind {
     Applications,
     /// The internet connection was checked.
     Quality,
+    /// Disk use per program was recorded.
+    Programs,
 }
 
 impl SpanKind {
@@ -95,6 +108,7 @@ impl SpanKind {
             Self::Off => 2,
             Self::Applications => 3,
             Self::Quality => 4,
+            Self::Programs => 5,
         }
     }
 }
@@ -116,6 +130,7 @@ pub(crate) struct Batch {
     pub traffic: Vec<TrafficMinute>,
     pub metrics: Vec<MetricMinute>,
     pub activity: Vec<(SessionId, ActivitySample)>,
+    pub programs: Vec<ProgramUse>,
     pub spans: Vec<Span>,
     pub outages: Vec<Outage>,
     pub speed_tests: Vec<SpeedTestResult>,
@@ -127,6 +142,7 @@ impl Batch {
         self.traffic.is_empty()
             && self.metrics.is_empty()
             && self.activity.is_empty()
+            && self.programs.is_empty()
             && self.spans.is_empty()
             && self.outages.is_empty()
             && self.speed_tests.is_empty()
@@ -227,6 +243,7 @@ impl History {
         write_traffic(&transaction, &batch.traffic)?;
         write_metrics(&transaction, &batch.metrics)?;
         write_activity(&transaction, &batch.activity)?;
+        write_programs(&transaction, &batch.programs)?;
         {
             let mut span = transaction.prepare_cached(
                 // A stretch only grows. One that was cut short by a deletion can start where a
@@ -502,6 +519,29 @@ fn write_activity(
                 row.transmitted_rate,
             ])?;
         }
+    }
+    Ok(())
+}
+
+fn write_programs(transaction: &Transaction<'_>, rows: &[ProgramUse]) -> Result<(), StorageError> {
+    let mut program = transaction.prepare_cached(
+        "INSERT INTO program (name) VALUES (?1)
+         ON CONFLICT (name) DO UPDATE SET name = excluded.name RETURNING id",
+    )?;
+    let mut add = transaction.prepare_cached(
+        "INSERT INTO program_disk_quarter (quarter, program_id, read, written)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT DO UPDATE SET
+            read = read + excluded.read, written = written + excluded.written",
+    )?;
+    for row in rows {
+        let id: i64 = program.query_row([&*row.name], |result| result.get(0))?;
+        add.execute(params![
+            row.quarter,
+            id,
+            integer(row.read)?,
+            integer(row.written)?
+        ])?;
     }
     Ok(())
 }

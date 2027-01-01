@@ -6,7 +6,7 @@ use slothbar_analytics::quota::PlanStatus;
 use slothbar_analytics::report::{Report, ReportPart, SourceUsage};
 use slothbar_analytics::usage::{Coverage, RangeUsage, Usage, union_length};
 use slothbar_analytics::view::{
-    ConnectionHistory, NoActivity, PastActivity, PeriodKind, PeriodUsage,
+    ConnectionHistory, DiskUse, NoActivity, PastActivity, PeriodKind, PeriodUsage, ProgramUse,
 };
 use slothbar_core::SourceId;
 use slothbar_core::sample::InterfaceKind;
@@ -141,6 +141,35 @@ impl UsageQueries {
                     .collect(),
             ),
             outages,
+        })
+    }
+
+    /// What each program read from and wrote to disks during `range`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a query fails.
+    pub fn disk_use(&self, range: TimeRange) -> Result<DiskUse, StorageError> {
+        let (start, end) = (range.start(), range.end());
+        let spans: Vec<_> = self
+            .history
+            .spans(SpanKind::Programs, start, end)?
+            .iter()
+            .filter_map(|span| TimeRange::new(span.start, span.end))
+            .collect();
+        let recorded = union_length(range, &spans);
+        Ok(DiskUse {
+            programs: self
+                .history
+                .program_disk_use(start, end)?
+                .into_iter()
+                .map(|program| ProgramUse {
+                    name: program.name,
+                    read: program.read,
+                    written: program.written,
+                })
+                .collect(),
+            recorded: Duration::from_millis(u64::try_from(recorded).unwrap_or(0)),
         })
     }
 

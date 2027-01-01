@@ -19,6 +19,10 @@ pub struct UsageSettings {
     /// Whether to save processor, memory and graphics use every minute, for charts longer than an
     /// hour. This keeps them measured while no view shows them.
     pub record_metrics: bool,
+    /// Whether to add up what each program reads from and writes to disks. This saves the names of
+    /// programs and keeps processes measured while no view shows them, so it is off until the user
+    /// turns it on.
+    pub record_disk_use: bool,
     /// How long history is kept.
     pub retention: Retention,
     /// Reports written on a schedule.
@@ -33,6 +37,7 @@ impl Default for UsageSettings {
             time_zone: None,
             week_start: Weekday::Monday,
             record_metrics: true,
+            record_disk_use: false,
             retention: Retention::default(),
             reports: ReportSchedule::default(),
             plans: Vec::new(),
@@ -202,6 +207,8 @@ pub struct Retention {
     pub day_days: u32,
     /// Per-application history, if it is turned on.
     pub application_days: u32,
+    /// Disk use per program, if it is turned on.
+    pub program_days: u32,
 }
 
 impl Default for Retention {
@@ -211,6 +218,7 @@ impl Default for Retention {
             hour_days: 730,
             day_days: 3650,
             application_days: 7,
+            program_days: 365,
         }
     }
 }
@@ -228,6 +236,7 @@ impl Retention {
             hour_days,
             day_days: self.day_days.clamp(hour_days, LONGEST),
             application_days: self.application_days.clamp(1, LONGEST),
+            program_days: self.program_days.clamp(1, LONGEST),
         }
     }
 }

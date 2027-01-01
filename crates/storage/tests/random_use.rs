@@ -73,11 +73,13 @@ fn update(topic: Topic, wall: i64, minute: i64, payload: impl Into<Payload>) -> 
 fn record(path: &Path, number: i64, source: &str, wall: i64, minutes: i64) {
     let options = RecorderOptions {
         applications: true,
+        disk_use: false,
         retention: Retention {
             minute_days: 20,
             hour_days: 30,
             day_days: TRAFFIC_DAYS.try_into().expect("fits"),
             application_days: APPLICATION_DAYS.try_into().expect("fits"),
+            ..Retention::default()
         },
     };
     let history = History::open(path).expect("opens");

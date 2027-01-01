@@ -1,4 +1,5 @@
 mod applications;
+mod programs;
 mod spans;
 
 use std::collections::BTreeMap;
@@ -20,6 +21,7 @@ use slothbar_notifications::{AlertKey, Ledger};
 use crate::history::{Batch, MetricKey, MetricMinute};
 use crate::{DeleteScope, History, SpanKind, StorageError, StorageSize, TrafficMinute, recovery};
 use applications::ApplicationMinute;
+use programs::Programs;
 use spans::{MAX_GAP, Seen, SpanTracker, off_between};
 
 /// Unwritten traffic rows kept while the disk is failing: a day for ten adapters.
@@ -55,6 +57,8 @@ pub struct RecorderOptions {
     pub retention: Retention,
     /// Whether to save the busiest applications of each minute. Only with the user's consent.
     pub applications: bool,
+    /// Whether to add up what each program reads and writes. Only with the user's consent.
+    pub disk_use: bool,
 }
 
 /// Traffic of one adapter since the application started.
@@ -108,6 +112,8 @@ pub(crate) struct State {
     session_traffic: BTreeMap<SourceId, SessionTraffic>,
 
     applications: ApplicationMinute,
+    programs: Programs,
+    program_spans: SpanTracker,
     traffic_spans: SpanTracker,
     application_spans: SpanTracker,
     seen: Option<Seen>,
@@ -178,6 +184,8 @@ impl Recorder {
             activity: Vec::new(),
             session_traffic: BTreeMap::new(),
             applications: ApplicationMinute::new(),
+            programs: Programs::default(),
+            program_spans: SpanTracker::default(),
             traffic_spans: SpanTracker::default(),
             application_spans: SpanTracker::default(),
             seen,
@@ -205,6 +213,10 @@ impl Recorder {
         let mut state = self.state();
         if state.options.applications != options.applications {
             state.applications = ApplicationMinute::new();
+        }
+        if state.options.disk_use && !options.disk_use {
+            // What was added up so far was measured with consent, so it is still saved.
+            state.programs.pause();
         }
         state.options = options;
     }
@@ -394,6 +406,10 @@ impl State {
                 .observe(SpanKind::Quality, update.at.unix_millis);
             self.note_outages(&quality.outages);
         }
+        if self.options.disk_use && self.programs.observe(update) {
+            self.program_spans
+                .observe(SpanKind::Programs, update.at.unix_millis);
+        }
         if self.options.applications {
             if update.topic == Topic::Processes && self.applications.is_over(update.at) {
                 self.finish_applications();
@@ -559,6 +575,7 @@ impl State {
             traffic: rows(&self.traffic, minute, self.session),
             metrics: rows(&self.metrics, minute, self.session),
             activity,
+            programs: self.programs.unwritten(),
             spans: self.traffic_spans.to_write(),
             outages: self
                 .outages
@@ -571,6 +588,7 @@ impl State {
         };
         batch.spans.extend(self.application_spans.to_write());
         batch.spans.extend(self.quality_spans.to_write());
+        batch.spans.extend(self.program_spans.to_write());
         if batch.is_empty() {
             return Ok(());
         }
@@ -589,6 +607,8 @@ impl State {
         self.traffic_spans.written();
         self.application_spans.written();
         self.quality_spans.written();
+        self.programs.written();
+        self.program_spans.written();
         self.speed_tests.clear();
         for pending in self.outages.values_mut() {
             pending.dirty = false;
@@ -693,6 +713,8 @@ impl State {
                     .retain(|(_, sample)| sample.at.unix_millis >= *moment);
                 self.traffic_spans.start_at(*moment);
                 self.application_spans.start_at(*moment);
+                self.programs.start_at(*moment);
+                self.program_spans.start_at(*moment);
                 self.quality_spans.start_at(*moment);
                 self.speed_tests
                     .retain(|result| result.finished_at >= *moment);
@@ -720,6 +742,8 @@ impl State {
         self.activity.clear();
         self.applications = ApplicationMinute::new();
         self.application_spans.clear();
+        self.programs.written();
+        self.program_spans.clear();
     }
 }
 
