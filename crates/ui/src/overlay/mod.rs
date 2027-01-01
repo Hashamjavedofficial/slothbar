@@ -101,7 +101,8 @@ pub struct Inputs<'a> {
 }
 
 /// Whether the speeds of applications are measured. The system does not tell them to an ordinary
-/// program, so the user has to allow it each time.
+/// program, so the user has to allow it once after each
+/// start of SlothBar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppSpeeds {
     /// This system has no way to measure them, or needs no permission for it.
@@ -109,6 +110,8 @@ pub enum AppSpeeds {
     NotOffered,
     /// The user can ask for them.
     Offered,
+    /// The user asked for them, but declined, paused or met a fault. They can ask again.
+    Stopped,
     /// The system is asking the user for permission.
     Asking,
     /// They are measured.
@@ -132,8 +135,8 @@ pub enum Action {
     StartSpeedTest,
     /// End the running speed test.
     StopSpeedTest,
-    /// Measure the speeds of applications until [`Overlays::shows_applications_network`] is
-    /// false. The user has read what the system will ask.
+    /// Measure the speeds of applications until the user stops it or quits SlothBar. The user has
+    /// read what the system will ask.
     ShowAppSpeeds,
     /// Stop measuring the speeds of applications.
     HideAppSpeeds,

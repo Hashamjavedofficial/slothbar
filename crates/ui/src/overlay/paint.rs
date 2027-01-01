@@ -169,27 +169,79 @@ impl Canvas<'_> {
             .layout_no_wrap(text.to_owned(), font, color)
     }
 
-    /// A one-line message with an icon, such as a warning about old data. `remedy` names a link at
-    /// its end, which is returned.
-    pub fn notice_line(&mut self, notice: &Notice, remedy: Option<&str>) -> Option<Response> {
+    /// A message with the one main action of a surface, and a short explanation below both.
+    pub fn offer(
+        &mut self,
+        level: Level,
+        title: &str,
+        action: &str,
+        explanation: &str,
+    ) -> Response {
+        let galley = self.galley(action, ui_medium(text::BODY), self.p.on_accent);
+        let size = vec2(galley.size().x + 2.0 * space::MD, HIT_TARGET_MIN + 2.0);
+        let rect = Rect::from_min_size(pos2(self.right() - size.x, self.y), size);
+        let response = self
+            .button_base(rect, action, None)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let painter = self.ui.painter();
+        painter.rect_filled(rect, radius::CONTROL, self.p.accent);
+        painter.galley(
+            rect.center() - galley.size() / 2.0,
+            galley,
+            self.p.on_accent,
+        );
+        if response.has_focus() {
+            focus_ring(painter, rect, self.p);
+        }
+
+        let center = rect.center().y;
+        icon(
+            painter,
+            level.icon(),
+            pos2(self.left(), center - 7.0),
+            14.0,
+            level.color(self.p),
+        );
+        let left = self.left() + 20.0;
+        self.clipped(
+            pos2(left, center),
+            rect.left() - space::SM - left,
+            title,
+            ui_medium(text::BODY),
+            self.p.text,
+        );
+        let top = rect.bottom() + space::XS;
+        let galley = self.ui.painter().layout(
+            explanation.to_owned(),
+            data_font(text::TABLE),
+            self.p.text_secondary,
+            self.right() - self.left(),
+        );
+        let bottom = top + galley.size().y;
+        self.ui
+            .painter()
+            .galley(pos2(self.left(), top), galley, self.p.text_secondary);
+        let area = Rect::from_min_max(pos2(self.left(), self.y), pos2(rect.left(), bottom));
+        self.describe(area, ("offer", title), &format!("{title}. {explanation}"));
+        self.y = bottom + space::SM;
+        response
+    }
+
+    /// A one-line message with an icon, such as a warning about old data.
+    pub fn notice_line(&mut self, notice: &Notice) {
         let center = self.y + 10.0;
-        let color = notice.level.color(self.p);
         icon(
             self.ui.painter(),
             notice.level.icon(),
             pos2(self.left(), center - 7.0),
             14.0,
-            color,
+            notice.level.color(self.p),
         );
         let left = self.left() + 20.0;
-        let link = remedy.map(|label| self.link(pos2(self.right(), center), label));
-        let right = link
-            .as_ref()
-            .map_or(self.right(), |link| link.rect.left() - space::SM);
-        let row = Rect::from_min_max(pos2(self.left(), self.y), pos2(right, self.y + 20.0));
+        let row = Rect::from_min_max(pos2(self.left(), self.y), pos2(self.right(), self.y + 20.0));
         self.clipped(
             pos2(left, center),
-            right - left,
+            self.right() - left,
             &notice.title,
             data_font(text::TABLE),
             self.p.text,
@@ -198,7 +250,6 @@ impl Canvas<'_> {
         self.describe(row, ("notice", &notice.title), &full)
             .on_hover_text(full);
         self.y += 24.0;
-        link
     }
 
     /// A message with an explanation, for a surface or table that has nothing else to show.

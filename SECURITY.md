@@ -93,12 +93,12 @@ Windows tells only administrators how much each program transfers. If you ask Sl
 
 | | |
 |---|---|
-| When it runs | Only after you ask, and only while something shows the speeds. Windows asks again each time. If you decline, SlothBar shows the reason and does not ask by itself |
+| When it runs | Only after you click **Show speeds**, and then until you quit SlothBar, also while the network overlay is closed. Windows asks again after the next start of SlothBar. **Stop measuring applications** in the menu of the overlay ends it earlier. If you decline, SlothBar shows the reason and does not ask by itself |
 | What it reads | Network events of Windows: process ID, number of bytes and addresses. The addresses are used to leave out traffic inside your computer, and then dropped. The contents of the traffic are not part of these events |
 | What it sends to SlothBar | Once a second: process IDs with bytes received and sent, the length of the interval, and how many events Windows dropped |
 | What it accepts | One random identifier when it starts. No commands, settings, files or other paths. It opens no network connection |
 | Who can connect | The pipe between the two has a random name, takes one connection from this computer, and is open to your account, administrators and Windows itself. SlothBar checks that the program at the other end is the one it started. The helper does not let SlothBar act with its rights |
-| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
+| When it ends | When you stop it, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
 
 If the helper is ended by force, its recording session stays in Windows until the next start of the helper or of the computer. It is named "SlothBar network use per application".
 

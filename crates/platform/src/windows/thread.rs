@@ -52,6 +52,7 @@ const REASON_RESUME: usize = 3;
 pub(super) const TIMER_REFRESH: usize = 1;
 pub(super) const TIMER_SURVEY: usize = 2;
 pub(super) const TIMER_TRAY: usize = 3;
+pub(super) const TIMER_RAISE: usize = 4;
 
 /// How long the rest of the application may take to save its data when the session ends.
 const SESSION_END_LIMIT: Duration = Duration::from_secs(4);
@@ -363,6 +364,7 @@ fn on_timer(window: HWND, timer: usize) {
         (TIMER_TRAY, Some(tray), _) => tray.retry(),
         (TIMER_REFRESH, _, Some(strip)) => strip.refresh(),
         (TIMER_SURVEY, _, Some(strip)) => strip.survey(),
+        (TIMER_RAISE, _, Some(strip)) => strip.stay_in_front(),
         _ => {}
     });
 }

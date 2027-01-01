@@ -40,7 +40,7 @@ Requirement IDs match [FEATURE_MATRIX.md](FEATURE_MATRIX.md). Delivery order is 
 ### J2. Find what is using the connection
 
 1. The user clicks the download rate. The overlay opens sorted by download. Clicking the upload rate sorts by upload.
-2. Without extra permission, the overlay shows interface rates, totals and connection counts per application. In the rate column it says that permission is needed.
+2. Without extra permission, the overlay shows interface rates, totals and connection counts per application. A message above the table says that permission is needed, with a button that asks for it.
 3. If the user chooses to enable per-application rates, SlothBar explains what will change, what is collected and how to undo it before the system prompt appears.
 
 **Accepted when** two concurrent test programs show measured rates in the right order, refusing permission leaves everything else working, unattributed traffic has its own row, and no missing rate is shown as zero.

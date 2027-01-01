@@ -123,7 +123,7 @@ shasum -a 256 SlothBar-0.2.0-macos-universal-unsigned.dmg
 | To do this | Do that |
 |---|---|
 | See what is slowing you down | Click **CPU**, **GPU** or **RAM** on the taskbar |
-| See what is using your internet | Click the **download** or **upload** speed, then **Show speeds**. Windows asks for permission each time |
+| See what is using your internet | Click the **download** or **upload** speed, then **Show speeds**. Windows asks for permission once after each start of SlothBar |
 | Look at one program closely | Click it in the list |
 | Keep an overlay open | Click the pin at its top |
 | Open the main window | Click the sloth beside the clock |
@@ -158,7 +158,7 @@ Hardly. On the Windows 11 test laptop it used 0.10% to 0.13% of the processor in
 <details>
 <summary><b>Does it need administrator rights?</b></summary>
 <br>
-No. The one exception is optional: internet speeds for each program on Windows need a small helper, and Windows asks you each time it starts. <a href="SECURITY.md#network-speed-per-application-on-windows">What the helper can do</a>.
+No. The one exception is optional: internet speeds for each program on Windows need a small helper, and Windows asks you before it starts. It ends when you quit SlothBar. <a href="SECURITY.md#network-speed-per-application-on-windows">What the helper can do</a>.
 </details>
 
 <details>

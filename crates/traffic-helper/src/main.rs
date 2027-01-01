@@ -1,5 +1,5 @@
 //! Counts bytes per process with administrator rights. SlothBar starts it, with a Windows prompt,
-//! only while a view shows the traffic of each application.
+//! only from the user's permission until the user stops it or quits SlothBar.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::process::ExitCode;

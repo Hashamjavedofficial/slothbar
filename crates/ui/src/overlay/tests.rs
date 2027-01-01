@@ -924,17 +924,9 @@ fn the_speeds_of_applications_are_explained_before_the_system_asks() {
 
     screen.app_speeds = AppSpeeds::Offered;
     screen.frame(Vec::new());
-    screen.click("Show speeds");
-    screen.frame(Vec::new());
-    assert!(screen.shows("Windows asks you to allow it"));
+    assert!(screen.shows("Windows asks for administrator rights"));
     assert!(!screen.actions.contains(&Action::ShowAppSpeeds));
-    screen.press(Key::Escape, Modifiers::NONE);
-    assert!(screen.overlays.is_open(), "Escape closes the explanation");
-    assert!(!screen.shows("Windows asks you to allow it"));
-
     screen.click("Show speeds");
-    screen.frame(Vec::new());
-    screen.click("Continue to the Windows prompt");
     assert_eq!(
         screen
             .actions
@@ -958,6 +950,29 @@ fn the_speeds_of_applications_are_explained_before_the_system_asks() {
 }
 
 #[test]
+fn speeds_that_stopped_say_why_and_can_be_asked_for_again() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.app_speeds = AppSpeeds::Stopped;
+    screen.advance(1, |snapshot| {
+        *snapshot =
+            sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
+        let slot = &mut snapshot.slots.process_network;
+        if let Reading::Available(table) = &mut slot.reading {
+            let reason = slothbar_core::Unavailable::new(slothbar_core::UnavailableKind::Error)
+                .with_detail("The helper ended")
+                .with_recovery("Choose to show speeds again");
+            for entry in &mut Arc::make_mut(table).entries {
+                entry.rate = reason.clone().into();
+            }
+        }
+    });
+    assert!(screen.shows("Use per application stopped"));
+    assert!(screen.shows("The helper ended. Choose to show speeds again."));
+    screen.click("Show speeds");
+    assert!(screen.actions.contains(&Action::ShowAppSpeeds));
+}
+
+#[test]
 fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
     let mut screen = Screen::open(Metric::Download);
     screen.app_speeds = AppSpeeds::Offered;
@@ -969,7 +984,7 @@ fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
             Arc::make_mut(table).entries.clear();
         }
     });
-    assert!(screen.shows("Use per application needs a permission"));
+    assert!(screen.shows("Use per application is off"));
     assert!(screen.shows("Show speeds"));
 }
 
@@ -981,7 +996,7 @@ fn a_closed_menu_gives_the_keyboard_focus_back_to_its_button() {
         *snapshot =
             sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
     });
-    for button in ["More actions", "Show speeds"] {
+    for button in ["More actions"] {
         for _ in 0..40 {
             if screen.focus.as_deref() == Some(button) {
                 break;

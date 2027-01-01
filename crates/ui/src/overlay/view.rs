@@ -25,8 +25,6 @@ const FOOTER_HEIGHT: f32 = 26.0;
 const GRAPH_HEIGHT: f32 = 76.0;
 /// An idle disk keeps a scale of 1 MB per second, so that small writes look small.
 const LEAST_DISK_SCALE: f32 = 1_000_000.0;
-/// Narrow enough for the smallest overlay.
-const EXPLANATION_WIDTH: f32 = 280.0;
 /// Below these heights the table would have no room, so other parts make way for it.
 const MIN_HEIGHT_FOR_GRAPH: f32 = 430.0;
 const MIN_HEIGHT_FOR_DETAIL: f32 = 500.0;
@@ -76,7 +74,7 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
             back_to_now(window, canvas, at, &content, inputs);
         }
         (None, Some(notice)) => {
-            canvas.notice_line(notice, None);
+            canvas.notice_line(notice);
         }
         (None, None) => {}
     }
@@ -238,22 +236,26 @@ fn network_menu(button: &egui::Response, shared: &mut Shared<'_>) {
     });
 }
 
-/// Says what the system is about to ask, and why, before it asks.
-fn app_speeds_menu(button: &egui::Response, shared: &mut Shared<'_>) {
-    egui::Popup::from_toggle_button_response(button).show(|ui| {
-        ui.set_width(EXPLANATION_WIDTH);
-        for text in [
-            "Windows tells only administrators how much each application transfers. A small \
-             helper with these rights can count it for SlothBar, and Windows asks you to allow it.",
-            "It counts bytes for each application, and nothing leaves this computer. It ends when \
-             you close this overlay. Windows asks again next time.",
-        ] {
-            ui.add(egui::Label::new(text).wrap());
-        }
-        if ui.button("Continue to the Windows prompt").clicked() {
-            shared.actions.push(Action::ShowAppSpeeds);
-        }
-    });
+/// Offers to measure applications. It says what the system is about to ask, and why, before it
+/// asks. `reason` says why they are not measured.
+fn offer_app_speeds(canvas: &mut Canvas<'_>, reason: &Notice, shared: &mut Shared<'_>) {
+    let (title, explanation) = if shared.inputs.app_speeds == AppSpeeds::Stopped {
+        let parts = [&reason.detail, &reason.recovery];
+        let text: Vec<_> = parts
+            .into_iter()
+            .flatten()
+            .map(|part| format!("{part}."))
+            .collect();
+        ("Use per application stopped", text.join(" "))
+    } else {
+        let text = "Windows asks for administrator rights for a small helper that counts bytes \
+                    until you quit SlothBar.";
+        ("Use per application is off", text.to_owned())
+    };
+    let show = canvas.offer(reason.level, title, "Show speeds", &explanation);
+    if show.clicked() {
+        shared.actions.push(Action::ShowAppSpeeds);
+    }
 }
 
 /// The bar that everything hangs from. It is gray without a reading.
@@ -1174,17 +1176,18 @@ fn applications(
                 OverlayKind::Disk => app.usage.disk_read.value().is_some(),
                 _ => true,
             });
-            let offered =
-                window.kind == OverlayKind::Network && inputs.app_speeds == AppSpeeds::Offered;
+            let offered = window.kind == OverlayKind::Network
+                && matches!(inputs.app_speeds, AppSpeeds::Offered | AppSpeeds::Stopped);
             if !measured && !offered {
                 // A list without a single value would answer nothing.
                 canvas.y += space::MD;
                 canvas.notice_block(&notice);
                 return footer;
             }
-            let show = canvas.notice_line(&notice, offered.then_some("Show speeds"));
-            if let Some(show) = show {
-                app_speeds_menu(&show, shared);
+            if offered {
+                offer_app_speeds(canvas, &notice, shared);
+            } else {
+                canvas.notice_line(&notice);
             }
         }
         last_row = unattributed(window.kind, inputs);

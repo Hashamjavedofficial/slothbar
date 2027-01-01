@@ -9,6 +9,7 @@ use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
 use slothbar_core::usage::Cycle;
+use slothbar_core::{DemandGuard, Topic};
 use slothbar_network::{AppTraffic, AppTrafficStatus, AppTrafficView};
 use slothbar_platform::geometry::place_overlay;
 use slothbar_platform::programs;
@@ -33,12 +34,20 @@ pub struct Surfaces {
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
-    /// Keeps the helper running that measures the speeds of applications.
-    app_speeds: Option<AppTrafficView>,
+    /// The speeds of applications, from the user's permission until SlothBar quits.
+    app_speeds: Option<MeasuredApplications>,
     /// What the overlays want to know from saved history.
     records: Records,
     /// When the overlay that is about to appear was asked for.
     opening: Option<Instant>,
+}
+
+/// Keeps the helper running that measures the speeds of applications.
+struct MeasuredApplications {
+    _view: AppTrafficView,
+    /// Without a demand the collector rests, which ends the helper. Totals also need it, because
+    /// only a process that is still there can be told from a later one with the same number.
+    _demand: DemandGuard,
 }
 
 impl Surfaces {
@@ -89,7 +98,7 @@ impl Surfaces {
     /// Closes what is not pinned and prepares the rest for another window.
     pub fn window_closed(&mut self, background: &mut Background) {
         self.overlays.move_to_new_context();
-        self.release_unused();
+        self.release_unused(background);
         self.mark_open(background);
         self.save(background);
     }
@@ -97,16 +106,23 @@ impl Surfaces {
     /// Closes everything before SlothBar quits.
     pub fn close_all(&mut self, background: &mut Background) {
         self.overlays.close_all();
-        self.release_unused();
+        self.app_speeds = None;
+        self.release_unused(background);
         self.save(background);
     }
 
-    /// Ends what only an open overlay needs.
-    fn release_unused(&mut self) {
+    /// Ends what only an open overlay needs. The speeds of applications go on, so that the user is
+    /// not asked again each time. Only the reason why they stopped goes with the overlay.
+    fn release_unused(&mut self, background: &Background) {
         if !self.overlays.is_open() {
             self.catalog.take();
         }
-        if !self.overlays.shows_applications_network() {
+        if !self.overlays.shows_applications_network()
+            && matches!(
+                background.app_traffic().status(),
+                AppTrafficStatus::Stopped(_)
+            )
+        {
             self.app_speeds = None;
         }
     }
@@ -190,7 +206,7 @@ impl Surfaces {
                 may_end: &programs::may_end,
             },
         );
-        self.release_unused();
+        self.release_unused(background);
         self.mark_open(background);
         if !self.is_open() {
             self.opening = None;
@@ -222,7 +238,10 @@ impl Surfaces {
                 Action::StartSpeedTest => background.start_speed_test(),
                 Action::StopSpeedTest => background.stop_speed_test(),
                 Action::ShowAppSpeeds => {
-                    self.app_speeds = Some(background.app_traffic().show());
+                    self.app_speeds = Some(MeasuredApplications {
+                        _demand: background.engine.demand().request(Topic::ProcessNetwork),
+                        _view: background.app_traffic().show(),
+                    });
                     context.request_repaint();
                 }
                 Action::EndProgram(request) => {
@@ -258,7 +277,8 @@ impl Surfaces {
 fn app_speeds(status: &AppTrafficStatus) -> AppSpeeds {
     match status {
         _ if !AppTraffic::supported() => AppSpeeds::NotOffered,
-        AppTrafficStatus::Off | AppTrafficStatus::Stopped(_) => AppSpeeds::Offered,
+        AppTrafficStatus::Off => AppSpeeds::Offered,
+        AppTrafficStatus::Stopped(_) => AppSpeeds::Stopped,
         AppTrafficStatus::Asking => AppSpeeds::Asking,
         AppTrafficStatus::Measuring => AppSpeeds::Measured,
     }
