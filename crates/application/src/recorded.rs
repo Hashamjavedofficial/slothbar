@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use slothbar_analytics::usage::{Coverage, Usage};
-use slothbar_analytics::view::{PeriodKind, UsageView};
+use slothbar_analytics::view::{DiskUse, PeriodKind, ProgramUse, UsageView};
 use slothbar_core::layout::Metric;
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
 use slothbar_core::{Snapshot, Timestamp};
@@ -165,6 +165,7 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
             period: missing(UnavailableKind::Error, detail),
             period_name: String::new(),
             quota_left: missing(UnavailableKind::Error, detail),
+            disk_today: Reading::pending(),
         };
     };
     let find = |kind| view.periods.iter().find(|period| period.kind == kind);
@@ -207,6 +208,7 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
                     }
                 },
             ),
+            disk_today: Reading::pending(),
         };
     }
     DataUsage {
@@ -217,6 +219,25 @@ pub fn data_usage(view: Option<&UsageView>) -> DataUsage {
             month.period.first_day.strftime("%B").to_string()
         }),
         quota_left: missing(UnavailableKind::Disabled, "No data plan is set up"),
+        disk_today: Reading::pending(),
+    }
+}
+
+/// What all programs together read and wrote today, from the saved history.
+pub fn disk_today(saved: Option<Result<&DiskUse, &str>>) -> Reading<(u64, u64)> {
+    match saved {
+        Some(Ok(saved)) if !saved.recorded.is_zero() || !saved.programs.is_empty() => {
+            let sum = |bytes: fn(&ProgramUse) -> u64| {
+                let programs = saved.programs.iter();
+                programs.map(bytes).fold(0, u64::saturating_add)
+            };
+            Reading::Available((sum(|program| program.read), sum(|program| program.written)))
+        }
+        Some(Err(error)) => Unavailable::new(UnavailableKind::Error)
+            .with_detail(error.to_owned())
+            .into(),
+        // Nothing has been saved yet, and zero would claim that nothing was used.
+        _ => Reading::pending(),
     }
 }
 
@@ -377,5 +398,26 @@ mod tests {
         assert_eq!(usage.today, Reading::Available((0, 0)));
         assert_eq!(usage.period, Reading::Available(0));
         assert_eq!(usage.quota_left, Reading::Available(1000));
+    }
+
+    #[test]
+    fn the_disk_use_of_today_is_unknown_until_something_was_saved() {
+        let pending = Reading::pending();
+        assert_eq!(disk_today(None), pending);
+        assert_eq!(disk_today(Some(Ok(&DiskUse::default()))), pending);
+        assert!(disk_today(Some(Err("no"))).reason().is_some());
+        let program = |read, written| ProgramUse {
+            read,
+            written,
+            ..ProgramUse::default()
+        };
+        let saved = DiskUse {
+            programs: vec![program(5, 7), program(u64::MAX, 1)],
+            recorded: Duration::from_secs(60),
+        };
+        assert_eq!(
+            disk_today(Some(Ok(&saved))),
+            Reading::Available((u64::MAX, 8))
+        );
     }
 }

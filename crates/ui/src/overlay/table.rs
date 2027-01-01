@@ -21,6 +21,7 @@ use slothbar_theme::{Icon, data_font, data_strong, focus_ring, icon};
 
 use super::graph::{keep_arrow_keys, typed_text};
 use super::paint::{Canvas, letter_tile, memory_text};
+use crate::value::disk_rate;
 
 const HEADER_HEIGHT: f32 = 24.0;
 const SEARCH_HEIGHT: f32 = 26.0;
@@ -191,6 +192,9 @@ const fn title(column: AppColumn) -> &'static str {
         AppColumn::Upload => "↑ Rate",
         AppColumn::Transferred => "Total",
         AppColumn::Connections => "Conn.",
+        AppColumn::DiskRead => "Read",
+        AppColumn::DiskWrite => "Write",
+        AppColumn::DiskTotal => "Total",
         AppColumn::Pid => "PID",
     }
 }
@@ -211,6 +215,9 @@ const fn spoken_title(column: AppColumn) -> &'static str {
         AppColumn::Upload => "Upload rate",
         AppColumn::Transferred => "Total transferred",
         AppColumn::Connections => "Open connections",
+        AppColumn::DiskRead => "Disk reading rate",
+        AppColumn::DiskWrite => "Disk writing rate",
+        AppColumn::DiskTotal => "Read and written since it started",
         AppColumn::Pid => "Process ID",
     }
 }
@@ -226,8 +233,11 @@ const fn width(column: AppColumn) -> f32 {
         AppColumn::Memory
         | AppColumn::DedicatedMemory
         | AppColumn::SharedMemory
-        | AppColumn::Transferred => 60.0,
-        AppColumn::Download | AppColumn::Upload => 66.0,
+        | AppColumn::Transferred
+        | AppColumn::DiskTotal => 60.0,
+        AppColumn::Download | AppColumn::Upload | AppColumn::DiskRead | AppColumn::DiskWrite => {
+            66.0
+        }
     }
 }
 
@@ -250,7 +260,8 @@ fn column_width(canvas: &Canvas<'_>, column: AppColumn, units: UnitFormat) -> f3
         AppColumn::Memory | AppColumn::DedicatedMemory | AppColumn::SharedMemory => {
             memory_text(units, (LONGEST * KIB * KIB * KIB) as u64)
         }
-        AppColumn::Transferred => units.bytes(888_800_000),
+        AppColumn::Transferred | AppColumn::DiskTotal => units.bytes(888_800_000),
+        AppColumn::DiskRead | AppColumn::DiskWrite => disk_rate(888_800_000.0, units),
         AppColumn::Download | AppColumn::Upload => units.rate(888_800_000.0 / 8.0),
         _ => return width(column),
     };
@@ -296,6 +307,15 @@ impl Item<'_> {
                 Some(*network.received.value()? as f64 + *network.transmitted.value()? as f64)
             }
             AppColumn::Connections => network?.connections.value().map(|value| f64::from(*value)),
+            AppColumn::DiskRead => self.usage.disk_read.value().copied(),
+            AppColumn::DiskWrite => self.usage.disk_write.value().copied(),
+            AppColumn::DiskTotal => {
+                let usage = self.usage;
+                Some(
+                    *usage.disk_read_total.value()? as f64
+                        + *usage.disk_write_total.value()? as f64,
+                )
+            }
             AppColumn::Pid => Some(f64::from(self.pid)),
         }
     }
@@ -325,8 +345,16 @@ impl Item<'_> {
             AppColumn::Memory | AppColumn::DedicatedMemory | AppColumn::SharedMemory => {
                 memory_text(units, value as u64)
             }
-            AppColumn::Transferred => units.bytes(value as u64),
-            AppColumn::Download | AppColumn::Upload if value == 0.0 => "0".to_owned(),
+            AppColumn::Transferred | AppColumn::DiskTotal => units.bytes(value as u64),
+            AppColumn::Download
+            | AppColumn::Upload
+            | AppColumn::DiskRead
+            | AppColumn::DiskWrite
+                if value == 0.0 =>
+            {
+                "0".to_owned()
+            }
+            AppColumn::DiskRead | AppColumn::DiskWrite => disk_rate(value, units),
             AppColumn::Download | AppColumn::Upload => units.rate(value),
             AppColumn::Threads | AppColumn::Children | AppColumn::Connections | AppColumn::Pid => {
                 format!("{value:.0}")

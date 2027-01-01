@@ -158,6 +158,11 @@ impl MainWindow {
         self.dashboard.timeline.metric = metric;
     }
 
+    /// Makes the hardware page show `device`.
+    pub fn look_at_device(&mut self, device: crate::dashboard::hardware::Device) {
+        self.dashboard.device = device;
+    }
+
     /// Topics that the current page needs. Nothing else has to be measured for the window.
     #[must_use]
     pub fn topics(&self, settings: &Settings) -> Vec<Topic> {

@@ -8,19 +8,23 @@ use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
+use slothbar_core::usage::Cycle;
 use slothbar_network::{AppTraffic, AppTrafficStatus, AppTrafficView};
 use slothbar_platform::geometry::place_overlay;
 use slothbar_platform::programs;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::Page;
 use slothbar_ui::dashboard::Tab;
-use slothbar_ui::overlay::{Action, AppSpeeds, Inputs, Overlays, Place, Series};
+use slothbar_ui::dashboard::hardware::Device;
+use slothbar_ui::overlay::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Place, Series};
+use slothbar_ui::records::Question;
 use slothbar_ui::window::Section;
 use slothbar_usage::UsageService;
 
 use crate::app::{Destination, TIMING};
 use crate::background::Background;
-use crate::recorded::{data_usage, step_before};
+use crate::recorded::{data_usage, disk_today, step_before};
+use crate::records::Records;
 use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
@@ -31,6 +35,8 @@ pub struct Surfaces {
     catalog: OnceCell<Option<SystemAppCatalog>>,
     /// Keeps the helper running that measures the speeds of applications.
     app_speeds: Option<AppTrafficView>,
+    /// What the overlays want to know from saved history.
+    records: Records,
     /// When the overlay that is about to appear was asked for.
     opening: Option<Instant>,
 }
@@ -44,6 +50,7 @@ impl Surfaces {
             ),
             catalog: OnceCell::new(),
             app_speeds: None,
+            records: Records::default(),
             opening: None,
         }
     }
@@ -133,7 +140,18 @@ impl Surfaces {
         if self.overlays.is_open() {
             background.load_recorded(&snapshot);
         }
+        let tracked = background.settings.usage.record_disk_use && self.overlays.shows_disk_use();
+        let today = Question::DiskUse(Cycle::Day);
+        self.records.ask(
+            tracked.then(|| today.clone()).into_iter().collect(),
+            background.usage.as_ref(),
+            background.settings.usage.retention,
+        );
         let view = background.usage.as_ref().map(UsageService::view);
+        let usage = DataUsage {
+            disk_today: disk_today(self.records.answers().disk_use(&today)),
+            ..data_usage(view.as_deref())
+        };
         let recorded = &background.recorded;
         let history = |series: &Series| {
             let live = background.engine.with_history(|history| {
@@ -166,7 +184,7 @@ impl Surfaces {
                 history: &history,
                 activity: Some(&background.activity),
                 catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
-                usage: &data_usage(view.as_deref()),
+                usage: &usage,
                 speed_test: &background.speed_test(),
                 app_speeds: app_speeds(&background.app_traffic().status()),
                 may_end: &programs::may_end,
@@ -224,6 +242,7 @@ impl Surfaces {
                 Action::OpenConnections => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
+                Action::OpenDiskUse => destination = Some(Destination::device(Device::Disks)),
                 Action::OpenUsageHistory => {
                     destination = Some(Page::Dashboard(Tab::Reports).into());
                 }
@@ -257,6 +276,7 @@ fn about(kind: OverlayKind) -> Destination {
         OverlayKind::Cpu => Destination::metric(Metric::Cpu),
         OverlayKind::Gpu => Destination::metric(Metric::Gpu),
         OverlayKind::Memory => Destination::metric(Metric::Memory),
+        OverlayKind::Disk => Destination::device(Device::Disks),
         OverlayKind::Network => Page::Dashboard(Tab::Network).into(),
         OverlayKind::Inspector => Page::Dashboard(Tab::Applications).into(),
     }

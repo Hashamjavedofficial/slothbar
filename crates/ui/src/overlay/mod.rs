@@ -1,4 +1,4 @@
-//! The four metric overlays and the application inspector, each in its own small window.
+//! The metric overlays and the application inspector, each in its own small window.
 //!
 //! [`Overlays`] owns every open surface. It asks for the topics a surface needs when it opens and
 //! releases them when it closes, so a closed overlay costs nothing.
@@ -122,6 +122,8 @@ pub enum Action {
     OpenDashboard(OverlayKind),
     /// Show recorded data usage.
     OpenUsageHistory,
+    /// Show what each program read and wrote in longer times, and the switch that records it.
+    OpenDiskUse,
     /// Let the user choose which adapter is measured.
     ChooseAdapter,
     /// Let the user choose a server for speed tests. Sent only while there is none.
@@ -401,6 +403,7 @@ impl Overlays {
             OverlayKind::Memory => Metric::Memory,
             OverlayKind::Network if window.table.sort == AppColumn::Upload => Metric::Upload,
             OverlayKind::Network => Metric::Download,
+            OverlayKind::Disk => Metric::Disk,
             OverlayKind::Inspector => return None,
         })
     }
@@ -416,6 +419,14 @@ impl Overlays {
         self.windows
             .iter()
             .any(|window| matches!(window.kind, OverlayKind::Network | OverlayKind::Inspector))
+    }
+
+    /// Whether something is open that shows what was read and written today.
+    #[must_use]
+    pub fn shows_disk_use(&self) -> bool {
+        self.windows
+            .iter()
+            .any(|window| window.kind == OverlayKind::Disk)
     }
 
     /// Call this from `App::logic`. While the main window is hidden, nothing is drawn unless
@@ -657,6 +668,11 @@ fn guards(demand: &Demand, kind: OverlayKind) -> Vec<DemandGuard> {
             Topic::Processes,
             Topic::ProcessNetwork,
         ],
+        OverlayKind::Disk => &[
+            Topic::DiskActivity,
+            Topic::StorageCapacity,
+            Topic::Processes,
+        ],
         OverlayKind::Inspector => &[
             Topic::Memory,
             Topic::Processes,
@@ -685,6 +701,7 @@ fn builder(window: &Window) -> ViewportBuilder {
         OverlayKind::Gpu => "SlothBar GPU",
         OverlayKind::Memory => "SlothBar RAM",
         OverlayKind::Network => "SlothBar network",
+        OverlayKind::Disk => "SlothBar disk",
         OverlayKind::Inspector => "SlothBar application",
     };
     let mut builder = window_builder()

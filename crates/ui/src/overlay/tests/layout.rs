@@ -334,6 +334,7 @@ fn crowded(screen: &mut Screen) {
         period: Reading::Available(999_900_000_000_000),
         period_name: "27 November to 26 December".to_owned(),
         quota_left: Reading::Available(999_900_000_000),
+        disk_today: Reading::Available((999_900_000_000, 999_900_000_000)),
     };
 }
 

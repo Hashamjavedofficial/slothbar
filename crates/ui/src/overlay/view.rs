@@ -1,4 +1,4 @@
-//! The layout that the four metric overlays share.
+//! The layout that the metric overlays share.
 
 use std::time::Duration;
 
@@ -7,6 +7,7 @@ use slothbar_core::applications::Application;
 use slothbar_core::layout::Metric as LayoutMetric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind};
 use slothbar_core::sample::{CoreKind, ProcessKey};
+use slothbar_core::units::{RateUnit, UnitFormat};
 use slothbar_core::{Reading, Topic};
 use slothbar_theme::tokens::{icon as icon_size, space, stroke, text};
 use slothbar_theme::{Icon, Metric, data_font, data_strong, hang_line, icon, ui_font, ui_medium};
@@ -18,9 +19,12 @@ use super::paint::{Canvas, Level, Notice, age_text, duration_text, memory_text};
 use super::table::{TableView, Totals, table};
 use super::window::{TITLE_HEIGHT, Window};
 use super::{Action, AppSpeeds, Inputs, Shared, content, past};
+use crate::value::disk_rate;
 
 const FOOTER_HEIGHT: f32 = 26.0;
 const GRAPH_HEIGHT: f32 = 76.0;
+/// An idle disk keeps a scale of 1 MB per second, so that small writes look small.
+const LEAST_DISK_SCALE: f32 = 1_000_000.0;
 /// Narrow enough for the smallest overlay.
 const EXPLANATION_WIDTH: f32 = 280.0;
 /// Below these heights the table would have no room, so other parts make way for it.
@@ -39,6 +43,9 @@ pub(crate) fn show(window: &mut Window, canvas: &mut Canvas<'_>, shared: &mut Sh
             window.gpu.as_ref(),
         ),
         OverlayKind::Memory => content::memory(inputs.snapshot, inputs.now, inputs.settings),
+        OverlayKind::Disk => {
+            content::disk(inputs.snapshot, inputs.now, inputs.settings, inputs.usage)
+        }
         OverlayKind::Network | OverlayKind::Inspector => {
             content::network(inputs.snapshot, inputs.now, inputs.settings, inputs.usage)
         }
@@ -92,6 +99,7 @@ fn colors(kind: OverlayKind) -> Vec<Metric> {
         OverlayKind::Cpu => vec![Metric::Cpu],
         OverlayKind::Gpu => vec![Metric::Gpu],
         OverlayKind::Memory => vec![Metric::Ram],
+        OverlayKind::Disk => vec![Metric::Disk],
         OverlayKind::Network | OverlayKind::Inspector => vec![Metric::Download, Metric::Upload],
     }
 }
@@ -336,10 +344,10 @@ fn reading(
                 pos2(x - 4.0, top + 4.0),
                 pos2(unit.right() + 4.0, top + 54.0),
             );
-            let column = if headline.metric == Metric::Upload {
-                AppColumn::Upload
-            } else {
-                AppColumn::Download
+            let Some(column) = headline.column else {
+                canvas.describe(area, ("headline", label), &spoken);
+                x = unit.right() + space::LG;
+                continue;
             };
             let id = canvas.ui.scope_id().with(("headline", label));
             let response = canvas.ui.interact(area, id, Sense::click());
@@ -464,6 +472,7 @@ fn graphs(window: &mut Window, inputs: &Inputs<'_>) -> Vec<Series> {
             .map(|id| super::Series::Gpu(id.clone()))
             .collect(),
         OverlayKind::Memory => vec![super::Series::Metric(LayoutMetric::Memory)],
+        OverlayKind::Disk => vec![super::Series::Metric(LayoutMetric::Disk)],
         OverlayKind::Network | OverlayKind::Inspector => vec![
             super::Series::Metric(LayoutMetric::Download),
             super::Series::Metric(LayoutMetric::Upload),
@@ -473,6 +482,7 @@ fn graphs(window: &mut Window, inputs: &Inputs<'_>) -> Vec<Series> {
         OverlayKind::Cpu => Topic::Cpu,
         OverlayKind::Gpu => Topic::Gpu,
         OverlayKind::Memory => Topic::Memory,
+        OverlayKind::Disk => Topic::DiskActivity,
         OverlayKind::Network | OverlayKind::Inspector => Topic::Network,
     };
     // The seconds keep the axis moving when nothing new arrives.
@@ -519,9 +529,16 @@ fn past_headlines(
             },
             inputs.settings.units,
         ),
+        (OverlayKind::Disk, [rate]) => vec![content::disk_headline(
+            "Read and write",
+            None,
+            f64::from(*rate),
+            inputs.settings.units,
+        )],
         (_, [percent]) => vec![Headline {
             metric: colors(kind)[0],
             label: None,
+            column: None,
             value: format!("{percent:.0}"),
             unit: "%".to_owned(),
         }],
@@ -582,13 +599,18 @@ fn history(
         &HistoryRange::ALL,
         &mut window.range,
     );
-    if metrics.len() > 1 {
+    let legend: &[&str] = match window.kind {
+        OverlayKind::Network => &["Down", "Up"],
+        OverlayKind::Disk => &["Read and write"],
+        _ => &[],
+    };
+    if !legend.is_empty() {
         let mut x = canvas.right();
-        for (metric, label) in metrics.iter().zip(["Down", "Up"]).rev() {
+        for (metric, label) in metrics.iter().zip(legend).rev() {
             let rect = canvas.text(
                 pos2(x, center),
                 Align2::RIGHT_CENTER,
-                label,
+                *label,
                 data_font(text::CAPTION),
                 p.text_secondary,
             );
@@ -604,8 +626,16 @@ fn history(
     canvas.y += 32.0;
 
     let units = inputs.settings.units;
-    let percent = metrics.len() == 1;
-    let (max, axis) = if percent {
+    let disk = window.kind == OverlayKind::Disk;
+    let (max, axis) = if disk {
+        // File managers count in bytes, whatever is chosen for the network.
+        let bytes = UnitFormat {
+            rate: RateUnit::Bytes,
+            ..units
+        };
+        let highest = graphs.iter().map(Series::max).fold(0.0, f32::max);
+        rate_axis(highest.max(LEAST_DISK_SCALE), bytes)
+    } else if metrics.len() == 1 {
         (100.0, ["100".to_owned(), "50".to_owned(), "0".to_owned()])
     } else {
         rate_axis(graphs.iter().map(Series::max).fold(0.0, f32::max), units)
@@ -633,6 +663,10 @@ fn history(
         let ago = duration_text(inputs.now.monotonic.saturating_sub(at));
         let values: Option<Vec<f32>> = graphs.iter().map(|series| series.at(at)).collect();
         match values.as_deref() {
+            Some([rate]) if disk => format!(
+                "{} read and written {ago} ago",
+                disk_rate(f64::from(*rate), units)
+            ),
             Some([percent]) => format!("{percent:.0}% {ago} ago"),
             Some([received, transmitted]) => format!(
                 "↓ {}  ↑ {}  {ago} ago",
@@ -674,8 +708,8 @@ fn history(
 }
 
 /// A round top for a rate axis, in the units the user reads.
-fn rate_axis(highest: f32, units: slothbar_core::units::UnitFormat) -> (f32, [String; 3]) {
-    use slothbar_core::units::{RateUnit, UnitBase, UnitFormat};
+fn rate_axis(highest: f32, units: UnitFormat) -> (f32, [String; 3]) {
+    use slothbar_core::units::UnitBase;
     let factor = match units.rate {
         RateUnit::Bits => 8.0,
         RateUnit::Bytes => 1.0,
@@ -710,6 +744,7 @@ fn detail(canvas: &mut Canvas<'_>, detail: &Detail, shared: &mut Shared<'_>) {
             compressed,
             cached,
         } => memory_bar(canvas, *in_use, *compressed, *cached),
+        Detail::DiskUse { text, hint, link } => disk_use_row(canvas, text, hint, link, shared),
         Detail::Connection {
             icon: image,
             address,
@@ -1078,6 +1113,30 @@ fn speed_test_row(canvas: &mut Canvas<'_>, shared: &mut Shared<'_>) {
     canvas.y += EXTRA_ROW_HEIGHT;
 }
 
+/// One line on what was read and written in longer times, with a way to the details.
+fn disk_use_row(
+    canvas: &mut Canvas<'_>,
+    text: &str,
+    hint: &str,
+    link: &str,
+    shared: &mut Shared<'_>,
+) {
+    let center = canvas.y + 10.0;
+    let link = canvas.link(pos2(canvas.right(), center), link);
+    if link.clicked() {
+        shared.actions.push(Action::OpenDiskUse);
+    }
+    let area = canvas.clipped(
+        pos2(canvas.left(), center),
+        link.rect.left() - canvas.left() - space::SM,
+        text,
+        data_font(text::TABLE),
+        canvas.p.text_secondary,
+    );
+    canvas.describe(area, "disk use", text).on_hover_text(hint);
+    canvas.y += EXTRA_ROW_HEIGHT;
+}
+
 /// Draws the table for now or for the selected moment. Returns the footer that explains it.
 fn applications(
     window: &mut Window,
@@ -1108,10 +1167,11 @@ fn applications(
             }
         }
     } else {
-        if let Some(notice) = table_notice(window.kind, inputs) {
+        if let Some(notice) = table_notice(window.kind, inputs, shared.apps) {
             let measured = shared.apps.iter().any(|app| match window.kind {
                 OverlayKind::Gpu => app.usage.gpu.value().is_some(),
                 OverlayKind::Network => app.usage.network.value().is_some(),
+                OverlayKind::Disk => app.usage.disk_read.value().is_some(),
                 _ => true,
             });
             let offered =
@@ -1177,6 +1237,21 @@ fn applications(
                 .collect();
             &relevant
         }
+        OverlayKind::Disk => {
+            let used = |app: &&Application| {
+                let usage = &app.usage;
+                let rates = [&usage.disk_read, &usage.disk_write];
+                let totals = [&usage.disk_read_total, &usage.disk_write_total];
+                rates
+                    .iter()
+                    .any(|rate| rate.value().is_some_and(|rate| *rate > 0.0))
+                    || totals
+                        .iter()
+                        .any(|total| total.value().is_some_and(|total| *total > 0))
+            };
+            relevant = apps.iter().filter(used).cloned().collect();
+            &relevant
+        }
         _ => apps,
     };
     if window.kind == OverlayKind::Memory {
@@ -1233,6 +1308,7 @@ fn applications(
             empty: match window.kind {
                 OverlayKind::Gpu => "No application is using the GPU",
                 OverlayKind::Network => "No application is using the network",
+                OverlayKind::Disk => "No application has used a disk",
                 _ => "No applications",
             },
             processes: false,
@@ -1252,7 +1328,7 @@ fn applications(
 }
 
 /// Why the table is missing something that this overlay is about.
-fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>) -> Option<Notice> {
+fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>, apps: &[Application]) -> Option<Notice> {
     let snapshot = inputs.snapshot;
     let max_age = |topic| inputs.settings.sampling.max_age(topic);
     if snapshot.processes.last_good.is_none() {
@@ -1268,6 +1344,10 @@ fn table_notice(kind: OverlayKind, inputs: &Inputs<'_>) -> Option<Notice> {
             .fresh(inputs.now, max_age(Topic::ProcessGpu))
             .reason()
             .cloned(),
+        OverlayKind::Disk if apps.iter().any(|app| app.usage.disk_read.value().is_some()) => None,
+        OverlayKind::Disk => apps
+            .iter()
+            .find_map(|app| app.usage.disk_read.reason().cloned()),
         OverlayKind::Network if inputs.app_speeds == AppSpeeds::Asking => {
             // Known at once, before the next sample repeats it.
             return Some(

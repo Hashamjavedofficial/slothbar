@@ -8,6 +8,8 @@ use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::{Timestamp, Topic};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::compact;
+use slothbar_ui::dashboard::Tab;
+use slothbar_ui::dashboard::hardware::Device;
 use slothbar_ui::overlay::{Place, Series};
 use slothbar_ui::window::Section;
 use slothbar_ui::{Action, MainWindow, Page, Points, View};
@@ -34,6 +36,8 @@ pub struct Destination {
     page: Option<Page>,
     /// The metric that the timeline is about.
     metric: Option<Metric>,
+    /// The device that the hardware page is about.
+    device: Option<Device>,
 }
 
 impl Destination {
@@ -42,6 +46,16 @@ impl Destination {
         Self {
             page: Some(Page::default()),
             metric: Some(metric),
+            device: None,
+        }
+    }
+
+    /// The hardware page with one device.
+    pub fn device(device: Device) -> Self {
+        Self {
+            page: Some(Page::Dashboard(Tab::Hardware)),
+            metric: None,
+            device: Some(device),
         }
     }
 
@@ -56,6 +70,7 @@ impl From<Page> for Destination {
         Self {
             page: Some(page),
             metric: None,
+            device: None,
         }
     }
 }
@@ -163,6 +178,9 @@ impl App {
     fn go(&mut self, context: &egui::Context, destination: Destination) {
         if let Some(metric) = destination.metric {
             self.window.look_at_metric(metric);
+        }
+        if let Some(device) = destination.device {
+            self.window.look_at_device(device);
         }
         // The first launch comes before everything else.
         if let Some(page) = destination.page

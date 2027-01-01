@@ -28,10 +28,17 @@ use super::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Series};
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
 
+mod disk;
 mod ending;
 mod layout;
 
-const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
+const METRICS: [Metric; 5] = [
+    Metric::Download,
+    Metric::Cpu,
+    Metric::Memory,
+    Metric::Gpu,
+    Metric::Disk,
+];
 const CHROME: u32 = 8_832;
 
 fn chrome() -> ProcessKey {
@@ -139,6 +146,7 @@ impl Screen {
                     at.monotonic -= Duration::from_secs(-second as u64);
                     let middle = match series {
                         Series::Metric(Metric::Download | Metric::Upload) => 1_000_000.0,
+                        Series::Metric(Metric::Disk) => 20_000_000.0,
                         _ => 30.0,
                     };
                     (at, sample::wave(second as f64, middle, middle / 5.0, 0.0))
@@ -286,6 +294,7 @@ fn every_overlay_opens_with_a_reading_and_an_application_list() {
         (Metric::Cpu, "CPU, Example 16-thread CPU", "CPU 24 %"),
         (Metric::Memory, "RAM, 16 GiB installed", "RAM 59 %"),
         (Metric::Gpu, "GPU, Example Graphics 4060", "GPU 21 %"),
+        (Metric::Disk, "Disk, Example SSD 1 TB", "Read 12.4 MB/s"),
     ] {
         let screen = Screen::open(metric);
         for part in [
@@ -341,7 +350,7 @@ fn opening_and_closing_over_and_over_does_not_fill_the_memory_of_egui() {
             screen.frame(Vec::new());
         }
         let ids = screen.overlays.windows.iter().map(|window| window.id);
-        assert_eq!(ids.collect::<std::collections::HashSet<_>>().len(), 6);
+        assert_eq!(ids.collect::<std::collections::HashSet<_>>().len(), 7);
         screen.overlays.close_all();
         screen.frame(Vec::new());
         screen.ctx.data(|data| data.len())
@@ -654,7 +663,9 @@ fn product_names_are_shown_and_found() {
 fn the_same_application_opens_from_every_overlay() {
     for metric in METRICS {
         let mut screen = Screen::open(metric);
-        screen.click("chrome, ");
+        // At its name, away from the button that closes it.
+        let row = screen.place("chrome, ");
+        screen.click_at(row.left_center() + vec2(60.0, 0.0));
         screen.frame(Vec::new());
         assert!(
             screen.shows("chrome, 5 child processes, up 3 h 41 min"),
