@@ -1807,7 +1807,6 @@ mod tests {
             foreground_hook: Hook(HWINEVENTHOOK::default()),
             shell_hooks: Vec::new(),
             focus_before: HWND::default(),
-            approached: false,
             raised: Vec::new(),
         };
         let strip = |group, x| Wanted {
