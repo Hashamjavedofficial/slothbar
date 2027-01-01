@@ -281,8 +281,9 @@ pub(crate) const fn columns(kind: OverlayKind) -> &'static [Column] {
                 &[
                     Column::always(AppColumn::DiskRead),
                     Column::always(AppColumn::DiskWrite),
-                    Column::from_width(AppColumn::DiskTotal, 400),
-                    Column::from_width(AppColumn::Pid, 460),
+                    Column::always(AppColumn::DiskBoth),
+                    Column::from_width(AppColumn::DiskTotal, 480),
+                    Column::from_width(AppColumn::Pid, 540),
                 ]
             }
         }

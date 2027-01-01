@@ -6,19 +6,26 @@ use super::*;
 fn the_disk_overlay_lists_what_each_program_reads_and_writes() {
     let mut screen = Screen::open(Metric::Disk);
     for part in [
-        "Read 12.4 MB/s, applications are sorted by it",
+        "Read 12.4 MB/s",
         "Write ",
         "Busy: 14%",
         "Free: ",
         "Code, Disk reading rate 391.1 kB/s, Disk writing rate 156.4 kB/s, \
-         Read and written since it started 1.3 GB",
+         Reading and writing together 547.5 kB/s",
     ] {
         assert!(screen.shows(part), "{part}: {:#?}", screen.labels());
     }
     assert_eq!(screen.overlays.open_metric(), Some(Metric::Disk));
-    screen.click("Write ");
+    // The busiest program comes first, whether it reads or writes.
     let sort = |screen: &Screen| screen.overlays.windows[0].table.sort;
+    assert_eq!(sort(&screen), AppColumn::DiskBoth);
+    screen.click("Write ");
     assert_eq!(sort(&screen), AppColumn::DiskWrite);
+    screen.frame(Vec::new());
+    let sorted = |label: &String| {
+        label.starts_with("Write ") && label.ends_with("applications are sorted by it")
+    };
+    assert!(screen.labels().iter().any(sorted), "{:#?}", screen.labels());
     screen
         .overlays
         .select(screen.now.monotonic - Duration::from_secs(60));

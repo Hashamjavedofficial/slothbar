@@ -2,6 +2,19 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 1 January 2027, closing programs and the disk overlay
+
+The application itself on Linux, on a virtual display with a window manager, used with a mouse. Three small programs made for this were running: one that ends when asked, one that ignores it, and one that writes 4 MB ten times a second.
+
+| Check | Result |
+|---|---|
+| **Close program** in the CPU overlay, for the program that ends when asked | It was asked once and had ended within a second. The overlay said so |
+| The same for the program that ignores it | It was asked once. After 5 seconds the overlay said that it was still running and offered to end it |
+| **End now** there | Ended within a second |
+| The disk overlay | The writing program came first, with 36.0 MB/s. All disks together wrote 36.1 MB/s |
+| **End now** in the disk overlay | Ended. For one measurement, the shell that had started the program showed what it wrote last |
+| Today's total with tracking on | Shown, and **By program** beside it |
+
 ## 1 January 2027, disk use per program
 
 On Linux, in a debug build of the application with tracking on.

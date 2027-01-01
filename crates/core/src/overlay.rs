@@ -128,6 +128,8 @@ pub enum AppColumn {
     DiskRead,
     /// Bytes per second written to disks.
     DiskWrite,
+    /// Bytes per second read and written together.
+    DiskBoth,
     /// Bytes read and written since the program started.
     DiskTotal,
     /// Process id.
@@ -182,7 +184,7 @@ impl OverlaySettings {
                     OverlayKind::Gpu => AppColumn::Gpu,
                     OverlayKind::Memory => AppColumn::Memory,
                     OverlayKind::Network => AppColumn::Download,
-                    OverlayKind::Disk => AppColumn::DiskRead,
+                    OverlayKind::Disk => AppColumn::DiskBoth,
                 },
                 descending: true,
                 range: HistoryRange::default(),
