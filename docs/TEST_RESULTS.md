@@ -14,7 +14,7 @@ A new test for Windows compares the content of such a window with its outline. U
 
 An earlier try on the same day gave no answer. The strip received a second click 0.2 seconds after the script's only one, which closed the overlay. Somebody probably used the mouse. The script now waits until nobody does, and the second click did not come back.
 
-**Seen there, not changed:** the lines at the left and right edges have gaps of 1 to 3 pixels where the lines inside the overlay reach them. They are hard to see at normal size.
+**Seen there, fixed afterwards:** the lines at the left and right edges had gaps of 1 to 3 pixels where the lines inside the overlay reached them. Overlays now draw both sides again at the end. On Linux at 100%, 110%, 125%, 150% and 200% the gaps were there before and are gone, and nothing else in the pictures changed except a slightly stronger smoothing beside these two lines. A new test fails without the change. On real Windows this is not tested yet.
 
 **Not tested:** a second display.
 

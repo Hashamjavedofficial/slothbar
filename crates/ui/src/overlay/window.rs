@@ -14,7 +14,7 @@ use slothbar_theme::tokens::{motion_ms, stroke};
 
 use super::graph::Series;
 use super::inspector::Inspector;
-use super::paint::{Canvas, background};
+use super::paint::{Canvas, background, sides};
 use super::table::TableState;
 use super::{Action, Inputs, SETTLING, Shared, content, inspector, view};
 
@@ -210,6 +210,7 @@ impl Window {
         } else {
             view::show(self, &mut canvas, shared);
         }
+        sides(ui, rect, p);
         self.shortcuts(ui, menu_open, shared.actions);
         self.return_from_menu(ui, menu_open);
         if separate && resize_edges(ui, rect) {

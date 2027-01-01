@@ -15,6 +15,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Fixed
 
 - On Windows, a short red line showed at the top edge of every overlay, and the line at its bottom edge was missing.
+- The lines at the left and right edges of an overlay had small gaps.
 
 ## 0.2.0 (30 December 2026)
 

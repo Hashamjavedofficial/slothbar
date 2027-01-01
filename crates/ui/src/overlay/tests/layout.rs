@@ -372,3 +372,56 @@ fn a_past_moment_stays_readable() {
         screen.look_back = Some(Duration::from_secs(125));
     });
 }
+
+#[test]
+fn lines_across_a_surface_leave_its_outline_whole() {
+    for metric in METRICS.into_iter().map(Some).chain([None]) {
+        let mut screen = Screen::new();
+        // Without it, the first frames are partly transparent.
+        screen.settings.reduced_motion = true;
+        let size = SIZES[3];
+        match metric {
+            Some(metric) => {
+                let place = Rect::from_min_size(Pos2::ZERO, size);
+                screen
+                    .overlays
+                    .activate(metric, Some(place.into()), screen.now);
+            }
+            None => {
+                screen.overlays.inspect(chrome());
+                screen.overlays.windows[0].opening_size = size;
+            }
+        }
+        for _ in 0..3 {
+            screen.frame(Vec::new());
+        }
+        let (surface, _) = painted(&screen, size);
+        let outlines = screen.shapes.iter().enumerate().filter(|(_, shape)| {
+            matches!(&shape.shape, Shape::Rect(it) if it.rect == surface && !it.stroke.is_empty())
+        });
+        let (last, outline) = outlines.last().expect("the surface has an outline");
+        let lines: Vec<_> = screen
+            .shapes
+            .iter()
+            .map(|shape| {
+                shape
+                    .shape
+                    .visual_bounding_rect()
+                    .intersect(shape.clip_rect)
+            })
+            .enumerate()
+            .filter(|(_, area)| {
+                let line = area.width() >= surface.width() - 2.0 && area.height() < 5.0;
+                line && area.is_positive() && surface.expand(1.0).contains_rect(*area)
+            })
+            .collect();
+        assert!(!lines.is_empty(), "{metric:?}: no lines across it");
+        let repaired = outline.clip_rect.y_range();
+        for (index, area) in lines {
+            assert!(
+                index < last && repaired.contains(area.top()) && repaired.contains(area.bottom()),
+                "{metric:?}: {area:?} covers the outline"
+            );
+        }
+    }
+}

@@ -342,10 +342,24 @@ pub(crate) fn letter_tile(ui: &Ui, rect: Rect, name: &str, p: &Palette) {
 
 /// The surface's own background and outline.
 pub(crate) fn background(ui: &Ui, rect: Rect, p: &Palette) {
-    ui.painter().rect(
+    outline(ui.painter(), rect, p, p.panel);
+}
+
+/// Repeats the outline at the left and right, where lines across the surface cover it. The corners
+/// stay as they are, because painting them twice would make them less smooth.
+pub(crate) fn sides(ui: &Ui, rect: Rect, p: &Palette) {
+    let between_corners = rect.shrink2(vec2(0.0, radius::SURFACE));
+    let painter = ui
+        .painter()
+        .with_clip_rect(ui.clip_rect().intersect(between_corners));
+    outline(&painter, rect, p, Color32::TRANSPARENT);
+}
+
+fn outline(painter: &egui::Painter, rect: Rect, p: &Palette, fill: Color32) {
+    painter.rect(
         rect.shrink(0.5),
         CornerRadius::same(radius::SURFACE as u8),
-        p.panel,
+        fill,
         Stroke::new(stroke::HAIRLINE, p.border_strong),
         StrokeKind::Inside,
     );
