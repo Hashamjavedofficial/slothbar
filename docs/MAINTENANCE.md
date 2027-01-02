@@ -18,7 +18,7 @@ Workflows use hosted runners, read-only tokens and actions pinned to a commit. C
 - **Write access:** `main` is protected on GitHub, for the owner too: changes need a pull request, and force pushes and deletion are refused. A collaborator could merge pull requests, so nobody is one. Before inviting somebody, limit who may merge.
 - **Accepted advisories:** check each month whether [the exceptions](KNOWN_ISSUES.md#accepted-advisories) can be removed.
 - **Documents:** update [status](PROJECT_STATUS.md), [test results](TEST_RESULTS.md) and the [changelog](../CHANGELOG.md) with the change they describe.
-- **Pictures:** the banner and screenshots of the front page are in `docs/images`. Take them again when the interface changes. The banner comes from [`scripts/brand/build.py`](PACKAGING.md#build-them), and the overlays from `cargo run --release -p slothbar-ui --example overlays`, whose data is invented. A picture must not show names, addresses or programs of a real person, and its caption says when the data is invented.
+- **Pictures:** the banner and screenshots of the front page are in `docs/images`. Take them again when the interface changes. The banner comes from [`scripts/brand/build.py`](PACKAGING.md#build-them), and the overlays from `cargo run --release -p slothbar-ui --example overlays`, whose data is invented. The pictures of the taskbar are real ones from Windows 11, cut out so that no other program's button shows. A picture must not show names, addresses or programs of a real person, and its caption says when the data is invented.
 
 ## Releases
 
