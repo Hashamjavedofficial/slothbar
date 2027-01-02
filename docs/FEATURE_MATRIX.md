@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 12 | 10 | 20 | 64 | 0 | 5 | 1 |
-| macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
-| Linux | 9 | 21 | 20 | 2 | 54 | 6 | 0 |
+| Windows | 11 | 10 | 20 | 66 | 0 | 5 | 1 |
+| macOS | 12 | 21 | 29 | 42 | 0 | 8 | 1 |
+| Linux | 8 | 21 | 20 | 2 | 56 | 6 | 0 |
 
 ## Reading the tables
 
