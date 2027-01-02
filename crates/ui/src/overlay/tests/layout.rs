@@ -323,6 +323,18 @@ fn crowded(screen: &mut Screen) {
             entry.connections = Reading::Available(12_345);
         }
     });
+    edit!(screen, disk_health, |health| {
+        let disk = &mut health.disks[0];
+        disk.name = "Example Professional Enterprise Solid State Drive 30.72 TB".to_owned();
+        disk.written_bytes = Reading::Available(18_888_800_000_000_000);
+        disk.temperature_celsius = Reading::Available(104.0);
+        disk.media_errors = Reading::Available(4_294_967_295);
+        let disk = disk.clone();
+        health.disks = vec![disk; 12];
+        for (index, disk) in health.disks.iter_mut().enumerate() {
+            disk.id = slothbar_core::SourceId::new(format!("disk {index}"));
+        }
+    });
     edit!(screen, process_gpu, |table| {
         for entry in &mut table.entries {
             entry.utilization = Reading::Available(100.0);

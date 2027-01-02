@@ -260,7 +260,7 @@ impl Surfaces {
                 Action::OpenConnections => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
-                Action::OpenDiskUse => destination = Some(Destination::disks(None)),
+                Action::OpenDisks(disk) => destination = Some(Destination::disks(disk)),
                 Action::OpenUsageHistory => {
                     destination = Some(Page::Dashboard(Tab::Reports).into());
                 }

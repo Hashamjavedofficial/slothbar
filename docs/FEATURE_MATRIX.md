@@ -142,7 +142,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
 | OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | In progress | In progress | In progress | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | OVL-08 | Privacy mode hides addresses | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| OVL-09 | Disk overlay with what each application reads and writes | 6 | v0.3.0 | Implemented | In progress | Tested | All | On Windows, application rates count all files. No rates per application on macOS | [Disks](MEASUREMENTS.md#disks) | — |
+| OVL-09 | Disk overlay with health, total written and what each application reads and writes | 6 | v0.3.0 | Implemented | In progress | Tested | All | On Windows, application rates count all files. No rates per application on macOS | [Disks](MEASUREMENTS.md#disks) | — |
 
 ## Application inspector
 
