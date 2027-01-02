@@ -68,9 +68,21 @@ Windows itself, the taskbar and SlothBar cannot be ended here. A program that ru
 
 Click a program in an overlay, or choose **Inspect** in the main window under **Applications**. You see everything SlothBar can measure about it on one time axis, and all of its processes. Click a moment in the graphs to see what was running then.
 
+## Check a disk
+
+Choose **Disks** or click a drive in the disk overlay. Select a drive on the left. The page shows the model, firmware, interface, size, temperature, operating hours, power cycles, lifetime data transfers, remaining rated life and reported error counts. Expand **All values that the disk reports** for the individual attributes. **Unavailable readings** explains missing totals or unknown units.
+
+**Show serial number** reveals it on this page only, outside privacy mode. **Copy details** leaves it out. An asleep drive keeps its last readings when available. The page marks these as old. Unknown health does not count as Good.
+
+**Show health history** opens 90 UTC days of daily status and remaining rated life. Point to a day to inspect its values. Expand **Changes in error counts** for increases and decreases. Each day holds the latest measured values, so a brief temperature spike may appear in a warning without appearing in the day's final reading.
+
+Under **Settings > Privacy and history**, **Record system metrics and disk health** controls background measurements, history and warnings. It starts on. Turn it off to keep disk health on demand only. Changing this setting leaves saved readings in place. Deleting all history removes them. Program totals have their own switch.
+
+See [how the readings work](MEASUREMENTS.md#disks) and the [comparison with other disk tools](COMPETITIVE_ANALYSIS.md#disk-monitoring).
+
 ## What each program reads and writes
 
-Open **Hardware > Disks** in the main window. **Now** lists the programs that are using files at this moment.
+Open **Disks** in the main window. **Now** lists the programs that are using files at this moment.
 
 Choose **Start tracking** to also see totals for today, this week, this month and this year. SlothBar then saves the names of programs and how much they read and wrote, on your computer only. It counts from that moment on, and only while SlothBar is running. **Stop tracking** ends it, and you can delete the totals under **Settings > Privacy and history**. [What the numbers mean](MEASUREMENTS.md#disks).
 
@@ -80,7 +92,8 @@ Choose **Start tracking** to also see totals for today, this week, this month an
 |---|---|
 | **Timeline** | Every reading on one time axis, up to 24 hours back. **Compare with before** adds the period just before it |
 | **Network** | Adapters, addresses, internet quality and speed tests |
-| **Hardware** | Processor, memory, graphics, disks, battery and sensors |
+| **Hardware** | Processor, memory, graphics, battery and sensors |
+| **Disks** | Drive health, attributes, history, space and file use across all disks |
 | **Applications** | Every program and what it uses |
 | **Reports** | Data use per day, week, month or billing period, and outages |
 
@@ -162,6 +175,9 @@ limits = { combined = 200000000000 }    # also: download, upload
 | `slothbar-cli sample cpu memory network` | Takes one measurement |
 | `slothbar-cli stream network --count 5` | Prints one line per measurement |
 | `slothbar-cli usage` | Shows your data use and plans |
+| `slothbar-cli disk-health` | Shows current disk details, verdicts and findings without serial numbers |
+| `slothbar-cli sample disk disk-health` | Shows activity and health with matching disk IDs |
+| `slothbar-cli disk-history` | Daily readings and changed errors over the last 90 local dates. Two optional dates select an inclusive range |
 | `slothbar-cli disk-usage 2026-12-01 2026-12-31` | Shows what each program read and wrote. Needs tracking |
 | `slothbar-cli report 2026-12-01 2026-12-31 > december.csv` | Saves a report. The **Reports** page can also save a PDF |
 | `slothbar-cli history` | Checks the saved history and shows its size |

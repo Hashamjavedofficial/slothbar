@@ -1,6 +1,6 @@
 # Feature matrix
 
-Last updated: 27 December 2026. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, the tray icon, the CPU overlay and parts of the main window have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
+Last updated 2 January 2027. **112 capabilities. None is verified yet.** On Windows, only the taskbar strip, the tray icon, the CPU overlay, NVMe health collection and parts of the main window have run on a real computer, on one laptop. On macOS nothing has. Nothing on either is above "Implemented" yet. [PROJECT_STATUS.md](PROJECT_STATUS.md) describes what works in detail, and [TEST_RESULTS.md](TEST_RESULTS.md) has the evidence.
 
 Competitor features are kept in [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md). Requirements and acceptance criteria are in [PRODUCT_REQUIREMENTS.md](PRODUCT_REQUIREMENTS.md).
 
@@ -108,7 +108,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | HW-09 | Motherboard temperature, voltage, current and fan speed | 10 | v0.5.0 | Researching | In progress | Tested | All | Same limit as HW-08 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
 | HW-10 | Disk read and write rates, operations per second and activity, per device and per application | 6 | v0.2.0 | Implemented | In progress | Tested | All | Totals per program are opt-in. On Windows they count all files | [Disks](MEASUREMENTS.md#disks) | [#13](https://github.com/Hashamjavedofficial/slothbar/issues/13) |
 | HW-11 | Storage capacity, drive model and file systems | 7 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
-| HW-12 | Drive health and temperature (S.M.A.R.T. and NVMe) | 10 | v0.5.0 | Researching | Researching | Researching | All | May need elevation | — | [#25](https://github.com/Hashamjavedofficial/slothbar/issues/25) |
+| HW-12 | Drive health, temperature, TBW, daily history and alerts | 10 | v0.5.0 | Partially supported | Planned | In progress | All | Depends on driver and power state. Linux uses cached UDisks2 reports | [Disk checks](TEST_RESULTS.md#2-january-2027-disk-health) | [#25](https://github.com/Hashamjavedofficial/slothbar/issues/25) |
 | HW-13 | Battery level, state, power draw, time left, health and charge cycles | 7 | v0.2.0 | Implemented | Implemented | Tested | All | Laptops only | — | [#27](https://github.com/Hashamjavedofficial/slothbar/issues/27) |
 | HW-14 | Bluetooth device batteries | 10 | v0.5.0 | Researching | Researching | Researching | All | Depends on the device | — | [#26](https://github.com/Hashamjavedofficial/slothbar/issues/26) |
 | HW-15 | Load averages | 5 | v0.2.0 | Unsupported | Implemented | Tested | All | Not a native Windows concept. Not emulated | — | — |

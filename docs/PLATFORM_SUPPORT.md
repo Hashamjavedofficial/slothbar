@@ -27,6 +27,7 @@ All three systems are built and tested from the first implementation.
 | Detail | Windows | macOS | Linux |
 |---|---|---|---|
 | CPU, RAM, disk and interface totals | None | None | None |
+| Disk health and lifetime writes | No elevation requested. Driver and power state determine availability | Not available yet | sysfs and an existing UDisks2 service, subject to policy |
 | Total GPU use | None | To prove | Depends on the driver |
 | Process list for the current user | None | None | None |
 | Other users' or protected processes | Limited | Limited | Limited |

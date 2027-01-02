@@ -2,6 +2,14 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 2 January 2027, disk health
+
+Windows 11 x64, standard user, isolated data directory. A real NVMe device returned a health log, firmware, capacity, lifetime transfers, temperature, power-on hours and power cycles. The three physical activity IDs matched the three health entries. The power check skipped two devices. An unconfirmed power state is not proof that a disk was sleeping.
+
+CrystalDiskInfo 9.6.3 had a saved report from earlier the same day. The reported remaining life, power-on hours and cycle count matched. Temperature and cumulative host writes were higher in SlothBar's later reading. These were not simultaneous samples and do not establish a temperature or TBW accuracy tolerance. The comparison used no write workload or self-test.
+
+Linux collector tests used sample reports and the Windows parsers also ran under Linux. SQLite tests cover the upgrade from version 4, preserved program history, one row per day, repeated reports, gaps, resets, deletion and incident identity. Real SATA, USB, a Linux drive reporting SMART through UDisks2, macOS hardware and delivery of a real failing-disk warning are unconfirmed.
+
 ## 1 January 2027, closing programs and the disk overlay
 
 The application itself on Linux, on a virtual display with a window manager, used with a mouse. Three small programs made for this were running: one that ends when asked, one that ignores it, and one that writes 4 MB ten times a second.

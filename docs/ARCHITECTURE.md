@@ -98,6 +98,10 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 
 **Disk use per program.** With `usage.record_disk_use` on, the recorder adds up how far the read and write counters of each process moved between two samples, and writes the sums per program name and quarter of an hour. After 35 days quarters move into days in the same way as traffic. A process that was running before the first sample, or before a gap of more than 60 seconds, is counted from there on and not from its start. `UsageQueries::disk_use` returns the totals of a range and the time that was recorded. Tracking keeps the process list measured in the background.
 
+**Disk health.** `DiskHealthCollector` runs on its own worker. Windows joins performance counter instances to physical disk numbers, then hashes maker, product and serial through `SourceId`. Repeated identities include the disk number. Linux shares the activity collector’s sysfs identity rules. The D-Bus client first resolves the unique owner of UDisks2 so that even a service exit between calls cannot cause activation.
+
+**Migration 5.** The recorder transforms fresh reports into `DiskDay` using an explicit list of fields. The existing batch transaction updates `disk_day` once per source and UTC day and appends counter transitions to `disk_error`. Unknown values do not reset a baseline. Repeated reports with the same timestamp do not create new observations. Both tables follow daily retention, backup and history deletion. The usage worker passes active incidents to the notification ledger. A continuing incident keeps its key overnight. The view asks for history only when expanded.
+
 ## Usage service
 
 `UsageService` has one thread that wakes once a minute. It publishes an immutable `UsageView`, so a view reads it without waiting. The overlays take their totals from it. Other questions go through `query`, `export`, `delete` and similar calls, which return an `Answer` to poll from the interface. While an overlay is open, the application loads the saved minutes of the last day this way and puts them in front of the live graph.
