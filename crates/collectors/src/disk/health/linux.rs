@@ -275,13 +275,15 @@ pub(super) fn read() -> Result<Vec<DiskHealth>, CollectorError> {
         if dev.starts_with("nvme") {
             disk.interface = Reading::Available(DiskInterface::Nvme);
         }
-        if let Some(bus) = &bus {
-            block_on(bus.enrich(dev, &mut disk));
-        }
         disk.cached = matches!(
             text("device/power/runtime_status").as_deref(),
             Some("suspended" | "suspending")
         );
+        if !disk.cached
+            && let Some(bus) = &bus
+        {
+            block_on(bus.enrich(dev, &mut disk));
+        }
         disks.push(disk);
     }
     Ok(disks)

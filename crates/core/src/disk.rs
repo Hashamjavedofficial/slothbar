@@ -525,6 +525,30 @@ impl DiskHealth {
             "Health",
             verdict.status.value().map(|status| status.name().into()),
         );
+        if self.cached {
+            line(
+                "Reading",
+                Some("Last report, current power state unavailable or asleep".into()),
+            );
+        }
+        for (name, reason) in [
+            ("Health", verdict.status.reason()),
+            ("Total written", self.written_bytes.reason()),
+            ("Total read", self.read_bytes.reason()),
+            ("Life left", self.life_left_percent.reason()),
+            ("Temperature", self.temperature_celsius.reason()),
+            ("Hours on", self.power_on_hours.reason()),
+        ] {
+            if let Some(reason) = reason {
+                line(
+                    name,
+                    Some(format!(
+                        "Unavailable ({})",
+                        reason.detail.as_deref().unwrap_or("not reported")
+                    )),
+                );
+            }
+        }
         for finding in &verdict.findings {
             line("Reason", Some(finding.text.clone()));
         }
@@ -540,6 +564,12 @@ impl DiskHealth {
         line("Hours on", number(&self.power_on_hours));
         line("Times switched on", number(&self.power_cycles));
         line("Sudden power losses", number(&self.unsafe_shutdowns));
+        line("Media errors", number(&self.media_errors));
+        line("Replaced sectors", number(&self.reallocated_sectors));
+        line("Pending sectors", number(&self.pending_sectors));
+        line("Uncorrectable sectors", number(&self.uncorrectable_sectors));
+        line("Reserve", percent(&self.spare_percent));
+        line("Reserve threshold", percent(&self.spare_threshold_percent));
         line(
             "Connection",
             self.interface.value().map(|i| i.name().into()),
@@ -688,6 +718,21 @@ mod tests {
         assert_eq!(disk.hours_left(), None, "too early to tell");
         disk.life_left_percent = Reading::Available(0);
         assert_eq!(disk.hours_left(), Some(0));
+    }
+
+    #[test]
+    fn a_life_estimate_cannot_prove_health_and_sleep_does_not_advance_history() {
+        let mut disk = DiskHealth {
+            life_left_percent: Reading::Available(93),
+            ..Default::default()
+        };
+        assert_eq!(status(&disk), None);
+        disk.cached = true;
+        assert_eq!(disk.daily(10_000), None);
+        disk.cached = false;
+        disk.reported_at = Some(10_000);
+        assert_eq!(disk.daily(4_000_000), None);
+        assert_eq!(disk.daily(20_000).expect("recent").at, 10_000);
     }
 
     #[test]

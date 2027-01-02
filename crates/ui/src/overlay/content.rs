@@ -996,6 +996,21 @@ fn disk_row(disk: &DiskHealth, units: UnitFormat) -> DiskRow {
     hint.extend(heat.map(|heat| units.temperature(*heat)));
     let hours = disk.power_on_hours.value();
     hint.extend(hours.map(|hours| format!("Switched on for {hours} hours")));
+    if status.is_some() {
+        for (name, missing) in [
+            ("Life left", disk.life_left_percent.reason()),
+            ("TBW", disk.written_bytes.reason()),
+            ("Temperature", disk.temperature_celsius.reason()),
+        ] {
+            if let Some(reason) = missing {
+                let why = reason
+                    .detail
+                    .as_deref()
+                    .unwrap_or("not reported by the drive or its driver");
+                hint.push(format!("{name} unavailable ({why})"));
+            }
+        }
+    }
     let silent = match &verdict.status {
         Reading::Unavailable(reason) if life.is_none() && written.is_none() && heat.is_none() => {
             Some(no_health(reason.kind).to_owned())

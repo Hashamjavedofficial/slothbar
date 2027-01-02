@@ -42,7 +42,12 @@ impl Collector for DiskHealthCollector {
         }
         #[cfg(not(any(windows, target_os = "linux")))]
         Err(CollectorError::Unsupported(
-            "Disk health is not available yet on this system (including macOS)".into(),
+            if cfg!(target_os = "macos") {
+                "Disk health is not available on macOS yet"
+            } else {
+                "Disk health is not available on this system yet"
+            }
+            .into(),
         ))
     }
 }

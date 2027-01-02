@@ -17,7 +17,7 @@ pub struct UsageSettings {
     /// The first day of a week.
     pub week_start: Weekday,
     /// Whether to save processor, memory and graphics use every minute, for charts longer than an
-    /// hour. This keeps them measured while no view shows them.
+    /// hour, and record disk health for daily history and alerts. This keeps them measured while no view shows them.
     pub record_metrics: bool,
     /// Whether to add up what each program reads from and writes to disks. This saves the names of
     /// programs and keeps processes measured while no view shows them, so it is off until the user

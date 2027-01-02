@@ -197,10 +197,15 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
             *reading = Reading::Available(value);
         }
     };
-    fill(
-        &mut disk.power_on_hours,
-        low(9).filter(|hours| *hours < MAX_HOURS),
-    );
+    let maker = Maker::of(&disk.name);
+    // Attribute 9 can count minutes, seconds or other units. Prefer ATA
+    // statistics and use a raw count of hours only with a known profile.
+    if maker != Maker::Unknown {
+        fill(
+            &mut disk.power_on_hours,
+            low(9).filter(|hours| *hours < MAX_HOURS),
+        );
+    }
     fill(&mut disk.power_cycles, low(12));
     fill(&mut disk.unsafe_shutdowns, low(174));
     fill(&mut disk.reallocated_sectors, low(5));
@@ -215,7 +220,6 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
             disk.temperature_celsius = Reading::Available(heat);
         }
     }
-    let maker = Maker::of(&disk.name);
     let bytes = |(id, unit): (u8, u64)| find(id).and_then(|entry| entry.raw?.checked_mul(unit));
     fill(
         &mut disk.written_bytes,
@@ -261,21 +265,23 @@ impl Maker {
     fn of(model: &str) -> Self {
         let model = model.to_uppercase();
         let starts = |names: &[&str]| names.iter().any(|name| model.starts_with(name));
-        if starts(&["SAMSUNG", "MZ-", "MZ7"]) {
+        // A maker's name alone is not a unit. Do not apply SATA SSD conversions
+        // to other products sold under the same brand.
+        if starts(&["SAMSUNG SSD 8", "SAMSUNG SSD 7", "MZ7"]) {
             Self::Samsung
-        } else if starts(&["CRUCIAL", "MICRON", "MTFD"])
-            || (model.starts_with("CT") && model.contains("SSD"))
+        } else if starts(&["CRUCIAL MX", "MICRON 5", "MICRON 1100"])
+            || (model.starts_with("CT") && model.contains("MX500SSD"))
         {
             Self::Micron
-        } else if starts(&["INTEL"]) {
+        } else if starts(&["INTEL SSDSC"]) {
             Self::Intel
         } else if model.contains("SKC600") {
             Self::KingstonKc600
-        } else if starts(&["KINGSTON"]) {
+        } else if starts(&["KINGSTON SA400"]) {
             Self::Kingston
         } else if starts(&["WDC WDS", "WDC  WDS", "WD BLUE SA510"]) {
             Self::WesternDigital
-        } else if model.starts_with("ST") && model[2..].starts_with(|c: char| c.is_ascii_digit()) {
+        } else if starts(&["ST1000DM", "ST2000DM", "ST3000DM", "ST4000DM"]) {
             Self::Seagate
         } else {
             Self::Unknown
@@ -593,6 +599,19 @@ mod tests {
         assert!(unknown.life_left_percent.value().is_none());
         assert!(unknown.written_bytes.value().is_none());
         assert_eq!(unknown.attributes.len(), 4, "the numbers are still listed");
+    }
+
+    #[test]
+    fn an_unrecognized_model_does_not_borrow_another_models_units() {
+        let disk = conclude(
+            "KINGSTON unknown",
+            DiskKind::Ssd,
+            &[(9, 100, 1234), (241, 100, 22), (231, 100, 0)],
+        );
+        assert!(disk.written_bytes.value().is_none());
+        assert!(disk.power_on_hours.value().is_none());
+        assert!(disk.life_left_percent.value().is_none());
+        assert_eq!(disk.attributes.len(), 3);
     }
 
     #[test]
