@@ -37,12 +37,15 @@ impl DiskHealthSample {
 /// What one disk reports about itself.
 ///
 /// Totals count from the day the disk was made, and not from when `SlothBar` was installed.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DiskHealth {
     /// The same identity as in [`crate::sample::DiskActivity`].
     pub id: SourceId,
     /// The model, or another name if the disk does not tell it.
     pub name: String,
+    /// No new report was taken. The displayed values must not enter history or trigger alerts.
+    #[serde(default)]
+    pub cached: bool,
     /// What kind of disk it is.
     pub kind: DiskKind,
     /// How it is connected.
@@ -94,6 +97,16 @@ pub struct DiskHealth {
     pub warnings: Reading<Vec<DiskWarning>>,
     /// Everything that the disk counts, as it reports it.
     pub attributes: Vec<DiskAttribute>,
+}
+
+// Payloads and snapshots can be debugged. Keep the serial out even there.
+impl std::fmt::Debug for DiskHealth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiskHealth")
+            .field("id", &self.id)
+            .field("cached", &self.cached)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Kinds of disk.
@@ -157,6 +170,8 @@ pub enum DiskWarning {
     Temperature,
     /// So many errors that the disk is no longer reliable.
     Unreliable,
+    /// A critical warning that this version cannot interpret.
+    Other,
     /// It does not accept writes any more.
     ReadOnly,
     /// Its protection against power loss failed.
@@ -237,6 +252,10 @@ impl DiskHealth {
         }
         for warning in self.warnings.value().into_iter().flatten() {
             let (status, text) = match warning {
+                DiskWarning::Other => (
+                    DiskStatus::Caution,
+                    "The controller reports another critical warning.".into(),
+                ),
                 DiskWarning::SpareLow => (DiskStatus::Bad, "The reserve blocks are used up."),
                 DiskWarning::Unreliable => (
                     DiskStatus::Bad,
@@ -354,10 +373,7 @@ impl DiskHealth {
 
     /// Whether the disk reports anything from which its health can be told.
     fn says_how_it_is(&self) -> Result<(), Reading<DiskStatus>> {
-        if self.warnings.value().is_some()
-            || self.failure_predicted.value().is_some()
-            || self.life_left_percent.value().is_some()
-        {
+        if self.warnings.value().is_some() || self.failure_predicted.value().is_some() {
             return Ok(());
         }
         let reason = self.failure_predicted.reason().or(self.warnings.reason());
@@ -560,5 +576,6 @@ mod tests {
         let json = serde_json::to_string(&disk).expect("serializes");
         assert!(text.contains("Health: Good") && !text.contains("SECRET"));
         assert!(!json.contains("SECRET"));
+        assert!(!format!("{disk:?}").contains("SECRET"));
     }
 }

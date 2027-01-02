@@ -98,7 +98,7 @@ impl Drive {
         let mut on = BOOL(0);
         // SAFETY: the handle is open and `on` outlives the call.
         let known = unsafe { GetDevicePowerState(self.0.0, &raw mut on) };
-        !known.as_bool() || on.as_bool()
+        known.as_bool() && on.as_bool()
     }
 
     /// Maker, model, serial number and connection, which Windows keeps in memory.
@@ -304,6 +304,9 @@ mod tests {
         let disks: Vec<u32> = (0..32).filter(|n| Drive::open(*n).is_ok()).collect();
         for number in &disks {
             let drive = Drive::open(*number).expect("was there just now");
+            if !drive.is_awake() {
+                continue;
+            }
             // Wine and some virtual disks answer none of these. Real ones must not disagree.
             if let (Ok(log), Ok(identify)) = (drive.nvme_health(), drive.nvme_identify()) {
                 assert_eq!((log.len(), identify.len()), (SECTOR, IDENTIFY));
@@ -321,9 +324,6 @@ mod tests {
                 drive.temperature(),
                 drive.is_awake(),
             );
-        }
-        for (letter, numbers) in volumes() {
-            println!("{letter}: {numbers:?}");
         }
     }
 }

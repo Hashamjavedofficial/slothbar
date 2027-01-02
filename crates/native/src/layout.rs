@@ -153,7 +153,7 @@ pub fn efficiency_classes(buffer: &[u8]) -> Vec<u8> {
 }
 
 /// How Windows describes a disk.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct DriveDescription {
     /// The maker. Often empty, or a word such as `NVMe`.
     pub vendor: String,
@@ -165,6 +165,14 @@ pub struct DriveDescription {
     pub serial: String,
     /// The number Windows uses for the kind of connection.
     pub bus: u32,
+}
+
+impl std::fmt::Debug for DriveDescription {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DriveDescription")
+            .field("bus", &self.bus)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Reads a `STORAGE_DEVICE_DESCRIPTOR` and the texts behind it.

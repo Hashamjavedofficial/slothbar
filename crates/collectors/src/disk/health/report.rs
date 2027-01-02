@@ -24,10 +24,10 @@ fn number(report: &[u8], offset: usize, length: usize) -> Option<u64> {
     )
 }
 
-/// A 16-byte counter. One that does not fit becomes the largest number.
+/// Reject counters too large for a summary instead of inventing a total.
 fn counter(report: &[u8], offset: usize) -> Option<u64> {
     let (low, high) = (number(report, offset, 8)?, number(report, offset + 8, 8)?);
-    Some(if high == 0 { low } else { u64::MAX })
+    (high == 0).then_some(low)
 }
 
 /// Kelvin to degrees Celsius. Zero means that there is no such value.
@@ -53,9 +53,13 @@ fn plain(name: impl Into<String>, raw: u64) -> DiskAttribute {
 pub fn nvme_health(disk: &mut DiskHealth, log: &[u8]) -> bool {
     let byte = |offset: usize| log.get(offset).copied();
     // A log of only zeros comes from drivers that do not know the question.
-    let (Some(flags), Some(used), true) =
-        (byte(0), byte(5), log.len() >= REPORT && log.iter().any(|b| *b != 0))
-    else {
+    let (Some(flags), Some(used), true) = (
+        byte(0),
+        byte(5),
+        log.len() >= REPORT
+            && log[..REPORT].iter().any(|b| *b != 0)
+            && log[..REPORT].iter().any(|b| *b != 255),
+    ) else {
         return false;
     };
     let warnings = [
@@ -70,6 +74,7 @@ pub fn nvme_health(disk: &mut DiskHealth, log: &[u8]) -> bool {
             .into_iter()
             .filter(|(bit, _)| flags & (1 << bit) != 0)
             .map(|(_, warning)| warning)
+            .chain((flags & !31 != 0).then_some(DiskWarning::Other))
             .collect(),
     );
     disk.temperature_celsius = Reading::from_option(celsius(number(log, 1, 2)));
@@ -78,15 +83,37 @@ pub fn nvme_health(disk: &mut DiskHealth, log: &[u8]) -> bool {
     // It can go on to 255.
     disk.life_left_percent = Reading::Available(100_u8.saturating_sub(used));
     let count = |offset| Reading::from_option(counter(log, offset));
-    let data = |offset| count(offset).map(|units| units.saturating_mul(NVME_UNIT));
+    let data = |offset| {
+        Reading::from_option(
+            counter(log, offset)
+                .filter(|n| *n != 0)
+                .and_then(|units| units.checked_mul(NVME_UNIT)),
+        )
+    };
     disk.read_bytes = data(32);
     disk.written_bytes = data(48);
     disk.power_cycles = count(112);
     disk.power_on_hours = count(128);
     disk.unsafe_shutdowns = count(144);
     disk.media_errors = count(160);
-    let mut attributes = vec![plain("Rated endurance used in percent", u64::from(used))];
+    let mut attributes = vec![
+        plain("Critical warnings (bits)", flags.into()),
+        plain(
+            "Composite temperature (K)",
+            number(log, 1, 2).expect("complete report"),
+        ),
+        plain("Available spare (%)", log[3].into()),
+        plain("Spare threshold (%)", log[4].into()),
+        plain("Rated endurance used in percent", u64::from(used)),
+        plain("Endurance group warnings (bits)", log[6].into()),
+    ];
     for (name, offset) in [
+        ("Data units read", 32),
+        ("Data units written", 48),
+        ("Power cycles", 112),
+        ("Power-on hours", 128),
+        ("Unsafe shutdowns", 144),
+        ("Media errors", 160),
         ("Reads asked for", 64),
         ("Writes asked for", 80),
         ("Minutes the controller was busy", 96),
@@ -95,6 +122,10 @@ pub fn nvme_health(disk: &mut DiskHealth, log: &[u8]) -> bool {
         attributes.extend(counter(log, offset).map(|raw| plain(name, raw)));
     }
     for (name, offset) in [
+        ("Thermal management 1 transitions", 216),
+        ("Thermal management 2 transitions", 220),
+        ("Thermal management 1 seconds", 224),
+        ("Thermal management 2 seconds", 228),
         ("Minutes above the warning temperature", 192),
         ("Minutes above the critical temperature", 196),
     ] {
@@ -103,7 +134,14 @@ pub fn nvme_health(disk: &mut DiskHealth, log: &[u8]) -> bool {
     for sensor in 0..8 {
         if let Some(heat) = celsius(number(log, 200 + sensor * 2, 2)) {
             let name = format!("Temperature sensor {} in °C", sensor + 1);
-            attributes.push(plain(name, heat.max(0.0) as u64));
+            if heat < 0.0 {
+                attributes.push(plain(
+                    format!("Temperature sensor {} in K", sensor + 1),
+                    (heat + 273.0) as u64,
+                ));
+            } else {
+                attributes.push(plain(name, heat as u64));
+            }
         }
     }
     disk.attributes = attributes;
@@ -178,7 +216,7 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
         }
     }
     let maker = Maker::of(&disk.name);
-    let bytes = |(id, unit): (u8, u64)| find(id).map(|entry| entry.raw.saturating_mul(unit));
+    let bytes = |(id, unit): (u8, u64)| find(id).and_then(|entry| entry.raw.checked_mul(unit));
     fill(
         &mut disk.written_bytes,
         maker.written().iter().copied().find_map(bytes),
@@ -306,7 +344,7 @@ pub fn ata_statistics(disk: &mut DiskHealth, number_of_page: u8, page: &[u8], se
             *reading = value;
         }
     };
-    let bytes = |sectors: u64| sectors.saturating_mul(sector);
+    let bytes = |sectors: u64| (sector > 0).then_some(sector)?.checked_mul(sectors);
     let degrees = |offset| {
         let value = statistic(page, offset, 1)?;
         let value = f32::from((value as u8).cast_signed());
@@ -316,8 +354,11 @@ pub fn ata_statistics(disk: &mut DiskHealth, number_of_page: u8, page: &[u8], se
         1 => {
             set(&mut disk.power_cycles, statistic(page, 8, 4));
             set(&mut disk.power_on_hours, statistic(page, 16, 4));
-            set(&mut disk.written_bytes, statistic(page, 24, 6).map(bytes));
-            set(&mut disk.read_bytes, statistic(page, 40, 6).map(bytes));
+            set(
+                &mut disk.written_bytes,
+                statistic(page, 24, 6).and_then(bytes),
+            );
+            set(&mut disk.read_bytes, statistic(page, 40, 6).and_then(bytes));
         }
         5 => {
             if let Some(heat) = degrees(8) {
@@ -436,12 +477,12 @@ mod tests {
         assert_eq!(disk.power_cycles, Reading::Available(842));
         assert_eq!(disk.unsafe_shutdowns, Reading::Available(17));
         assert_eq!(disk.media_errors, Reading::Available(0));
-        assert_eq!(
-            disk.verdict().status,
-            Reading::Available(DiskStatus::Good)
-        );
+        assert_eq!(disk.verdict().status, Reading::Available(DiskStatus::Good));
         let sensor = disk.attributes.last().expect("has attributes");
-        assert_eq!((sensor.name.as_str(), sensor.raw), ("Temperature sensor 1 in °C", 52));
+        assert_eq!(
+            (sensor.name.as_str(), sensor.raw),
+            ("Temperature sensor 1 in °C", 52)
+        );
     }
 
     #[test]
@@ -457,6 +498,16 @@ mod tests {
             Reading::Available(vec![DiskWarning::SpareLow, DiskWarning::ReadOnly])
         );
         assert_eq!(disk.verdict().status, Reading::Available(DiskStatus::Bad));
+    }
+
+    #[test]
+    fn unknown_or_overflowing_data_units_are_not_byte_totals() {
+        let mut log = nvme_log();
+        put(&mut log, 32, &0_u128.to_le_bytes());
+        put(&mut log, 48, &u128::MAX.to_le_bytes());
+        let mut disk = DiskHealth::default();
+        assert!(nvme_health(&mut disk, &log));
+        assert!(disk.read_bytes.value().is_none() && disk.written_bytes.value().is_none());
     }
 
     #[test]
@@ -572,7 +623,10 @@ mod tests {
         ata_statistics(&mut disk, 1, &general, 512);
         ata_statistics(&mut disk, 7, &flash, 512);
         ata_statistics(&mut disk, 5, &flash, 512);
-        ata_conclusions(&mut disk, ata_attributes(&ata(&[(177, 50, 1), (241, 1, 1)])));
+        ata_conclusions(
+            &mut disk,
+            ata_attributes(&ata(&[(177, 50, 1), (241, 1, 1)])),
+        );
         assert_eq!(disk.power_on_hours, Reading::Available(200));
         assert_eq!(disk.written_bytes, Reading::Available(65_536 * 512));
         assert_eq!(disk.life_left_percent, Reading::Available(88));
