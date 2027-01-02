@@ -7,7 +7,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - **Hardware > Disks** lists what each program reads and writes now. Choose **Start tracking** to see totals for today, this week, this month and this year. Tracking is off at first, because it saves the names of programs. `slothbar-cli disk-usage` prints the same totals.
-- A disk overlay with the speed of the disks and what each program reads and writes now. Add Disk under **Settings > Taskbar and widget** to open it from the taskbar.
+- A disk overlay with the speed of the disks, their health, life left, total data written (TBW) and temperature, and what each program reads and writes now. Add Disk under **Settings > Taskbar and widget** to open it from the taskbar.
 - A program can be closed or ended from the CPU, RAM, GPU, disk and network overlays and from its details, after a question. Programs that the computer needs are left alone.
 
 ### Changed

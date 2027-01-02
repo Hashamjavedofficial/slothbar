@@ -4,15 +4,18 @@ use std::time::Duration;
 
 use egui::{Align2, Color32, Rect, Sense, pos2, vec2};
 use slothbar_core::applications::Application;
+use slothbar_core::disk::DiskStatus;
 use slothbar_core::layout::Metric as LayoutMetric;
 use slothbar_core::overlay::{AppColumn, HistoryRange, OverlayKind};
 use slothbar_core::sample::{CoreKind, ProcessKey};
 use slothbar_core::units::{RateUnit, UnitFormat};
 use slothbar_core::{Reading, Topic};
 use slothbar_theme::tokens::{icon as icon_size, space, stroke, text};
-use slothbar_theme::{Icon, Metric, data_font, data_strong, hang_line, icon, ui_font, ui_medium};
+use slothbar_theme::{
+    Icon, Metric, Palette, data_font, data_strong, hang_line, icon, ui_font, ui_medium,
+};
 
-use super::content::{Content, Detail, Headline, columns, explain, rate_headlines};
+use super::content::{Content, Detail, DisksHealth, Headline, columns, explain, rate_headlines};
 use super::ending::{self, EndQuestion};
 use super::graph::{Graph, Line, Series, graph, range_buttons, resample, round_up};
 use super::paint::{Canvas, Level, Notice, age_text, duration_text, memory_text};
@@ -744,7 +747,15 @@ fn detail(canvas: &mut Canvas<'_>, detail: &Detail, shared: &mut Shared<'_>) {
             compressed,
             cached,
         } => memory_bar(canvas, *in_use, *compressed, *cached),
-        Detail::DiskUse { text, hint, link } => disk_use_row(canvas, text, hint, link, shared),
+        Detail::Disks {
+            health,
+            text,
+            hint,
+            link,
+        } => {
+            disks_health(canvas, health, shared);
+            disk_use_row(canvas, text, hint, link, shared);
+        }
         Detail::Connection {
             icon: image,
             address,
@@ -1113,6 +1124,155 @@ fn speed_test_row(canvas: &mut Canvas<'_>, shared: &mut Shared<'_>) {
     canvas.y += EXTRA_ROW_HEIGHT;
 }
 
+/// The columns of the disks, from the right: title, what it means, and width.
+const DISK_COLUMNS: [(&str, &str, f32); 4] = [
+    ("Temp", "Temperature", 46.0),
+    (
+        "TBW",
+        "Everything written to the disk since it was made (total bytes written)",
+        66.0,
+    ),
+    ("Life left", "How much of its rated life is left", 58.0),
+    ("Health", "What the disk reports about its own state", 56.0),
+];
+const DISK_ROW_HEIGHT: f32 = 20.0;
+
+/// A small table with the health of the disks. The name of a disk leads to its details.
+fn disks_health(canvas: &mut Canvas<'_>, health: &DisksHealth, shared: &mut Shared<'_>) {
+    let p = canvas.p;
+    let (left, right) = (canvas.left(), canvas.right());
+    if let Some((text, hint)) = &health.missing {
+        let center = canvas.y + 10.0;
+        let area = canvas.clipped(
+            pos2(left, center),
+            right - left,
+            text,
+            data_font(text::TABLE),
+            p.text_secondary,
+        );
+        let response = canvas.describe(area, "disk health", text);
+        if let Some(hint) = hint {
+            response.on_hover_text(hint);
+        }
+        canvas.y += EXTRA_ROW_HEIGHT;
+        return;
+    }
+
+    let center = canvas.y + 7.0;
+    let caption = data_font(text::CAPTION);
+    let mut x = right;
+    for (title, meaning, width) in DISK_COLUMNS {
+        let at = pos2(x, center);
+        let area = canvas.text(
+            at,
+            Align2::RIGHT_CENTER,
+            title,
+            caption.clone(),
+            p.text_secondary,
+        );
+        canvas
+            .describe(area, ("disk column", title), meaning)
+            .on_hover_text(meaning);
+        x -= width;
+    }
+    let names_end = x - space::SM;
+    let title = if health.more > 0 {
+        format!("Disks, {} more", health.more)
+    } else {
+        "Disk".to_owned()
+    };
+    canvas.text(
+        pos2(left, center),
+        Align2::LEFT_CENTER,
+        title,
+        caption,
+        p.text_secondary,
+    );
+    canvas.y += 16.0;
+
+    for disk in &health.rows {
+        let center = canvas.y + DISK_ROW_HEIGHT / 2.0;
+        let row = Rect::from_min_max(
+            pos2(left - space::XS, canvas.y),
+            pos2(right + space::XS, canvas.y + DISK_ROW_HEIGHT),
+        );
+        let words: Vec<_> = disk
+            .hint
+            .lines()
+            .map(|line| line.trim_end_matches('.'))
+            .collect();
+        let spoken = format!("Details of {}", words.join(", "));
+        let response = canvas
+            .button_with_id(("disk", &disk.id), row, &spoken, None)
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(&disk.hint);
+        if response.clicked() {
+            shared
+                .actions
+                .push(Action::OpenDisks(Some(disk.id.clone())));
+        }
+        canvas.clipped(
+            pos2(left, center),
+            names_end - left,
+            &disk.name,
+            data_font(text::TABLE),
+            p.accent,
+        );
+        if let Some(silent) = &disk.silent {
+            canvas.text(
+                pos2(right, center),
+                Align2::RIGHT_CENTER,
+                silent,
+                data_font(text::TABLE),
+                p.text_secondary,
+            );
+        } else {
+            let mut x = right;
+            for (index, (_, _, width)) in DISK_COLUMNS.iter().enumerate() {
+                // The cells go from left to right, and the columns from the right.
+                let value = &disk.cells[DISK_COLUMNS.len() - 1 - index];
+                let is_status = index == DISK_COLUMNS.len() - 1;
+                let color = match disk.status {
+                    Some(status) if is_status => status_color(status, p),
+                    _ => p.text,
+                };
+                let font = if is_status { data_strong } else { data_font };
+                canvas.text(
+                    pos2(x, center),
+                    Align2::RIGHT_CENTER,
+                    value,
+                    font(text::TABLE),
+                    color,
+                );
+                x -= width;
+            }
+        }
+        canvas.y += DISK_ROW_HEIGHT;
+    }
+    if let Some((status, finding)) = &health.finding {
+        let area = canvas.clipped(
+            pos2(left, canvas.y + 9.0),
+            right - left,
+            finding,
+            data_font(text::TABLE),
+            status_color(*status, p),
+        );
+        canvas
+            .describe(area, "disk finding", finding)
+            .on_hover_text(finding);
+        canvas.y += DISK_ROW_HEIGHT;
+    }
+    canvas.y += space::XS;
+}
+
+const fn status_color(status: DiskStatus, p: &Palette) -> Color32 {
+    match status {
+        DiskStatus::Good => p.ok,
+        DiskStatus::Caution => p.warning,
+        DiskStatus::Bad => p.critical,
+    }
+}
+
 /// One line on what was read and written in longer times, with a way to the details.
 fn disk_use_row(
     canvas: &mut Canvas<'_>,
@@ -1124,7 +1284,7 @@ fn disk_use_row(
     let center = canvas.y + 10.0;
     let link = canvas.link(pos2(canvas.right(), center), link);
     if link.clicked() {
-        shared.actions.push(Action::OpenDiskUse);
+        shared.actions.push(Action::OpenDisks(None));
     }
     let area = canvas.clipped(
         pos2(canvas.left(), center),

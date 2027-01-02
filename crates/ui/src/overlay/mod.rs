@@ -122,8 +122,8 @@ pub enum Action {
     OpenDashboard(OverlayKind),
     /// Show recorded data usage.
     OpenUsageHistory,
-    /// Show what each program read and wrote in longer times, and the switch that records it.
-    OpenDiskUse,
+    /// Show one disk, or the one shown last, and what each program read and wrote in longer times.
+    OpenDisks(Option<SourceId>),
     /// Let the user choose which adapter is measured.
     ChooseAdapter,
     /// Let the user choose a server for speed tests. Sent only while there is none.
@@ -670,6 +670,7 @@ fn guards(demand: &Demand, kind: OverlayKind) -> Vec<DemandGuard> {
         ],
         OverlayKind::Disk => &[
             Topic::DiskActivity,
+            Topic::DiskHealth,
             Topic::StorageCapacity,
             Topic::Processes,
         ],
