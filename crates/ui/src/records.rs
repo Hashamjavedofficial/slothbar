@@ -41,6 +41,8 @@ pub enum Question {
     SpeedTests,
     /// What programs read from and wrote to disks in the current period of this length.
     DiskUse(Cycle),
+    /// Daily disk health and counter changes over the last 90 UTC days.
+    DiskHistory,
     /// How much would be deleted.
     Deletion(Forget),
 }
@@ -58,6 +60,8 @@ pub enum Reply {
     SpeedTests(Vec<SpeedTestResult>),
     /// To [`Question::DiskUse`].
     DiskUse(DiskUse),
+    /// Daily disk health and counter changes.
+    DiskHistory(slothbar_core::disk::DiskHistory),
     /// To [`Question::Deletion`].
     Deletion(Deletion),
 }

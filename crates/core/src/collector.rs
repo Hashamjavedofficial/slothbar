@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::clock::Timestamp;
+use crate::disk::DiskHealthSample;
 use crate::reading::{Unavailable, UnavailableKind};
 use crate::sample::{
     AdapterDetailsSample, BatterySample, ConnectionTable, CpuSample, DiskActivitySample, GpuSample,
@@ -90,6 +91,8 @@ topics! {
     Gpu(GpuSample) => gpu,
     /// Disk throughput.
     DiskActivity(DiskActivitySample) => disk_activity,
+    /// Details, wear and errors that disks report about themselves.
+    DiskHealth(DiskHealthSample) => disk_health,
     /// Volume capacity.
     StorageCapacity(StorageCapacitySample) => storage_capacity,
     /// Temperatures, fans and power sensors.

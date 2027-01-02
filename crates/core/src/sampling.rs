@@ -107,6 +107,8 @@ const fn default_interval(topic: Topic) -> Duration {
         Topic::Sensors => 3,
         Topic::Battery | Topic::AdapterDetails | Topic::Quality => 10,
         Topic::StorageCapacity => 30,
+        // It changes slowly, and every question can wake a resting disk.
+        Topic::DiskHealth => 300,
         // The collector asks the service far less often, unless the network changes.
         Topic::PublicAddress => 60,
     })

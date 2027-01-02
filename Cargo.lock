@@ -3530,10 +3530,12 @@ dependencies = [
 name = "slothbar-collectors"
 version = "0.3.0-dev"
 dependencies = [
+ "futures-lite",
  "slothbar-core",
  "slothbar-native",
  "sysinfo",
  "tempfile",
+ "zbus 6.12.0",
 ]
 
 [[package]]
@@ -3627,6 +3629,7 @@ version = "0.3.0-dev"
 dependencies = [
  "proptest",
  "rusqlite",
+ "serde_json",
  "slothbar-core",
  "slothbar-native",
  "slothbar-notifications",

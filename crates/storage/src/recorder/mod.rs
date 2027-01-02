@@ -59,6 +59,8 @@ pub struct RecorderOptions {
     pub applications: bool,
     /// Whether to add up what each program reads and writes. Only with the user's consent.
     pub disk_use: bool,
+    /// Whether to retain health reports for disk history and warnings.
+    pub disk_health: bool,
 }
 
 /// Traffic of one adapter since the application started.
@@ -113,6 +115,7 @@ pub(crate) struct State {
 
     applications: ApplicationMinute,
     programs: Programs,
+    disks: Vec<slothbar_core::disk::DiskDay>,
     program_spans: SpanTracker,
     traffic_spans: SpanTracker,
     application_spans: SpanTracker,
@@ -185,6 +188,7 @@ impl Recorder {
             session_traffic: BTreeMap::new(),
             applications: ApplicationMinute::new(),
             programs: Programs::default(),
+            disks: Vec::new(),
             program_spans: SpanTracker::default(),
             traffic_spans: SpanTracker::default(),
             application_spans: SpanTracker::default(),
@@ -406,6 +410,16 @@ impl State {
                 .observe(SpanKind::Quality, update.at.unix_millis);
             self.note_outages(&quality.outages);
         }
+        if self.options.disk_health
+            && let Ok(Payload::DiskHealth(sample)) = &update.result
+        {
+            self.disks.extend(
+                sample
+                    .disks
+                    .iter()
+                    .filter_map(|d| d.daily(update.at.unix_millis)),
+            );
+        }
         if self.options.disk_use && self.programs.observe(update) {
             self.program_spans
                 .observe(SpanKind::Programs, update.at.unix_millis);
@@ -576,6 +590,7 @@ impl State {
             metrics: rows(&self.metrics, minute, self.session),
             activity,
             programs: self.programs.unwritten(),
+            disks: self.disks.clone(),
             spans: self.traffic_spans.to_write(),
             outages: self
                 .outages
@@ -601,6 +616,7 @@ impl State {
             batch.state.push((LAST_AWAKE, awake.unwrap_or(-1)));
         }
         self.history.write(&batch)?;
+        self.disks.clear();
 
         self.activity.clear();
         self.applications.written();
@@ -637,6 +653,8 @@ impl State {
         while self.outages.len() > MAX_PENDING {
             self.outages.pop_first();
         }
+        let excess = self.disks.len().saturating_sub(MAX_PENDING);
+        self.disks.drain(..excess);
         let excess = self.speed_tests.len().saturating_sub(MAX_PENDING);
         self.speed_tests.drain(..excess);
         let excess = self.activity.len().saturating_sub(MAX_PENDING_ACTIVITY);
@@ -697,6 +715,7 @@ impl State {
             DeleteScope::Everything => {
                 self.traffic.clear();
                 self.metrics.clear();
+                self.disks.clear();
                 self.session_traffic.clear();
                 self.forget_applications();
                 self.traffic_spans.clear();
@@ -711,6 +730,7 @@ impl State {
                     .retain(|(minute, ..), _| minute.saturating_mul(60_000) >= *moment);
                 self.activity
                     .retain(|(_, sample)| sample.at.unix_millis >= *moment);
+                self.disks.retain(|disk| disk.at >= *moment);
                 self.traffic_spans.start_at(*moment);
                 self.application_spans.start_at(*moment);
                 self.programs.start_at(*moment);

@@ -58,6 +58,10 @@ pub fn show(ui: &mut Ui, view: &View<'_>, state: &mut Programs) -> Vec<Action> {
     let palette = view.palette;
     let mut actions = Vec::new();
     heading(ui, palette, "Programs");
+    ui.label(caption(
+        "Reads and writes across all disks. These totals cannot be assigned to one drive.",
+        palette,
+    ));
     let spans = [
         (Span::Now, "Now"),
         (Span::Today, "Today"),

@@ -2,6 +2,7 @@
 //! applications.
 
 pub mod applications;
+pub mod disks;
 pub mod hardware;
 pub mod lanes;
 pub mod network;
@@ -30,6 +31,8 @@ pub enum Tab {
     Network,
     /// One device at a time.
     Hardware,
+    /// Health, totals and details of the disks, and what programs do with them.
+    Disks,
     /// Every process.
     Applications,
     /// Data plans and usage per day, week, month and year.
@@ -38,10 +41,11 @@ pub enum Tab {
 
 impl Tab {
     /// Every tab, in order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Timeline,
         Self::Network,
         Self::Hardware,
+        Self::Disks,
         Self::Applications,
         Self::Reports,
     ];
@@ -49,7 +53,10 @@ impl Tab {
     /// Whether the tab has graphs on the shared time axis.
     #[must_use]
     pub const fn has_time_axis(self) -> bool {
-        matches!(self, Self::Timeline | Self::Network | Self::Hardware)
+        matches!(
+            self,
+            Self::Timeline | Self::Network | Self::Hardware | Self::Disks
+        )
     }
 
     /// The name on the tab.
@@ -59,6 +66,7 @@ impl Tab {
             Self::Timeline => "Timeline",
             Self::Network => "Network",
             Self::Hardware => "Hardware",
+            Self::Disks => "Disks",
             Self::Applications => "Applications",
             Self::Reports => "Reports",
         }
@@ -76,8 +84,8 @@ pub struct Dashboard {
     pub network: network::Network,
     /// The device on the hardware page.
     pub device: hardware::Device,
-    /// The list of programs on the page of disks.
-    pub programs: programs::Programs,
+    /// The page of disks.
+    pub disks: disks::Disks,
     /// The process table.
     pub applications: applications::Applications,
     /// The reports page.
@@ -118,6 +126,7 @@ impl Dashboard {
             ],
             Tab::Network => network::topics(&self.network),
             Tab::Hardware => self.device.topics(),
+            Tab::Disks => disks::TOPICS.to_vec(),
             Tab::Applications => vec![Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork],
             Tab::Reports => Vec::new(),
         }
@@ -132,9 +141,7 @@ impl Dashboard {
                 cursor.map(side::question).into_iter().collect()
             }
             Tab::Network => vec![Question::SpeedTests],
-            Tab::Hardware if self.device == hardware::Device::Disks => {
-                self.programs.question().into_iter().collect()
-            }
+            Tab::Disks => self.disks.questions(),
             Tab::Reports => self.reports.questions(plans),
             _ => Vec::new(),
         }
@@ -179,11 +186,18 @@ impl Dashboard {
                 (actions, page.inner)
             }
             Tab::Hardware => {
+                egui::CentralPanel::no_frame()
+                    .frame(content)
+                    .show(ui, |ui| {
+                        hardware::show(ui, view, &mut self.timeline, &mut self.device);
+                    });
+                (Vec::new(), None)
+            }
+            Tab::Disks => {
                 let actions = egui::CentralPanel::no_frame()
                     .frame(content)
                     .show(ui, |ui| {
-                        let programs = &mut self.programs;
-                        hardware::show(ui, view, &mut self.timeline, &mut self.device, programs)
+                        disks::show(ui, view, &mut self.timeline, &mut self.disks)
                     });
                 (actions.inner, None)
             }

@@ -81,6 +81,15 @@ enum Command {
     },
     /// Show recorded data usage and the state of your data plans.
     Usage,
+    /// Read health, verdicts and device attributes. Serial numbers are omitted.
+    DiskHealth,
+    /// Daily health and error counts for all disks. Defaults to the last 90 days.
+    DiskHistory {
+        /// First local day to include.
+        from: Option<Date>,
+        /// Last local day to include.
+        to: Option<Date>,
+    },
     /// Show what each program read from and wrote to disks. SlothBar must be set to track this.
     DiskUsage {
         /// The first day, such as 2027-01-01. Today if not given.
@@ -147,6 +156,7 @@ enum TopicName {
     Network,
     Gpu,
     Disk,
+    DiskHealth,
     Storage,
     Sensors,
     Battery,
@@ -162,6 +172,7 @@ impl From<TopicName> for Topic {
             TopicName::Network => Self::Network,
             TopicName::Gpu => Self::Gpu,
             TopicName::Disk => Self::DiskActivity,
+            TopicName::DiskHealth => Self::DiskHealth,
             TopicName::Storage => Self::StorageCapacity,
             TopicName::Sensors => Self::Sensors,
             TopicName::Battery => Self::Battery,
@@ -204,6 +215,7 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
             Topic::Network,
             Topic::Gpu,
             Topic::DiskActivity,
+            Topic::DiskHealth,
             Topic::StorageCapacity,
             Topic::Sensors,
             Topic::Battery,
@@ -217,7 +229,11 @@ fn topics(names: &[TopicName]) -> BTreeSet<Topic> {
 fn run(command: Command) -> Result<(), Box<dyn Error>> {
     if matches!(
         command,
-        Command::Usage | Command::DiskUsage { .. } | Command::Report { .. } | Command::History
+        Command::Usage
+            | Command::DiskHistory { .. }
+            | Command::DiskUsage { .. }
+            | Command::Report { .. }
+            | Command::History
     ) {
         return run_history(&command);
     }
@@ -245,6 +261,21 @@ fn run_history(command: &Command) -> Result<(), Box<dyn Error>> {
                 .ok_or("the last day is before the first")?;
             let report = queries.report("All adapters", &PlanScope::Automatic, period, now)?;
             output.write_all(&report.export((*format).into(), settings.units))?;
+        }
+        Command::DiskHistory { from, to } => {
+            let to = to.unwrap_or_else(|| queries.calendar().day_of(now));
+            let from = match from {
+                Some(day) => *day,
+                None => to.checked_sub(jiff::Span::new().days(89))?,
+            };
+            let period = queries
+                .calendar()
+                .days(from, to)
+                .ok_or("the last day is before the first")?;
+            let history = queries
+                .history()
+                .disk_history(period.range.start(), period.range.end())?;
+            writeln!(output, "{}", serde_json::to_string_pretty(&history)?)?;
         }
         Command::DiskUsage { from, to } => {
             let today = queries.calendar().day_of(now);
@@ -359,6 +390,18 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
                 )?;
             }
         }
+        Command::DiskHealth => {
+            let _guard = engine.request(Topic::DiskHealth);
+            let snapshot = wait(&BTreeSet::from([Topic::DiskHealth]));
+            let report = snapshot.disk_health.reading.clone().map(|sample| {
+                sample
+                    .disks
+                    .iter()
+                    .map(|d| serde_json::json!({"disk":d,"verdict":d.verdict()}))
+                    .collect::<Vec<_>>()
+            });
+            print(&mut output, &report)?;
+        }
         Command::Adapters => {
             let _guard = engine.request(Topic::Network);
             let snapshot = wait(&BTreeSet::from([Topic::Network]));
@@ -453,7 +496,11 @@ fn measure(command: Command) -> Result<(), Box<dyn Error>> {
                 printed += 1;
             }
         }
-        Command::Usage | Command::DiskUsage { .. } | Command::Report { .. } | Command::History => {}
+        Command::Usage
+        | Command::DiskHistory { .. }
+        | Command::DiskUsage { .. }
+        | Command::Report { .. }
+        | Command::History => {}
     }
     Ok(())
 }
@@ -578,6 +625,7 @@ fn topic_state(snapshot: &Snapshot, topic: Topic) -> Reading<()> {
         AdapterDetails => adapter_details,
         Gpu => gpu,
         DiskActivity => disk_activity,
+        DiskHealth => disk_health,
         StorageCapacity => storage_capacity,
         Sensors => sensors,
         Battery => battery,

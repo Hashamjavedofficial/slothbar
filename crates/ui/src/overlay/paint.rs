@@ -111,7 +111,18 @@ impl Canvas<'_> {
 
     /// Paints the hover, focus and selected states, and names the button.
     pub fn button_base(&self, rect: Rect, name: &str, on: Option<bool>) -> Response {
-        let id = self.ui.scope_id().with(("button", name));
+        self.button_with_id(("button", name), rect, name, on)
+    }
+
+    /// The same for a button whose name can change while the pointer is on it.
+    pub fn button_with_id(
+        &self,
+        id: impl std::hash::Hash + std::fmt::Debug,
+        rect: Rect,
+        name: &str,
+        on: Option<bool>,
+    ) -> Response {
+        let id = self.ui.scope_id().with(id);
         // Without sensing drags, a drag from a button in the title row would move the window.
         let response = self.ui.interact(rect, id, Sense::click_and_drag());
         response.widget_info(|| match on {

@@ -2,6 +2,7 @@
 
 pub mod apps;
 pub mod counters;
+pub mod disks;
 pub mod elevation;
 pub mod gpu;
 pub mod memory;

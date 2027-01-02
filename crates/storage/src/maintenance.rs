@@ -87,6 +87,11 @@ impl History {
         let day = keep(retention.day_days);
         transaction.execute("DELETE FROM traffic_day WHERE day < ?1", [day])?;
         transaction.execute("DELETE FROM metric_day WHERE day < ?1", [day])?;
+        transaction.execute("DELETE FROM disk_day WHERE day < ?1", [day])?;
+        transaction.execute(
+            "DELETE FROM disk_error WHERE at_ms < ?1",
+            [day * DAY_MILLIS],
+        )?;
         transaction.execute("DELETE FROM span WHERE end_ms < ?1", [day * DAY_MILLIS])?;
         transaction.execute("DELETE FROM outage WHERE until_ms < ?1", [day * DAY_MILLIS])?;
         transaction.execute(
@@ -215,6 +220,9 @@ impl History {
             }
         }
         if source.is_none() {
+            preview.metric_rows += count("SELECT count(*) FROM disk_day WHERE at_ms < ?1", before)?;
+            preview.metric_rows +=
+                count("SELECT count(*) FROM disk_error WHERE at_ms < ?1", before)?;
             preview.connection_rows = count(
                 "SELECT (SELECT count(*) FROM outage WHERE started_ms < ?1)
                       + (SELECT count(*) FROM speed_test WHERE finished_ms < ?1)",
@@ -357,6 +365,7 @@ fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), S
                  DELETE FROM metric_minute; DELETE FROM metric_hour; DELETE FROM metric_day;
                  DELETE FROM span; DELETE FROM alert; DELETE FROM outage;
                  DELETE FROM speed_test;
+                 DELETE FROM disk_day; DELETE FROM disk_error;
                  DELETE FROM process_minute; DELETE FROM process_minute_summary;
                  DELETE FROM process;
                  DELETE FROM program_disk_quarter; DELETE FROM program_disk_day;
@@ -381,6 +390,8 @@ fn delete_rows(connection: &mut Connection, scope: &DeleteScope) -> Result<(), S
                      ON CONFLICT DO UPDATE SET end_ms = max(end_ms, excluded.end_ms)",
                 [moment],
             )?;
+            transaction.execute("DELETE FROM disk_day WHERE at_ms < ?1", [moment])?;
+            transaction.execute("DELETE FROM disk_error WHERE at_ms < ?1", [moment])?;
             transaction.execute("DELETE FROM span WHERE start_ms < ?1", [moment])?;
             transaction.execute("DELETE FROM outage WHERE started_ms < ?1", [moment])?;
             transaction.execute("DELETE FROM speed_test WHERE finished_ms < ?1", [moment])?;

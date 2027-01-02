@@ -60,7 +60,11 @@
 | On Windows, processor clock and power gave plausible values on one computer and were not compared with other tools. Thermal zones and batteries were not looked at there | They may be missing or wrong | Compare them with Task Manager before the first release |
 | On Linux, Intel graphics show their clock and no use | Shown with a reason | The kernel gives use only with extra rights |
 | On Linux, processor power needs an administrator | Shown as missing | By design. SlothBar never asks for these rights |
-| Drive health, Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
+| Bluetooth batteries and motherboard sensors on Windows are not read | No reading | Phase 10 |
+| A Windows disk is asleep or its power state cannot be confirmed | Only cached values or a reason. Windows may expose no health data behind USB, RAID or an unsupported driver | Leave the drive asleep. Check again when it is already active |
+| SATA attributes use vendor-specific units. Windows can withhold failure thresholds | Raw attributes may be available without a byte total or limit | Only decode documented units. No elevation prompt |
+| Linux has no accessible running UDisks2 or no recent cached report | Metadata only or an older report with its timestamp | SlothBar never starts UDisks2 or requests a refresh |
+| macOS disk health has no provider yet | Activity only | A read-only native provider is still needed |
 | Graphs in overlays combine saved minutes with live measurements | For the time before SlothBar started, each minute is a flat line at its average | By design |
 | Overlays list the applications of a past moment only for the last hour | Older moments have no list there, even with application history on | Read saved application history in the overlays |
 | In the 24 hour range of the dashboard each point is the average of a minute | A short spike looks lower than in a shorter range | By design |

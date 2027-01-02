@@ -299,10 +299,11 @@ impl Worker {
             retention: settings.usage.retention,
             applications: settings.application_history,
             disk_use: settings.usage.record_disk_use,
+            disk_health: settings.usage.record_metrics,
         });
         let mut topics = vec![Topic::Network];
         if settings.usage.record_metrics {
-            topics.extend([Topic::Cpu, Topic::Memory, Topic::Gpu]);
+            topics.extend([Topic::Cpu, Topic::Memory, Topic::Gpu, Topic::DiskHealth]);
         }
         if settings.application_history {
             topics.extend([Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork]);
@@ -363,6 +364,20 @@ impl Worker {
                 }
             }
             plans.push(status);
+        }
+        if self.settings.usage.record_metrics {
+            match self.queries.history().disk_incidents(now) {
+                Ok(incidents) => {
+                    for alert in incidents.into_iter().map(crate::alerts::disk_alert) {
+                        if self.dispatcher.dispatch(&alert).is_err() {
+                            problems.push(format!("{}. {}", alert.title, alert.body));
+                        }
+                    }
+                }
+                Err(error) => {
+                    problems.push(format!("Disk health warnings could not be read ({error})."))
+                }
+            }
         }
         if let Err(error) = self.write_due_reports(now) {
             problems.push(format!("A scheduled report could not be written: {error}."));

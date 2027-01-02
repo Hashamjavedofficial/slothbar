@@ -6,8 +6,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- **Hardware > Disks** lists what each program reads and writes now. Choose **Start tracking** to see totals for today, this week, this month and this year. Tracking is off at first, because it saves the names of programs. `slothbar-cli disk-usage` prints the same totals.
-- A disk overlay with the speed of the disks and what each program reads and writes now. Add Disk under **Settings > Taskbar and widget** to open it from the taskbar.
+- **Disks** shows a drive's condition, model, firmware, rated life, lifetime reads and writes, power, temperature, errors and detailed SMART or NVMe readings. Windows uses read-only queries. Linux uses sysfs and a running UDisks2 service. macOS reports health as unavailable. Serial numbers stay in memory and are hidden by default.
+- Daily disk history, a 90-day graph, changes in error counts and desktop warnings for poor health and temperature. The new commands are `slothbar-cli disk-health` and `slothbar-cli disk-history`.
+- **Disks** lists what each program reads and writes now. Choose **Start tracking** to see totals for today, this week, this month and this year. Tracking is off at first, because it saves the names of programs. `slothbar-cli disk-usage` prints the same totals.
+- A disk overlay with the speed of the disks, their health, life left, total data written (TBW) and temperature, and what each program reads and writes now. Add Disk under **Settings > Taskbar and widget** to open it from the taskbar.
 - A program can be closed or ended from the CPU, RAM, GPU, disk and network overlays and from its details, after a question. Programs that the computer needs are left alone.
 
 ### Changed
@@ -20,7 +22,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - On Windows, the taskbar covered the metrics for a moment when Task View opened.
 - On Windows, a metric that lost its place on the taskbar and got it back while Start was open could stay hidden until the taskbar came down.
 - On Linux, a program such as a terminal also showed the disk use of programs that it had started and that had ended.
-- The sizes under **Hardware > Disks > Space** no longer cover the percentage.
+- The sizes under **Disks > Space** no longer cover the percentage.
 - On Windows, a short red line showed at the top edge of every overlay, and the line at its bottom edge was missing.
 - The lines at the left and right edges of an overlay had small gaps.
 

@@ -1021,3 +1021,26 @@ fn tracking_of_disk_use_starts_with_one_click_and_shows_totals() {
         [Action::Change(settings)] if !settings.usage.record_disk_use
     ));
 }
+
+#[test]
+fn disk_history_is_requested_only_while_expanded() {
+    let mut harness = open(Page::Dashboard(Tab::Disks));
+    harness.set_size(egui::vec2(SIZE[0], 1600.0));
+    harness.run();
+    assert!(!words(&harness).contains("EXAMPLE-SERIAL"));
+    click(&mut harness, "Show health history");
+    harness.run();
+    assert_eq!(
+        harness.state().window.questions(&Settings::default()),
+        [Question::DiskHistory]
+    );
+    assert!(words(&harness).contains("94% life left"));
+    click(&mut harness, "Hide health history");
+    assert!(
+        harness
+            .state()
+            .window
+            .questions(&Settings::default())
+            .is_empty()
+    );
+}

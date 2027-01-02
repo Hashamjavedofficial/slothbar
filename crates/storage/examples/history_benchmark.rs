@@ -28,6 +28,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("history.db");
     let options = RecorderOptions {
+        disk_health: false,
         retention: Retention::default(),
         applications: true,
         disk_use: true,

@@ -4,6 +4,9 @@ use sysinfo::{Disk, DiskRefreshKind, Disks};
 
 use crate::classify;
 
+mod health;
+pub use health::DiskHealthCollector;
+
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod activity;
@@ -15,6 +18,18 @@ mod activity;
 mod activity;
 
 pub use activity::DiskActivityCollector;
+
+pub(super) fn pair() -> (DiskActivityCollector, DiskHealthCollector) {
+    let activity = DiskActivityCollector::default();
+    #[cfg(not(windows))]
+    let health = DiskHealthCollector::default();
+    #[cfg(windows)]
+    let health = DiskHealthCollector {
+        inventory: activity.inventory.clone(),
+        ..Default::default()
+    };
+    (activity, health)
+}
 
 /// Measures free space per volume.
 #[derive(Default)]

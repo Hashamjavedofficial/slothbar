@@ -14,6 +14,7 @@ use slothbar_analytics::view::{
 };
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::counter::CounterStep;
+use slothbar_core::disk::{DiskAttribute, DiskHealth, DiskHealthSample, DiskInterface, DiskKind};
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
 use slothbar_core::sample::{
@@ -85,6 +86,7 @@ impl Desk {
             Payload::Network(Arc::new(network())),
             Payload::AdapterDetails(Arc::new(adapters())),
             Payload::DiskActivity(Arc::new(disks())),
+            Payload::DiskHealth(Arc::new(disk_health())),
             Payload::StorageCapacity(Arc::new(volumes())),
             Payload::Sensors(Arc::new(sensors())),
             Payload::Battery(Arc::new(battery())),
@@ -396,6 +398,10 @@ fn reply(question: &Question) -> Reply {
                 .collect(),
         ),
         Question::Activity(_) => Reply::Activity(PastActivity::Unknown(NoActivity::ComputerOff)),
+        Question::DiskHistory => Reply::DiskHistory(slothbar_core::disk::DiskHistory {
+            days: disk_health().disks[0].daily(NOW).into_iter().collect(),
+            changes: vec![],
+        }),
         Question::DiskUse(_) => Reply::DiskUse(DiskUse {
             programs: PROCESSES
                 .iter()
@@ -591,6 +597,42 @@ fn disks() -> DiskActivitySample {
             read_ops: ok(610.0),
             write_ops: ok(45.0),
             busy_percent: ok(11.0),
+        }],
+    }
+}
+
+fn disk_health() -> DiskHealthSample {
+    DiskHealthSample {
+        disks: vec![DiskHealth {
+            id: SourceId::new("disk"),
+            name: "Example NVMe".to_owned(),
+            kind: DiskKind::Ssd,
+            interface: ok(DiskInterface::Nvme),
+            firmware: ok("1B2QEXM7".to_owned()),
+            serial: ok("EXAMPLE-SERIAL".to_owned()),
+            capacity: ok(1_000_204_886_016),
+            volumes: vec!["C:".to_owned(), "D:".to_owned()],
+            life_left_percent: ok(94),
+            written_bytes: ok(21_400_000_000_000),
+            read_bytes: ok(35_900_000_000_000),
+            temperature_celsius: ok(44.0),
+            temperature_limit_celsius: ok(82.0),
+            power_on_hours: ok(3_120),
+            power_cycles: ok(842),
+            unsafe_shutdowns: ok(17),
+            spare_percent: ok(100),
+            spare_threshold_percent: ok(10),
+            media_errors: ok(0),
+            warnings: ok(Vec::new()),
+            attributes: vec![DiskAttribute {
+                id: None,
+                name: "Controller busy time in minutes".to_owned(),
+                value: None,
+                worst: None,
+                threshold: None,
+                raw: Some(2_210),
+            }],
+            ..DiskHealth::default()
         }],
     }
 }

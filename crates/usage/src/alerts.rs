@@ -6,6 +6,37 @@ use slothbar_core::units::UnitFormat;
 use slothbar_core::usage::DataPlan;
 use slothbar_notifications::{Alert, AlertKey};
 
+pub(crate) fn disk_alert(incident: slothbar_storage::DiskIncident) -> Alert {
+    use slothbar_storage::DiskCondition;
+    let (rule, title, body) = match incident.condition {
+        DiskCondition::Temperature => (
+            "disk.temperature",
+            "Disk temperature warning",
+            "A disk is outside its temperature range. Check Disks for details.",
+        ),
+        DiskCondition::Bad => (
+            "disk.bad",
+            "Bad disk health",
+            "Check Disks and back up your data on another drive now.",
+        ),
+        DiskCondition::Caution => (
+            "disk.caution",
+            "Disk health needs attention",
+            "Check the findings in Disks and make sure you have a backup.",
+        ),
+    };
+    Alert {
+        key: AlertKey {
+            rule: rule.into(),
+            source: Some(incident.id),
+            period_start: incident.since,
+            threshold: 1,
+        },
+        title: title.into(),
+        body: body.into(),
+    }
+}
+
 /// The alerts that `status` has reached, grouped by limit and ordered from the lowest threshold.
 ///
 /// Give each group to [`slothbar_notifications::Dispatcher::dispatch_highest`].

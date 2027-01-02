@@ -18,7 +18,8 @@ Only the latest release and the latest code on `main` are supported.
 | Speed tests | `history.db` | Only when you run or schedule tests: the time, the speeds, the amount of data and the server's name |
 | Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
 | Disk use per program | `history.db` | **Off until you choose Start tracking.** Names of the programs that read or wrote files, and how many bytes, per quarter of an hour. No file names |
-| Sent alerts | `history.db` | Which data limit alerts were shown |
+| Disk health | `history.db` | With `usage.record_metrics` on, an opaque disk ID, daily status, endurance, temperature, lifetime totals, hours, error counts and their changes. No serial, raw report, model or mount path |
+| Sent alerts | `history.db` | Which data limit and disk alerts were shown |
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
 | Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 

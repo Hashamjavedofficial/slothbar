@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use slothbar_core::disk::{DiskHealth, DiskHealthSample, DiskKind, DiskStatus};
 use slothbar_core::overlay::{AppColumn, OverlayKind};
 use slothbar_core::sample::{
     AdapterDetails, CoreKind, CpuSample, GpuClass, GpuDevice, GpuSample, InterfaceKind,
@@ -120,8 +121,9 @@ pub(crate) enum Detail {
         compressed: Option<f32>,
         cached: Option<f32>,
     },
-    /// What was read and written in longer times.
-    DiskUse {
+    /// How the disks are doing, and what was read and written in longer times.
+    Disks {
+        health: DisksHealth,
         text: String,
         hint: String,
         link: &'static str,
@@ -137,6 +139,37 @@ pub(crate) enum Detail {
         /// Type, signal, speed and uptime, the most important first.
         details: Vec<String>,
     },
+}
+
+/// How the disks are doing. They report it themselves.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct DisksHealth {
+    /// The disks that need attention most, at most [`DISKS_SHOWN`].
+    pub rows: Vec<DiskRow>,
+    /// How many disks have no row.
+    pub more: usize,
+    /// The most serious finding.
+    pub finding: Option<(DiskStatus, String)>,
+    /// Said in place of the rows: a short text and more detail.
+    pub missing: Option<(String, Option<String>)>,
+}
+
+/// How many disks the overlay lists. The window lists all of them.
+pub(crate) const DISKS_SHOWN: usize = 2;
+
+/// One disk with its health.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DiskRow {
+    pub id: SourceId,
+    /// Where it is mounted, and its model.
+    pub name: String,
+    pub status: Option<DiskStatus>,
+    /// Status, life left, bytes written in total, and temperature.
+    pub cells: [String; 4],
+    /// Said in place of the cells by a disk that reports none of them.
+    pub silent: Option<String>,
+    /// Everything in words.
+    pub hint: String,
 }
 
 /// Everything above the application table, plus the footer.
@@ -845,7 +878,7 @@ pub(crate) fn disk(
         free = free.hint(each.collect::<Vec<_>>().join("\n"));
     }
     content.facts = vec![busy, free];
-    content.detail = disk_use(settings, usage);
+    content.detail = disk_detail(snapshot, settings, usage);
     content.footer = if cfg!(windows) {
         "Programs: all files they use, also on the network and in memory"
     } else {
@@ -855,10 +888,157 @@ pub(crate) fn disk(
     content
 }
 
-fn disk_use(settings: &Settings, usage: &DataUsage) -> Detail {
+/// What the disks say about their health. It changes slowly, so the last reading counts even if it
+/// is not quite new, as in the window.
+fn disks_health(sample: &Reading<Arc<DiskHealthSample>>, units: UnitFormat) -> DisksHealth {
+    let sample = match sample {
+        Reading::Available(sample) => sample,
+        Reading::Unavailable(reason) => {
+            return DisksHealth {
+                missing: Some((
+                    no_health(reason.kind).to_owned(),
+                    reason.detail.as_deref().map(str::to_owned),
+                )),
+                ..DisksHealth::default()
+            };
+        }
+    };
+    // Virtual disks have no health, so they only count if there is nothing else.
+    let real = |disk: &&DiskHealth| disk.kind != DiskKind::Virtual;
+    let mut disks: Vec<_> = sample.disks.iter().filter(real).collect();
+    if disks.is_empty() {
+        let text = match sample.disks.len() {
+            0 => "No disk reports its health",
+            1 => "This is a virtual disk, so it has no health of its own",
+            _ => "These are virtual disks, so they have no health of their own",
+        };
+        return DisksHealth {
+            missing: Some((text.to_owned(), None)),
+            ..DisksHealth::default()
+        };
+    }
+    // Stable, so disks that do equally well keep their order.
+    disks.sort_by_key(|disk| std::cmp::Reverse(disk.verdict().status.value().copied()));
+    let several = disks.len() > 1;
+    DisksHealth {
+        rows: disks
+            .iter()
+            .take(DISKS_SHOWN)
+            .map(|disk| disk_row(disk, units))
+            .collect(),
+        more: disks.len().saturating_sub(DISKS_SHOWN),
+        finding: disks[0].verdict().findings.into_iter().next().map(|found| {
+            let of = if several {
+                format!("{} ", short_disk_name(disks[0]))
+            } else {
+                String::new()
+            };
+            (found.status, format!("{of}{}", found.text))
+        }),
+        missing: None,
+    }
+}
+
+const fn no_health(kind: UnavailableKind) -> &'static str {
+    match kind {
+        UnavailableKind::Pending => "Reading the health",
+        UnavailableKind::Disabled => "Health is not measured",
+        UnavailableKind::PermissionDenied => "No permission to read the health",
+        UnavailableKind::Unsupported => "Health is not reported",
+        UnavailableKind::Disconnected | UnavailableKind::Stale | UnavailableKind::Error => {
+            "Health could not be read"
+        }
+    }
+}
+
+/// Its volumes, which people know better than the model.
+fn short_disk_name(disk: &DiskHealth) -> String {
+    if disk.volumes.is_empty() {
+        format!("{}:", disk.name)
+    } else {
+        disk.volumes.join(" ")
+    }
+}
+
+fn disk_row(disk: &DiskHealth, units: UnitFormat) -> DiskRow {
+    let name = if disk.volumes.is_empty() {
+        disk.name.clone()
+    } else {
+        format!("{} {}", disk.volumes.join(" "), disk.name)
+    };
+    let verdict = disk.verdict();
+    let status = verdict.status.value().copied();
+    let life = disk.life_left_percent.value();
+    let written = disk.written_bytes.value();
+    let heat = disk.temperature_celsius.value();
+    let name = if disk.cached {
+        format!("Last reading · {name}")
+    } else {
+        name
+    };
+    let mut hint = vec![name.clone()];
+    if disk.cached {
+        hint.push("Sleeping or power state unknown".to_owned());
+    }
+    match (&verdict.status, status) {
+        (_, Some(status)) => hint.push(format!("Health: {}", status.name())),
+        (Reading::Unavailable(reason), _) => {
+            hint.push(no_health(reason.kind).to_owned());
+            hint.extend(reason.detail.as_deref().map(str::to_owned));
+        }
+        (Reading::Available(_), None) => {}
+    }
+    hint.extend(verdict.findings.into_iter().map(|found| found.text));
+    hint.extend(life.map(|left| format!("{left}% of its rated life left")));
+    hint.extend(written.map(|n| format!("{} written in total (TBW)", units.bytes(*n))));
+    let read = disk.read_bytes.value();
+    hint.extend(read.map(|n| format!("{} read in total", units.bytes(*n))));
+    hint.extend(heat.map(|heat| units.temperature(*heat)));
+    let hours = disk.power_on_hours.value();
+    hint.extend(hours.map(|hours| format!("Switched on for {hours} hours")));
+    if status.is_some() {
+        for (name, missing) in [
+            ("Life left", disk.life_left_percent.reason()),
+            ("TBW", disk.written_bytes.reason()),
+            ("Temperature", disk.temperature_celsius.reason()),
+        ] {
+            if let Some(reason) = missing {
+                let why = reason
+                    .detail
+                    .as_deref()
+                    .unwrap_or("not reported by the drive or its driver");
+                hint.push(format!("{name} unavailable ({why})"));
+            }
+        }
+    }
+    let silent = match &verdict.status {
+        Reading::Unavailable(reason) if life.is_none() && written.is_none() && heat.is_none() => {
+            Some(no_health(reason.kind).to_owned())
+        }
+        _ => None,
+    };
+    let or_missing = |text: Option<String>| text.unwrap_or_else(|| MISSING.to_owned());
+    DiskRow {
+        id: disk.id.clone(),
+        name,
+        status,
+        cells: [
+            or_missing(status.map(|status| status.name().to_owned())),
+            or_missing(life.map(|left| format!("{left}%"))),
+            or_missing(written.map(|n| units.bytes(*n))),
+            or_missing(heat.map(|heat| units.temperature(*heat))),
+        ],
+        silent,
+        hint: hint.join("\n"),
+    }
+}
+
+fn disk_detail(snapshot: &Snapshot, settings: &Settings, usage: &DataUsage) -> Detail {
     let units = settings.units;
+    let health = disks_health(&snapshot.disk_health.reading, units);
     if !settings.usage.record_disk_use {
-        return Detail::DiskUse {
+        return Detail::Disks {
+            health,
             text: "Totals by day and month are off".to_owned(),
             hint: "SlothBar can add up what each program reads and writes".to_owned(),
             link: "Set up",
@@ -875,7 +1055,8 @@ fn disk_use(settings: &Settings, usage: &DataUsage) -> Detail {
         }
         Reading::Unavailable(_) => "Today's total is not available".to_owned(),
     };
-    Detail::DiskUse {
+    Detail::Disks {
+        health,
         text,
         hint: "What all programs together read and wrote".to_owned(),
         link: "By program",

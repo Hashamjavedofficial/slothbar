@@ -5,11 +5,13 @@ use slothbar_core::sample::{DiskActivity, DiskActivitySample};
 use slothbar_core::{Collector, CollectorError, Payload, Reading, SourceId, Timestamp, Topic};
 use slothbar_native::counters::{Counter, Query};
 
+use super::health::windows::{Inventory, number};
 use crate::WARM_UP;
 
 /// Measures disk throughput, operations and activity per physical disk.
 #[derive(Default)]
 pub struct DiskActivityCollector {
+    pub(super) inventory: Inventory,
     counters: Option<Counters>,
     waiting: bool,
 }
@@ -48,7 +50,7 @@ impl Counters {
         })
     }
 
-    fn read(&mut self) -> io::Result<Vec<DiskActivity>> {
+    fn read(&mut self, inventory: &Inventory) -> io::Result<Vec<DiskActivity>> {
         self.query.collect()?;
         let mut disks: Vec<(String, DiskActivity)> = Vec::new();
         self.query.read(self.queue, |instance, _| {
@@ -67,6 +69,13 @@ impl Counters {
                 ));
             }
         })?;
+        let numbers: Vec<_> = disks.iter().filter_map(|(name, _)| number(name)).collect();
+        let ids = inventory.activity(&numbers);
+        for (name, disk) in &mut disks {
+            if let Some(id) = number(name).and_then(|n| ids.get(&n)) {
+                disk.id = id.clone();
+            }
+        }
         let mut fill = |counter, set: fn(&mut DiskActivity, f64)| {
             self.query.read(counter, |instance, value| {
                 if let Some((_, disk)) = disks.iter_mut().find(|(name, _)| name == instance) {
@@ -115,7 +124,7 @@ impl Collector for DiskActivityCollector {
             })?),
         };
         let devices = counters
-            .read()
+            .read(&self.inventory)
             .map_err(|_| CollectorError::Failed("Could not read the disk counters".to_owned()))?;
         self.waiting = devices.iter().any(|disk| disk.read_rate.value().is_none());
         Ok(DiskActivitySample { devices }.into())

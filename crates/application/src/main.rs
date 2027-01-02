@@ -181,6 +181,7 @@ fn run_window(
     tracing::trace!(target: TIMING, "the event loop is ready");
     let ending = Rc::new(RefCell::new(Ending::default()));
     let started = Cell::new(false);
+    let shows_main = main_window.is_some();
     let start = |context: &egui::Context| {
         started.set(true);
         App::new(
@@ -196,7 +197,7 @@ fn run_window(
         .with_app_id("slothbar")
         .with_inner_size(SIZE)
         .with_min_inner_size(MIN_SIZE)
-        .with_visible(main_window.is_some());
+        .with_visible(shows_main);
     let result: Result<(), Box<dyn Error + Send + Sync>> = if STAYS_HIDDEN {
         let options = eframe::NativeOptions {
             viewport: builder,
@@ -215,11 +216,11 @@ fn run_window(
         }
     } else {
         // A graphics driver would take more memory than everything else together.
-        let main_window = main_window.map(|_| builder);
+        let main_window = shows_main.then_some(builder);
         slothbar_window::run(event_loop, main_window, spare, start).map_err(Into::into)
     };
     background.borrow().waker.set_window(None);
     result?;
-    let ending = *ending.borrow();
+    let ending = ending.borrow().clone();
     Ok(ending)
 }

@@ -13,6 +13,20 @@ Competitor features listed here are **observed in their documentation**. They ar
 5. **Trust problems start at download.** Three of the Windows tools we reviewed have users reporting antivirus detections. Signing and transparent releases matter as much as features.
 6. **Units confuse people.** Bits versus bytes and upload/download order generate repeated requests. Labels must be explicit and both must be configurable.
 
+## Disk monitoring
+
+The following comparison uses the official manuals reviewed on 2 January 2027. It covers advertised features, not measurement accuracy. Driver and device support vary.
+
+| Area | What SlothBar does | What is still missing |
+|---|---|---|
+| Devices | Read-only Windows reports and cached Linux ATA and NVMe health | [CrystalDiskInfo](https://crystalmark.info/en/software/crystaldiskinfo/) documents selected USB and Intel RAID devices. [Hard Disk Sentinel](https://www.hdsentinel.com/hard_disk_sentinel.php?page=features) also lists SCSI, SAS and many USB bridges. SlothBar has no bridge-specific pass-through, RAID member discovery or macOS health reader |
+| Interpretation | One Good, Caution or Bad verdict, or a reason for missing health. Show reported life separately | [CrystalDiskInfo's caution settings](https://crystalmark.info/en/software/crystaldiskinfo/crystaldiskinfo-health-status-setting/) allow adjusted limits for life and individual sector counts. SlothBar has fixed rules, limited vendor decoding and no Sentinel-style health or performance score or estimate of time until failure |
+| History | Daily status and rated life, lifetime bytes, temperature, hours and changes in known error counts | [CrystalDiskInfo](https://crystalmark.info/en/software/crystaldiskinfo/crystaldiskinfo-key-features/) graphs individual SMART attributes. [Sentinel](https://www.hdsentinel.com/hard_disk_sentinel.php?page=features) tracks degradation across SMART parameters. SlothBar lacks per-attribute history, temperature extrema and per-drive temperature settings |
+| Warnings | Local desktop warnings for health and temperature, with deduplication | CrystalDiskInfo offers mail and alarms. Sentinel also documents network messages, sounds, regular status mail and automated responses. No remote alerts, automatic backups or shutdown actions in SlothBar |
+| Diagnostics and controls | Read-only reports, live activity and optional file totals by program | [Sentinel's tests](https://www.hdsentinel.com/screenshots.php) include hardware diagnostics and surface tools. CrystalDiskInfo has acoustic and power controls. Self-tests, surface scans, repairs and hardware controls are outside this read-only change |
+
+Windows SATA thresholds, most USB pass-through and exact physical I/O per program would need additional privileges. No new privileged path is included.
+
 ## Products reviewed
 
 | Product | Platforms | Licence | Version seen | Notes |
