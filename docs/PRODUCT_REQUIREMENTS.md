@@ -40,7 +40,7 @@ Requirement IDs match [FEATURE_MATRIX.md](FEATURE_MATRIX.md). Delivery order is 
 ### J2. Find what is using the connection
 
 1. The user clicks the download rate. The overlay opens sorted by download. Clicking the upload rate sorts by upload.
-2. Without extra permission, the overlay shows interface rates, totals and connection counts per application. In the rate column it says that permission is needed.
+2. Without extra permission, the overlay shows interface rates, totals and connection counts per application. A message above the table says that permission is needed, with a button that asks for it.
 3. If the user chooses to enable per-application rates, SlothBar explains what will change, what is collected and how to undo it before the system prompt appears.
 
 **Accepted when** two concurrent test programs show measured rates in the right order, refusing permission leaves everything else working, unattributed traffic has its own row, and no missing rate is shown as zero.
@@ -120,6 +120,7 @@ SlothBar starts with working CPU, GPU, RAM and network readings, points out wher
 | HW-02, HW-04, HW-15 | Core groups appear only on hybrid processors. Pressure and load averages are shown only where the system defines them, never estimated |
 | HW-06, HW-07, HW-10 | Per-application GPU and disk rows come from measured data. Temperature, clock, power and fan each have their own unavailable state |
 | OVL-08 | Privacy mode hides addresses in overlays, previews and exports |
+| OVL-09 | Lists read and write rates per application, and says what the figures count on this system. Totals over time stay off until the user turns them on |
 | NET-05 | Units always distinguish bits (Mbps) from bytes (MB/s). The default is Mbps with download first. Both can be changed |
 | NET-03, NET-06 | The interface always names the adapter that automatic selection chose and why. Changing adapter causes no spike. Addresses, gateway, DNS and link speed update after a reconnect |
 | NET-07 | Location consent is requested only when the user asks for Wi-Fi details. Refusal leaves all other network features working |

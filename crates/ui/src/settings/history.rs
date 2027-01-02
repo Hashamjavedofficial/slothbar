@@ -48,6 +48,16 @@ pub(super) fn show(
         ),
         &mut settings.application_history,
     );
+    option_row(
+        ui,
+        palette,
+        "Track disk use per program",
+        &format!(
+            "Adds up how much each program reads and writes, for the page of disks. The names of programs and their totals are saved on this computer for {}. Programs are then measured while no window is open too.",
+            days(settings.usage.retention.limited().program_days)
+        ),
+        &mut settings.usage.record_disk_use,
+    );
     let applications = view.records.deletion(Forget::Applications);
     let saved = applications.is_some_and(|known| known.is_ok_and(|known| known.applications > 0));
     ui.horizontal(|ui| {
@@ -63,7 +73,7 @@ pub(super) fn show(
     });
     section(ui, view, "Saved on this computer");
     if let Some(folder) = &view.host.data_folder {
-        let what = "Settings, network traffic and the average of other readings per minute, when the computer was off, outages while internet quality is checked, results of speed tests, applications if you turn that on, sent alerts, and a daily backup of all of this. Reports are saved only when you ask for them.";
+        let what = "Settings, network traffic and the average of other readings per minute, when the computer was off, outages while internet quality is checked, results of speed tests, applications and the disk use of programs if you turn that on, sent alerts, and a daily backup of all of this. Reports are saved only when you ask for them.";
         ui.add(egui::Label::new(what).wrap());
         ui.add_space(space::SM);
         ui.label("The folder is:");
@@ -151,6 +161,7 @@ fn record(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut Settin
         ("Each hour", &mut wanted.hour_days),
         ("Each day", &mut wanted.day_days),
         ("Applications", &mut wanted.application_days),
+        ("Disk use", &mut wanted.program_days),
     ] {
         field(ui, palette, name, |ui| {
             let number = ui.add(
@@ -173,7 +184,8 @@ fn record(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut Settin
     let shorter = used.minute_days < saved.minute_days
         || used.hour_days < saved.hour_days
         || used.day_days < saved.day_days
-        || used.application_days < saved.application_days;
+        || used.application_days < saved.application_days
+        || used.program_days < saved.program_days;
     if used != changed {
         let note = format!(
             "This will be {} for minutes, {} for hours and {} for days, because older history cannot have more detail.",
@@ -254,7 +266,7 @@ fn confirm_deletion(ui: &Ui, view: &View<'_>, what: Forget) -> Option<bool> {
     let known = view.records.deletion(what)?.unwrap_or_default();
     let (question, detail, action) = match what {
         Forget::Applications => (
-            "Forget which applications were running?",
+            "Forget which applications were running and what they read and wrote?",
             if known.applications == 0 {
                 "This forgets the last hour, which is only in memory.".to_owned()
             } else {

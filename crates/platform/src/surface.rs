@@ -116,7 +116,7 @@ pub enum StripEvent {
         /// Its display.
         monitor: Monitor,
     },
-    /// The pointer reached a metric for the first time, so a click may follow.
+    /// The pointer reached a metric, so a click may follow.
     Approached,
     /// The user moved the floating widget to this position, in points.
     Moved([i32; 2]),

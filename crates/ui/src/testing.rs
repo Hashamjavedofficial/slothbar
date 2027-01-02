@@ -10,7 +10,7 @@ use slothbar_analytics::calendar::{Calendar, Period};
 use slothbar_analytics::quota::PlanStatus;
 use slothbar_analytics::usage::{Coverage, RangeUsage, Usage};
 use slothbar_analytics::view::{
-    ConnectionHistory, NoActivity, PastActivity, StorageView, UsageView,
+    ConnectionHistory, DiskUse, NoActivity, PastActivity, ProgramUse, StorageView, UsageView,
 };
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::counter::CounterStep;
@@ -396,6 +396,18 @@ fn reply(question: &Question) -> Reply {
                 .collect(),
         ),
         Question::Activity(_) => Reply::Activity(PastActivity::Unknown(NoActivity::ComputerOff)),
+        Question::DiskUse(_) => Reply::DiskUse(DiskUse {
+            programs: PROCESSES
+                .iter()
+                .zip(1..)
+                .map(|((name, ..), place)| ProgramUse {
+                    name: (*name).to_owned(),
+                    read: 9_000_000_000 / place,
+                    written: 2_000_000_000 / place,
+                })
+                .collect(),
+            recorded: Duration::from_secs(11_520),
+        }),
         Question::Deletion(_) => Reply::Deletion(Deletion::default()),
     }
 }
@@ -691,6 +703,8 @@ fn processes(second: u32) -> [Payload; 3] {
             threads: ok(24),
             disk_read_rate: ok(1.0e4 * share(index)),
             disk_write_rate: ok(2.0e3),
+            disk_read_total: ok(310 * MIB),
+            disk_write_total: ok(45 * MIB),
         })
         .collect();
     [

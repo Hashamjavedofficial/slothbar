@@ -43,14 +43,36 @@ Click a number to open its overlay: a graph, the most important facts, and the p
 | Find a program | Type its name in the search field |
 | Sort | Click the title of a column |
 | See the processes of a program | Click the arrow beside its name |
+| Close a program | Point at it and click the cross at the end of its name, or right-click it. [More](#closing-a-program) |
 | Keep the overlay open | Click the pin. Otherwise it closes when you click elsewhere |
 | Close it | Press Escape or click the cross |
 
-**Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper, each time it starts. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
+**Internet speed of each program** is available on Windows only. Open the download or upload overlay and choose **Show speeds**. Windows then asks for administrator rights for a small helper. It goes on measuring until you quit SlothBar, so the speeds and totals are there each time you open the overlay. Windows asks again after the next start of SlothBar. To end it earlier, choose **Stop measuring applications** in the menu of the overlay. [What the helper can do](../SECURITY.md#network-speed-per-application-on-windows).
+
+**Disk:** choose **Settings > Taskbar and widget**, add Disk and choose **Apply layout**. Click the new number to see what each program reads and writes now. The disk overlay also shows how busy the disk is and how much space is free. [Totals by day and month](#what-each-program-reads-and-writes) are off until you turn them on.
+
+## Closing a program
+
+Point at a program in an overlay and click the cross beside its name. You can also right-click it, or select it with the arrow keys and press Delete. SlothBar asks before anything happens:
+
+| Choice | What it does |
+|---|---|
+| **Close program** | Asks the program to close, like its own close button. It can save first, or ask you whether to |
+| **End now** | Stops the program and all of its processes at once. What was not saved is lost |
+
+Some programs only hide when they are asked to close. SlothBar then says that the program is still running, and you can end it. To end one process of a program, click the arrow beside the program first.
+
+Windows itself, the taskbar and SlothBar cannot be ended here. A program that runs as administrator or belongs to another user cannot be ended either, because SlothBar does not ask for more rights.
 
 ## One program in detail
 
 Click a program in an overlay, or choose **Inspect** in the main window under **Applications**. You see everything SlothBar can measure about it on one time axis, and all of its processes. Click a moment in the graphs to see what was running then.
+
+## What each program reads and writes
+
+Open **Hardware > Disks** in the main window. **Now** lists the programs that are using files at this moment.
+
+Choose **Start tracking** to also see totals for today, this week, this month and this year. SlothBar then saves the names of programs and how much they read and wrote, on your computer only. It counts from that moment on, and only while SlothBar is running. **Stop tracking** ends it, and you can delete the totals under **Settings > Privacy and history**. [What the numbers mean](MEASUREMENTS.md#disks).
 
 ## The main window
 
@@ -102,6 +124,7 @@ You can also write a plan into `settings.toml` in the [data folder](../README.md
 application_history = false      # true saves which applications were busy
 
 [usage]
+record_disk_use = false          # true saves what each program reads and writes
 time_zone = "Europe/Berlin"      # left out: the system's time zone
 
 [usage.reports]
@@ -139,6 +162,7 @@ limits = { combined = 200000000000 }    # also: download, upload
 | `slothbar-cli sample cpu memory network` | Takes one measurement |
 | `slothbar-cli stream network --count 5` | Prints one line per measurement |
 | `slothbar-cli usage` | Shows your data use and plans |
+| `slothbar-cli disk-usage 2026-12-01 2026-12-31` | Shows what each program read and wrote. Needs tracking |
 | `slothbar-cli report 2026-12-01 2026-12-31 > december.csv` | Saves a report. The **Reports** page can also save a PDF |
 | `slothbar-cli history` | Checks the saved history and shows its size |
 | `slothbar-cli quality` | Checks the internet connection. **Contacts other computers** |

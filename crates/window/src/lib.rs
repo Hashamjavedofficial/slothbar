@@ -7,4 +7,4 @@ mod host;
 mod raster;
 
 pub use eframe::UserEvent;
-pub use host::{Program, RunError, prepare, run};
+pub use host::{Program, RunError, Spare, prepare, run};

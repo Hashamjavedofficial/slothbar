@@ -58,11 +58,12 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 - **`CounterStep`** is the only input for accounting. A gap or a baseline is never counted.
 - **`SourceId`** survives a restart and changes when a device is replaced, even under the same name.
 - **`ProcessKey`** is a process ID with its start time, so a reused ID is a different process.
-- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. Do not hold a view in the background.
+- **`AppTraffic`** in the `network` crate measures speeds per application while an `AppTrafficView` exists. Call `show` only when the user asks for it, because Windows then asks for administrator rights. The application holds one view from that click until the user stops it or quits, together with a demand for the topic, because a collector that rests ends the helper.
 - **`ActivityLog`** holds the busiest processes of the last hour in memory. It has a gap wherever processes were not measured. Never explain a past moment with the current process list.
 - **`Application`** groups a process with its descendants of the same name. Processor and network use add up. GPU engines and memory shared between processes do not.
 - **Saved history in the window:** a page names what it wants to know as a `Question`. The application asks `UsageService` in the background, hands the `Answers` to the next frames, and asks again when history was renewed. A page that has no answer yet says so.
 - **`Overlays`** in the `ui` crate owns every overlay and inspector window. It requests topics when one opens and releases them when it closes. The application calls `show` once per frame and carries out the returned `Action`s.
+- **Ending programs:** an overlay asks the user, and only then returns `Action::EndProgram`. The `platform` crate checks each process again by its `ProcessKey` and refuses what the session needs. Nothing else may end a program, and nothing does so by itself.
 - **Views** get a `View` with the snapshot, settings and host state, and return `Action`s. They never collect, query or save. `MainWindow::topics` names what the open page needs, and the application holds the guards.
 - **`Background::change`** is the only way to apply settings. It normalizes them, updates sampling, demand and quality checks, and hands them to the one writer of `settings.toml`.
 - **Percentages** run from 0 to 100. Process and total CPU use share one denominator: the whole machine.
@@ -94,6 +95,8 @@ System-specific code goes in a module inside the crate that needs it, such as `c
 **Speed tests.** Each completed test is written at once. If that fails, it is written with the next measurements. Saved results are loaded at the start, so that the schedule knows how many tests already ran.
 
 **Applications.** With `application_history` on, the recorder saves the busiest applications of each minute. `UsageQueries::past_activity` answers what ran at a past moment only from those rows, or says why there is no answer.
+
+**Disk use per program.** With `usage.record_disk_use` on, the recorder adds up how far the read and write counters of each process moved between two samples, and writes the sums per program name and quarter of an hour. After 35 days quarters move into days in the same way as traffic. A process that was running before the first sample, or before a gap of more than 60 seconds, is counted from there on and not from its start. `UsageQueries::disk_use` returns the totals of a range and the time that was recorded. Tracking keeps the process list measured in the background.
 
 ## Usage service
 

@@ -18,6 +18,7 @@ use slothbar_theme::{Icon, Metric};
 
 use super::paint::{Level, Notice, age_text, duration_text, memory_text};
 use super::table::{Column, engine_name};
+use crate::value::disk_rate;
 
 /// Traffic totals that come from the history database. The application loads them, because views
 /// never query.
@@ -31,6 +32,8 @@ pub struct DataUsage {
     pub period_name: String,
     /// Bytes left before the limit.
     pub quota_left: Reading<u64>,
+    /// Bytes that programs read and wrote today. Disabled unless the user turned it on.
+    pub disk_today: Reading<(u64, u64)>,
 }
 
 /// A small labeled value.
@@ -85,6 +88,8 @@ pub(crate) struct Headline {
     pub metric: Metric,
     /// `None` when the surface's title already says it.
     pub label: Option<&'static str>,
+    /// The column of the table that it is the total of. Clicking it sorts by that column.
+    pub column: Option<AppColumn>,
     pub value: String,
     pub unit: String,
 }
@@ -94,6 +99,7 @@ impl Headline {
         Self {
             metric,
             label: None,
+            column: None,
             value: format!("{value:.0}"),
             unit: "%".to_owned(),
         }
@@ -113,6 +119,12 @@ pub(crate) enum Detail {
         in_use: f32,
         compressed: Option<f32>,
         cached: Option<f32>,
+    },
+    /// What was read and written in longer times.
+    DiskUse {
+        text: String,
+        hint: String,
+        link: &'static str,
     },
     /// How the computer is connected.
     Connection {
@@ -261,6 +273,17 @@ pub(crate) const fn columns(kind: OverlayKind) -> &'static [Column] {
                     Column::from_width(AppColumn::Transferred, 400),
                     Column::from_width(AppColumn::Connections, 420),
                     Column::from_width(AppColumn::Pid, 520),
+                ]
+            }
+        }
+        OverlayKind::Disk => {
+            const {
+                &[
+                    Column::always(AppColumn::DiskRead),
+                    Column::always(AppColumn::DiskWrite),
+                    Column::always(AppColumn::DiskBoth),
+                    Column::from_width(AppColumn::DiskTotal, 480),
+                    Column::from_width(AppColumn::Pid, 540),
                 ]
             }
         }
@@ -706,19 +729,157 @@ pub(crate) fn network(
 
 pub(crate) fn rate_headlines(rate: TransferRate, units: UnitFormat) -> Vec<Headline> {
     [
-        (Metric::Download, "Download", rate.received),
-        (Metric::Upload, "Upload", rate.transmitted),
+        (
+            Metric::Download,
+            "Download",
+            AppColumn::Download,
+            rate.received,
+        ),
+        (
+            Metric::Upload,
+            "Upload",
+            AppColumn::Upload,
+            rate.transmitted,
+        ),
     ]
-    .map(|(metric, label, rate)| {
+    .map(|(metric, label, column, rate)| {
         let (value, unit) = split_unit(&units.rate(rate));
         Headline {
             metric,
             label: Some(label),
+            column: Some(column),
             value,
             unit,
         }
     })
     .into()
+}
+
+/// One rate of all disks. Disks are counted in bytes, whatever is chosen for the network.
+pub(crate) fn disk_headline(
+    label: &'static str,
+    column: Option<AppColumn>,
+    rate: f64,
+    units: UnitFormat,
+) -> Headline {
+    let (value, unit) = split_unit(&disk_rate(rate, units));
+    Headline {
+        metric: Metric::Disk,
+        label: Some(label),
+        column,
+        value,
+        unit,
+    }
+}
+
+pub(crate) fn disk(
+    snapshot: &Snapshot,
+    now: Timestamp,
+    settings: &Settings,
+    usage: &DataUsage,
+) -> Content {
+    let (last, notice) = newest(
+        &snapshot.disk_activity,
+        now,
+        settings,
+        Topic::DiskActivity,
+        "This computer",
+    );
+    let mut content = empty(Icon::Disk, "Disk", notice);
+    let Some((at, disks)) = last else {
+        return content;
+    };
+    let units = settings.units;
+    content.measured_at = Some(at);
+    let names: Vec<&str> = disks
+        .devices
+        .iter()
+        .map(|disk| disk.name.as_str())
+        .collect();
+    content.subtitle = names.join(", ");
+    match disks.total_rate() {
+        Reading::Available(rate) => {
+            content.headlines = vec![
+                disk_headline("Read", Some(AppColumn::DiskRead), rate.read, units),
+                disk_headline("Write", Some(AppColumn::DiskWrite), rate.written, units),
+            ];
+        }
+        Reading::Unavailable(reason) => {
+            content
+                .notice
+                .get_or_insert(explain(&reason, "This computer"));
+        }
+    }
+
+    // Disks work at the same time, so their shares are never added together.
+    let busiest = disks
+        .devices
+        .iter()
+        .filter_map(|disk| Some((*disk.busy_percent.value()?, disk)))
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    let busy = match (&busiest, disks.devices.first()) {
+        (Some((percent, _)), _) => Reading::Available(format!("{percent:.0}%")),
+        (None, Some(disk)) => disk.busy_percent.clone().map(|_| String::new()),
+        (None, None) => Reading::unsupported(),
+    };
+    let mut busy = Fact::new("Busy", busy);
+    if let Some((_, disk)) = busiest {
+        busy = busy.hint(format!("The busiest disk, {}", disk.name));
+    }
+    let age = settings.sampling.max_age(Topic::StorageCapacity);
+    let storage = snapshot.storage_capacity.fresh(now, age);
+    let free = storage.clone().map(|storage| {
+        let free = storage.volumes.iter().map(|volume| volume.available);
+        units.bytes(free.fold(0, u64::saturating_add))
+    });
+    let mut free = Fact::new("Free", free);
+    if let Reading::Available(storage) = storage {
+        let each = storage.volumes.iter().map(|volume| {
+            format!(
+                "{}: {} free of {}",
+                volume.mount.trim_end_matches('\\').trim_end_matches(':'),
+                units.bytes(volume.available),
+                units.bytes(volume.total)
+            )
+        });
+        free = free.hint(each.collect::<Vec<_>>().join("\n"));
+    }
+    content.facts = vec![busy, free];
+    content.detail = disk_use(settings, usage);
+    content.footer = if cfg!(windows) {
+        "Programs: all files they use, also on the network and in memory"
+    } else {
+        "Programs: what really came from or went to a disk"
+    }
+    .to_owned();
+    content
+}
+
+fn disk_use(settings: &Settings, usage: &DataUsage) -> Detail {
+    let units = settings.units;
+    if !settings.usage.record_disk_use {
+        return Detail::DiskUse {
+            text: "Totals by day and month are off".to_owned(),
+            hint: "SlothBar can add up what each program reads and writes".to_owned(),
+            link: "Set up",
+        };
+    }
+    let text = match &usage.disk_today {
+        Reading::Available((read, written)) => format!(
+            "Today {} read, {} written",
+            units.bytes(*read),
+            units.bytes(*written)
+        ),
+        Reading::Unavailable(reason) if reason.kind == UnavailableKind::Pending => {
+            "Adding up today".to_owned()
+        }
+        Reading::Unavailable(_) => "Today's total is not available".to_owned(),
+    };
+    Detail::DiskUse {
+        text,
+        hint: "What all programs together read and wrote".to_owned(),
+        link: "By program",
+    }
 }
 
 fn adapter_names(network: &NetworkSample) -> String {

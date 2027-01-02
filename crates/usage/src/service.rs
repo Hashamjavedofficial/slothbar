@@ -298,6 +298,7 @@ impl Worker {
         self.recorder.set_options(RecorderOptions {
             retention: settings.usage.retention,
             applications: settings.application_history,
+            disk_use: settings.usage.record_disk_use,
         });
         let mut topics = vec![Topic::Network];
         if settings.usage.record_metrics {
@@ -305,6 +306,9 @@ impl Worker {
         }
         if settings.application_history {
             topics.extend([Topic::Processes, Topic::ProcessGpu, Topic::ProcessNetwork]);
+        }
+        if settings.usage.record_disk_use {
+            topics.push(Topic::Processes);
         }
         // Ask for the new topics before releasing the old ones, so that shared ones keep running.
         self.guards = topics

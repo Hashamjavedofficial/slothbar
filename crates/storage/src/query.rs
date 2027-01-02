@@ -14,6 +14,8 @@ use crate::{History, Span, SpanKind, StorageError};
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
+/// The finest step of disk use per program.
+pub(crate) const QUARTER: i64 = 15 * MINUTE;
 
 /// Each level of detail: suffix of its table, its time column and its width in milliseconds.
 const LEVELS: [(&str, i64); 3] = [("minute", MINUTE), ("hour", HOUR), ("day", DAY)];
@@ -76,6 +78,17 @@ pub struct MetricPoint {
     pub high: f64,
     /// How long it was measured.
     pub observed: Duration,
+}
+
+/// What a program read and wrote over a range.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProgramDisk {
+    /// The name of its executable. Different programs with the same name count together.
+    pub name: String,
+    /// Bytes read.
+    pub read: u64,
+    /// Bytes written.
+    pub written: u64,
 }
 
 /// The step that a stored row belongs to: its start and width.
@@ -388,6 +401,42 @@ impl History {
             })?
             .collect::<Result<_, _>>()
             .map_err(StorageError::from)
+    }
+
+    /// What each program read from and wrote to disks during `from..to` in UTC milliseconds, the
+    /// busiest first.
+    ///
+    /// A quarter of an hour counts towards the range that contains its start, and so does a day of
+    /// history that is older than the quarters are kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the query fails.
+    pub fn program_disk_use(&self, from: i64, to: i64) -> Result<Vec<ProgramDisk>, StorageError> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT program.name, sum(read), sum(written) FROM (
+                 SELECT program_id, read, written FROM program_disk_quarter
+                 WHERE quarter >= ?1 AND quarter < ?2
+                 UNION ALL
+                 SELECT program_id, read, written FROM program_disk_day
+                 WHERE day >= ?3 AND day < ?4
+             ) JOIN program ON program.id = program_id
+             GROUP BY program.id ORDER BY sum(read) + sum(written) DESC, program.name",
+        )?;
+        let bounds = params![
+            divide_up(from, QUARTER),
+            divide_up(to, QUARTER),
+            divide_up(from, DAY),
+            divide_up(to, DAY)
+        ];
+        let rows = statement.query_map(bounds, |row| {
+            Ok(ProgramDisk {
+                name: row.get(0)?,
+                read: unsigned(row.get(1)?),
+                written: unsigned(row.get(2)?),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// The recorded stretches of one kind that touch `from..to`, oldest first. They can overlap

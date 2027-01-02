@@ -60,6 +60,26 @@ pub struct StorageView {
     pub backed_up_at: Option<i64>,
 }
 
+/// What programs read from and wrote to disks in a range.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct DiskUse {
+    /// Each program, the busiest first.
+    pub programs: Vec<ProgramUse>,
+    /// How much of the range was recorded.
+    pub recorded: Duration,
+}
+
+/// What one program read and wrote.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ProgramUse {
+    /// The name of its executable.
+    pub name: String,
+    /// Bytes read.
+    pub read: u64,
+    /// Bytes written.
+    pub written: u64,
+}
+
 /// How reliable the internet connection was.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ConnectionHistory {

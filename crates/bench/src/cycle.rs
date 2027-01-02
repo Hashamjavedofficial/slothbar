@@ -71,6 +71,7 @@ impl Screen {
             usage: &usage,
             speed_test: &speed_test,
             app_speeds: AppSpeeds::NotOffered,
+            may_end: &|_, _| true,
         };
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 900.0))),

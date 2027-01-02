@@ -20,6 +20,8 @@ pub enum OverlayKind {
     Memory,
     /// Download and upload.
     Network,
+    /// Reading from and writing to disks.
+    Disk,
     /// One application across all metrics.
     Inspector,
 }
@@ -33,6 +35,7 @@ impl OverlayKind {
             Metric::Gpu => Some(Self::Gpu),
             Metric::Memory => Some(Self::Memory),
             Metric::Download | Metric::Upload => Some(Self::Network),
+            Metric::Disk => Some(Self::Disk),
             _ => None,
         }
     }
@@ -121,6 +124,14 @@ pub enum AppColumn {
     Transferred,
     /// Open connections.
     Connections,
+    /// Bytes per second read from disks.
+    DiskRead,
+    /// Bytes per second written to disks.
+    DiskWrite,
+    /// Bytes per second read and written together.
+    DiskBoth,
+    /// Bytes read and written since the program started.
+    DiskTotal,
     /// Process id.
     Pid,
 }
@@ -173,6 +184,7 @@ impl OverlaySettings {
                     OverlayKind::Gpu => AppColumn::Gpu,
                     OverlayKind::Memory => AppColumn::Memory,
                     OverlayKind::Network => AppColumn::Download,
+                    OverlayKind::Disk => AppColumn::DiskBoth,
                 },
                 descending: true,
                 range: HistoryRange::default(),

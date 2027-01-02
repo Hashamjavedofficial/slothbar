@@ -1,9 +1,10 @@
-//! The four metric overlays and the application inspector, each in its own small window.
+//! The metric overlays and the application inspector, each in its own small window.
 //!
 //! [`Overlays`] owns every open surface. It asks for the topics a surface needs when it opens and
 //! releases them when it closes, so a closed overlay costs nothing.
 
 mod content;
+mod ending;
 mod graph;
 mod inspector;
 mod paint;
@@ -19,6 +20,7 @@ use egui::{Rangef, Rect, Vec2, ViewportBuilder, ViewportClass, ViewportCommand, 
 use slothbar_core::activity::ActivityLog;
 use slothbar_core::applications::{Application, group};
 use slothbar_core::apps::AppCatalog;
+use slothbar_core::ending::{EndRefusal, EndRequest, MayEnd};
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{AppColumn, OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
@@ -94,10 +96,13 @@ pub struct Inputs<'a> {
     pub speed_test: &'a SpeedTestStatus,
     /// Whether the speeds of applications are measured.
     pub app_speeds: AppSpeeds,
+    /// Which processes the user may be offered to end.
+    pub may_end: MayEnd<'a>,
 }
 
 /// Whether the speeds of applications are measured. The system does not tell them to an ordinary
-/// program, so the user has to allow it each time.
+/// program, so the user has to allow it once after each
+/// start of SlothBar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AppSpeeds {
     /// This system has no way to measure them, or needs no permission for it.
@@ -105,6 +110,8 @@ pub enum AppSpeeds {
     NotOffered,
     /// The user can ask for them.
     Offered,
+    /// The user asked for them, but declined, paused or met a fault. They can ask again.
+    Stopped,
     /// The system is asking the user for permission.
     Asking,
     /// They are measured.
@@ -118,6 +125,8 @@ pub enum Action {
     OpenDashboard(OverlayKind),
     /// Show recorded data usage.
     OpenUsageHistory,
+    /// Show what each program read and wrote in longer times, and the switch that records it.
+    OpenDiskUse,
     /// Let the user choose which adapter is measured.
     ChooseAdapter,
     /// Let the user choose a server for speed tests. Sent only while there is none.
@@ -126,8 +135,8 @@ pub enum Action {
     StartSpeedTest,
     /// End the running speed test.
     StopSpeedTest,
-    /// Measure the speeds of applications until [`Overlays::shows_applications_network`] is
-    /// false. The user has read what the system will ask.
+    /// Measure the speeds of applications until the user stops it or quits SlothBar. The user has
+    /// read what the system will ask.
     ShowAppSpeeds,
     /// Stop measuring the speeds of applications.
     HideAppSpeeds,
@@ -139,6 +148,9 @@ pub enum Action {
     OpenHistorySettings,
     /// Hide or show addresses everywhere.
     SetPrivacyMode(bool),
+    /// End a program. The user has confirmed it. Report a failure to
+    /// [`Overlays::refuse_end`].
+    EndProgram(EndRequest),
     /// Remember how the overlays were left.
     SavePreferences(OverlaySettings),
     /// The user closed a surface with the keyboard or its close button. Give the focus back to
@@ -364,6 +376,15 @@ impl Overlays {
         }
     }
 
+    /// Tells the user why the program of an [`Action::EndProgram`] was not ended.
+    pub fn refuse_end(&mut self, request: &EndRequest, why: &EndRefusal) {
+        for window in &mut self.windows {
+            if let Some(question) = &mut window.question {
+                question.refused(request, why.clone());
+            }
+        }
+    }
+
     /// Whether anything is open.
     #[must_use]
     pub fn is_open(&self) -> bool {
@@ -385,6 +406,7 @@ impl Overlays {
             OverlayKind::Memory => Metric::Memory,
             OverlayKind::Network if window.table.sort == AppColumn::Upload => Metric::Upload,
             OverlayKind::Network => Metric::Download,
+            OverlayKind::Disk => Metric::Disk,
             OverlayKind::Inspector => return None,
         })
     }
@@ -400,6 +422,14 @@ impl Overlays {
         self.windows
             .iter()
             .any(|window| matches!(window.kind, OverlayKind::Network | OverlayKind::Inspector))
+    }
+
+    /// Whether something is open that shows what was read and written today.
+    #[must_use]
+    pub fn shows_disk_use(&self) -> bool {
+        self.windows
+            .iter()
+            .any(|window| window.kind == OverlayKind::Disk)
     }
 
     /// Call this from `App::logic`. While the main window is hidden, nothing is drawn unless
@@ -641,6 +671,11 @@ fn guards(demand: &Demand, kind: OverlayKind) -> Vec<DemandGuard> {
             Topic::Processes,
             Topic::ProcessNetwork,
         ],
+        OverlayKind::Disk => &[
+            Topic::DiskActivity,
+            Topic::StorageCapacity,
+            Topic::Processes,
+        ],
         OverlayKind::Inspector => &[
             Topic::Memory,
             Topic::Processes,
@@ -651,22 +686,29 @@ fn guards(demand: &Demand, kind: OverlayKind) -> Vec<DemandGuard> {
     topics.iter().map(|topic| demand.request(*topic)).collect()
 }
 
-fn builder(window: &Window) -> ViewportBuilder {
-    let title = match window.kind {
-        OverlayKind::Cpu => "SlothBar CPU",
-        OverlayKind::Gpu => "SlothBar GPU",
-        OverlayKind::Memory => "SlothBar RAM",
-        OverlayKind::Network => "SlothBar network",
-        OverlayKind::Inspector => "SlothBar application",
-    };
-    let mut builder = ViewportBuilder::default()
-        .with_title(title)
+/// What the windows of all overlays have in common.
+#[must_use]
+pub fn window_builder() -> ViewportBuilder {
+    ViewportBuilder::default()
         .with_app_id("slothbar")
         .with_decorations(false)
         .with_transparent(true)
         .with_taskbar(false)
         .with_always_on_top()
         .with_active(true)
+}
+
+fn builder(window: &Window) -> ViewportBuilder {
+    let title = match window.kind {
+        OverlayKind::Cpu => "SlothBar CPU",
+        OverlayKind::Gpu => "SlothBar GPU",
+        OverlayKind::Memory => "SlothBar RAM",
+        OverlayKind::Network => "SlothBar network",
+        OverlayKind::Disk => "SlothBar disk",
+        OverlayKind::Inspector => "SlothBar application",
+    };
+    let mut builder = window_builder()
+        .with_title(title)
         .with_inner_size(window.reopened_size.unwrap_or(window.opening_size))
         .with_min_inner_size([tokens::MIN_WIDTH, tokens::MIN_HEIGHT]);
     if let Some(position) = window.position {

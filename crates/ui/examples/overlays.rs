@@ -139,6 +139,9 @@ impl Demo {
                         Series::Metric(Metric::Memory) => {
                             sample::wave(seconds / 8.0, 58.0, 1.0, 0.0)
                         }
+                        Series::Metric(Metric::Disk) => {
+                            sample::wave(seconds, 17_600_000.0, 8_000_000.0, 0.0)
+                        }
                         Series::Metric(_) => sample::wave(seconds, 24.0, 9.0, 0.0).min(100.0),
                         Series::Gpu(_) => sample::wave(seconds, 18.0, 6.0, 0.5).min(100.0),
                     };
@@ -162,6 +165,7 @@ impl Demo {
                 usage: &self.usage,
                 speed_test: &self.speed_test,
                 app_speeds,
+                may_end: &|_, name| name != "explorer.exe",
             },
         );
         for action in actions {
@@ -238,7 +242,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         () if has("contrast") => Mode::HighContrast,
         () => Mode::Light,
     };
-    let views = ["network", "cpu", "ram", "gpu", "inspector"];
+    let views = ["network", "cpu", "ram", "gpu", "disk", "inspector"];
     let all = !views.iter().any(|view| has(view));
     let chosen: Vec<&str> = views.into_iter().filter(|view| all || has(view)).collect();
     let (past, limited, small) = (has("past"), has("limited"), has("small"));
@@ -251,6 +255,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             ..Settings::default()
         };
         settings.public_address.enabled = true;
+        settings.usage.record_disk_use = !limited;
         let mut overlays = Overlays::new(Demand::default(), OverlaySettings::default());
         let mut left = 10.0;
         for view in &chosen {
@@ -259,6 +264,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "cpu" => Metric::Cpu,
                 "ram" => Metric::Memory,
                 "gpu" => Metric::Gpu,
+                "disk" => Metric::Disk,
                 _ => {
                     overlays.inspect(sample::key(8_832, 221));
                     continue;
@@ -290,6 +296,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 period: Reading::Available(375_000_000_000),
                 period_name: "December".to_owned(),
                 quota_left: Reading::Available(125_000_000_000),
+                disk_today: Reading::Available((18_400_000_000, 7_900_000_000)),
             },
             speed_test: SpeedTestStatus {
                 running: Some(SpeedTestProgress {
@@ -312,7 +319,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     if !has("driver") {
         let mut event_loop = EventLoop::with_user_event().build()?;
-        return Ok(slothbar_window::run(&mut event_loop, None, start)?);
+        return Ok(slothbar_window::run(
+            &mut event_loop,
+            None,
+            &mut None,
+            start,
+        )?);
     }
     let options = eframe::NativeOptions {
         viewport: buttons_window(),

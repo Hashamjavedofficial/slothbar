@@ -63,6 +63,8 @@ impl Source {
                 threads: Reading::unsupported(),
                 disk_read_rate: Reading::unsupported(),
                 disk_write_rate: Reading::unsupported(),
+                disk_read_total: Reading::unsupported(),
+                disk_write_total: Reading::unsupported(),
             });
         }
         self.tracker.finish();

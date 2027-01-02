@@ -36,7 +36,7 @@ Updated: 29 December 2026. Current version: 0.2.0, the first usable preview. [Wh
 | Command line tool | Real | CI sample only |
 | Main window, first launch, settings, profiles | Real, on a virtual display | Windows: the window and the layout settings were used on one computer. The rest and macOS: not opened yet |
 | Export and import of settings | The file check is tested. The system's file dialogs were not opened | Not opened yet |
-| Network, CPU, RAM and GPU overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Windows: the CPU overlay was used on one computer. The rest and macOS: not opened yet |
+| Network, CPU, RAM, GPU and disk overlays, and the application inspector | Real for CPU and RAM, sample data for the rest, on a virtual display | Windows: the CPU overlay was used on one computer. The rest and macOS: not opened yet |
 | Floating widget | Real, on a virtual display with one screen | Windows: drawn by the strip, run under Wine. macOS: not opened yet |
 | Taskbar strip | Missing | Windows: run on one Windows 11 computer with one and three displays, other situations only under Wine. macOS: missing |
 | Tray or menu bar icon with menu, and staying in the background | Real on Xfce and Waybar, partly checked on LXQt. Not tried on GNOME or KDE Plasma | Windows: as the strip. macOS: written with the chosen metrics as text, never run |

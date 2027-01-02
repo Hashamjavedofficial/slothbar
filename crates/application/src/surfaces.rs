@@ -8,18 +8,24 @@ use slothbar_core::apps::AppCatalog;
 use slothbar_core::layout::Metric;
 use slothbar_core::overlay::{OverlayKind, OverlaySettings};
 use slothbar_core::sample::ProcessKey;
+use slothbar_core::usage::Cycle;
+use slothbar_core::{DemandGuard, Topic};
 use slothbar_network::{AppTraffic, AppTrafficStatus, AppTrafficView};
 use slothbar_platform::geometry::place_overlay;
+use slothbar_platform::programs;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::Page;
 use slothbar_ui::dashboard::Tab;
-use slothbar_ui::overlay::{Action, AppSpeeds, Inputs, Overlays, Place, Series};
+use slothbar_ui::dashboard::hardware::Device;
+use slothbar_ui::overlay::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Place, Series};
+use slothbar_ui::records::Question;
 use slothbar_ui::window::Section;
 use slothbar_usage::UsageService;
 
 use crate::app::{Destination, TIMING};
 use crate::background::Background;
-use crate::recorded::{data_usage, step_before};
+use crate::recorded::{data_usage, disk_today, step_before};
+use crate::records::Records;
 use crate::tray::Anchor;
 
 /// The open overlays, and what they show that the engine does not measure.
@@ -28,10 +34,20 @@ pub struct Surfaces {
     /// Names and icons. It has a thread, so it exists only while an overlay is open. `None` if
     /// that thread could not start.
     catalog: OnceCell<Option<SystemAppCatalog>>,
-    /// Keeps the helper running that measures the speeds of applications.
-    app_speeds: Option<AppTrafficView>,
+    /// The speeds of applications, from the user's permission until SlothBar quits.
+    app_speeds: Option<MeasuredApplications>,
+    /// What the overlays want to know from saved history.
+    records: Records,
     /// When the overlay that is about to appear was asked for.
     opening: Option<Instant>,
+}
+
+/// Keeps the helper running that measures the speeds of applications.
+struct MeasuredApplications {
+    _view: AppTrafficView,
+    /// Without a demand the collector rests, which ends the helper. Totals also need it, because
+    /// only a process that is still there can be told from a later one with the same number.
+    _demand: DemandGuard,
 }
 
 impl Surfaces {
@@ -43,6 +59,7 @@ impl Surfaces {
             ),
             catalog: OnceCell::new(),
             app_speeds: None,
+            records: Records::default(),
             opening: None,
         }
     }
@@ -81,7 +98,7 @@ impl Surfaces {
     /// Closes what is not pinned and prepares the rest for another window.
     pub fn window_closed(&mut self, background: &mut Background) {
         self.overlays.move_to_new_context();
-        self.release_unused();
+        self.release_unused(background);
         self.mark_open(background);
         self.save(background);
     }
@@ -89,16 +106,23 @@ impl Surfaces {
     /// Closes everything before SlothBar quits.
     pub fn close_all(&mut self, background: &mut Background) {
         self.overlays.close_all();
-        self.release_unused();
+        self.app_speeds = None;
+        self.release_unused(background);
         self.save(background);
     }
 
-    /// Ends what only an open overlay needs.
-    fn release_unused(&mut self) {
+    /// Ends what only an open overlay needs. The speeds of applications go on, so that the user is
+    /// not asked again each time. Only the reason why they stopped goes with the overlay.
+    fn release_unused(&mut self, background: &Background) {
         if !self.overlays.is_open() {
             self.catalog.take();
         }
-        if !self.overlays.shows_applications_network() {
+        if !self.overlays.shows_applications_network()
+            && matches!(
+                background.app_traffic().status(),
+                AppTrafficStatus::Stopped(_)
+            )
+        {
             self.app_speeds = None;
         }
     }
@@ -132,7 +156,18 @@ impl Surfaces {
         if self.overlays.is_open() {
             background.load_recorded(&snapshot);
         }
+        let tracked = background.settings.usage.record_disk_use && self.overlays.shows_disk_use();
+        let today = Question::DiskUse(Cycle::Day);
+        self.records.ask(
+            tracked.then(|| today.clone()).into_iter().collect(),
+            background.usage.as_ref(),
+            background.settings.usage.retention,
+        );
         let view = background.usage.as_ref().map(UsageService::view);
+        let usage = DataUsage {
+            disk_today: disk_today(self.records.answers().disk_use(&today)),
+            ..data_usage(view.as_deref())
+        };
         let recorded = &background.recorded;
         let history = |series: &Series| {
             let live = background.engine.with_history(|history| {
@@ -165,12 +200,13 @@ impl Surfaces {
                 history: &history,
                 activity: Some(&background.activity),
                 catalog: catalog.map(|catalog| catalog as &dyn AppCatalog),
-                usage: &data_usage(view.as_deref()),
+                usage: &usage,
                 speed_test: &background.speed_test(),
                 app_speeds: app_speeds(&background.app_traffic().status()),
+                may_end: &programs::may_end,
             },
         );
-        self.release_unused();
+        self.release_unused(background);
         self.mark_open(background);
         if !self.is_open() {
             self.opening = None;
@@ -202,8 +238,18 @@ impl Surfaces {
                 Action::StartSpeedTest => background.start_speed_test(),
                 Action::StopSpeedTest => background.stop_speed_test(),
                 Action::ShowAppSpeeds => {
-                    self.app_speeds = Some(background.app_traffic().show());
+                    self.app_speeds = Some(MeasuredApplications {
+                        _demand: background.engine.demand().request(Topic::ProcessNetwork),
+                        _view: background.app_traffic().show(),
+                    });
                     context.request_repaint();
+                }
+                Action::EndProgram(request) => {
+                    if let Err(why) = programs::end(&request) {
+                        tracing::info!(how = ?request.how, ?why, "a program was not ended");
+                        self.overlays.refuse_end(&request, &why);
+                        context.request_repaint();
+                    }
                 }
                 Action::HideAppSpeeds => self.app_speeds = None,
                 Action::ChooseAdapter | Action::SetUpSpeedTest => {
@@ -215,6 +261,7 @@ impl Surfaces {
                 Action::OpenConnections => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
+                Action::OpenDiskUse => destination = Some(Destination::device(Device::Disks)),
                 Action::OpenUsageHistory => {
                     destination = Some(Page::Dashboard(Tab::Reports).into());
                 }
@@ -230,7 +277,8 @@ impl Surfaces {
 fn app_speeds(status: &AppTrafficStatus) -> AppSpeeds {
     match status {
         _ if !AppTraffic::supported() => AppSpeeds::NotOffered,
-        AppTrafficStatus::Off | AppTrafficStatus::Stopped(_) => AppSpeeds::Offered,
+        AppTrafficStatus::Off => AppSpeeds::Offered,
+        AppTrafficStatus::Stopped(_) => AppSpeeds::Stopped,
         AppTrafficStatus::Asking => AppSpeeds::Asking,
         AppTrafficStatus::Measuring => AppSpeeds::Measured,
     }
@@ -248,6 +296,7 @@ fn about(kind: OverlayKind) -> Destination {
         OverlayKind::Cpu => Destination::metric(Metric::Cpu),
         OverlayKind::Gpu => Destination::metric(Metric::Gpu),
         OverlayKind::Memory => Destination::metric(Metric::Memory),
+        OverlayKind::Disk => Destination::device(Device::Disks),
         OverlayKind::Network => Page::Dashboard(Tab::Network).into(),
         OverlayKind::Inspector => Page::Dashboard(Tab::Applications).into(),
     }

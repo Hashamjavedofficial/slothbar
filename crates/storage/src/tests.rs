@@ -498,6 +498,7 @@ fn old_history_becomes_coarser_and_finally_expires() {
         hour_days: 4,
         day_days: 6,
         application_days: 1,
+        program_days: 6,
     };
     let mut levels = |day: i64| {
         history.maintain(day * DAY, retention).expect("maintains");

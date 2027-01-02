@@ -12,9 +12,10 @@ use slothbar_core::{DemandGuard, SourceId, Timestamp};
 use slothbar_theme::Icon;
 use slothbar_theme::tokens::{motion_ms, stroke};
 
+use super::ending::{self, EndQuestion};
 use super::graph::Series;
 use super::inspector::Inspector;
-use super::paint::{Canvas, background};
+use super::paint::{Canvas, background, sides};
 use super::table::TableState;
 use super::{Action, Inputs, SETTLING, Shared, content, inspector, view};
 
@@ -33,6 +34,8 @@ pub(crate) struct Window {
     /// The GPU that automatic selection settled on.
     pub gpu: Option<SourceId>,
     pub inspector: Inspector,
+    /// The program that the user is about to end.
+    pub question: Option<EndQuestion>,
     /// Graph data of the last drawn sample.
     pub graphs: GraphCache,
     pub opening_size: Vec2,
@@ -103,6 +106,7 @@ impl Window {
             cursor: None,
             gpu: None,
             inspector: Inspector::default(),
+            question: None,
             graphs: GraphCache::default(),
             opening_size,
             position,
@@ -159,6 +163,7 @@ impl Window {
 
     pub fn inspect(&mut self, process: ProcessKey, cursor: Option<Duration>) {
         self.inspector = Inspector::new(process);
+        self.question = None;
         self.cursor = cursor;
     }
 
@@ -210,6 +215,7 @@ impl Window {
         } else {
             view::show(self, &mut canvas, shared);
         }
+        sides(ui, rect, p);
         self.shortcuts(ui, menu_open, shared.actions);
         self.return_from_menu(ui, menu_open);
         if separate && resize_edges(ui, rect) {
@@ -307,7 +313,9 @@ impl Window {
         if menu_open || !ui.input(|input| input.key_pressed(Key::Escape)) {
             return;
         }
-        if !self.table.search.is_empty() {
+        if self.question.is_some() {
+            ending::dismiss(self, ui);
+        } else if !self.table.search.is_empty() {
             self.table.search.clear();
         } else if self.cursor.is_some() {
             self.cursor = None;

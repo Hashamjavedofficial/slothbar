@@ -24,9 +24,9 @@ A build proves only that the code compiles. A simulated test proves only the sim
 
 | Platform | Planned | Researching | In progress | Implemented | Tested | Unsupported or not applicable | Blocked |
 |---|---|---|---|---|---|---|---|
-| Windows | 12 | 10 | 20 | 64 | 0 | 5 | 1 |
-| macOS | 13 | 21 | 27 | 42 | 0 | 8 | 1 |
-| Linux | 9 | 21 | 20 | 2 | 54 | 6 | 0 |
+| Windows | 11 | 10 | 20 | 66 | 0 | 5 | 1 |
+| macOS | 12 | 21 | 29 | 42 | 0 | 8 | 1 |
+| Linux | 8 | 21 | 20 | 2 | 56 | 6 | 0 |
 
 ## Reading the tables
 
@@ -106,7 +106,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | HW-07 | GPU temperature, clock, power and fan | 5 | v0.2.0 | Implemented | Researching | Tested | All | Through vendor libraries | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
 | HW-08 | CPU temperature and power | 10 | v0.5.0 | In progress | Researching | Tested | All | No kernel driver is shipped, so often unavailable on Windows | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | [#27](https://github.com/Hashamjavedofficial/slothbar/issues/27) |
 | HW-09 | Motherboard temperature, voltage, current and fan speed | 10 | v0.5.0 | Researching | In progress | Tested | All | Same limit as HW-08 | [Sensors](PLATFORM_SUPPORT.md#sensors-and-gpu) | — |
-| HW-10 | Disk read and write rates, operations per second and activity, per device and per application | 6 | v0.2.0 | Implemented | In progress | Tested | All | None known | — | [#13](https://github.com/Hashamjavedofficial/slothbar/issues/13) |
+| HW-10 | Disk read and write rates, operations per second and activity, per device and per application | 6 | v0.2.0 | Implemented | In progress | Tested | All | Totals per program are opt-in. On Windows they count all files | [Disks](MEASUREMENTS.md#disks) | [#13](https://github.com/Hashamjavedofficial/slothbar/issues/13) |
 | HW-11 | Storage capacity, drive model and file systems | 7 | v0.2.0 | In progress | In progress | In progress | All | None known | — | — |
 | HW-12 | Drive health and temperature (S.M.A.R.T. and NVMe) | 10 | v0.5.0 | Researching | Researching | Researching | All | May need elevation | — | [#25](https://github.com/Hashamjavedofficial/slothbar/issues/25) |
 | HW-13 | Battery level, state, power draw, time left, health and charge cycles | 7 | v0.2.0 | Implemented | Implemented | Tested | All | Laptops only | — | [#27](https://github.com/Hashamjavedofficial/slothbar/issues/27) |
@@ -142,6 +142,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | OVL-06 | RAM overlay with groups, private and shared memory, growth indicator | 6 | v0.2.0 | Implemented | In progress | Tested | All | Growth is not proof of a leak | — | — |
 | OVL-07 | Network overlay sorted by download or upload | 6 | v0.2.0 | In progress | In progress | In progress | All | Application rates depend on APP-01 | [Per-app network](PLATFORM_SUPPORT.md#per-application-network-data) | — |
 | OVL-08 | Privacy mode hides addresses | 6 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
+| OVL-09 | Disk overlay with what each application reads and writes | 6 | v0.3.0 | Implemented | In progress | Tested | All | On Windows, application rates count all files. No rates per application on macOS | [Disks](MEASUREMENTS.md#disks) | — |
 
 ## Application inspector
 
@@ -151,7 +152,7 @@ A build proves only that the code compiles. A simulated test proves only the sim
 | INS-02 | Child processes, uptime and safe handling of reused process IDs | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
 | INS-03 | Select a past spike and see the applications active then, including exited ones | 9 | v0.3.0 | In progress | In progress | In progress | All | Only when history recording was on. The screen is missing | [Test results](TEST_RESULTS.md#27-december-2026-history-quotas-and-reports) | — |
 | INS-04 | Synchronized graph cursors across metrics | 7 | v0.2.0 | Implemented | Implemented | Tested | All | None known | — | — |
-| INS-05 | Confirmed process actions | 7 | v0.2.0 | Planned | Planned | Planned | All | Never automatic | — | — |
+| INS-05 | Confirmed process actions | 7 | v0.3.0 | Implemented | In progress | Tested | All | Never automatic. Programs of an administrator or another user are refused | [Decision 31](TECHNICAL_DECISIONS.md) | — |
 
 ## Personalization and dashboard
 

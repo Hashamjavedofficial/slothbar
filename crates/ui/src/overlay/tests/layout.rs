@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 
 use egui::{Color32, Shape};
 
+use super::super::ending::EndQuestion;
+use super::super::table::RowId;
 use super::*;
 
 /// One painted line of text.
@@ -158,6 +160,16 @@ fn check(sizes: &[egui::Vec2], scales: &[f32], modes: &[Mode], prepare: &dyn Fn(
                     }
                     if let Some(ago) = screen.look_back {
                         screen.overlays.select(screen.now.monotonic - ago);
+                    }
+                    if screen.asking {
+                        let chrome = RowId {
+                            app: chrome(),
+                            member: None,
+                        };
+                        let name = "Example Professional Photo Studio and Editor 2027";
+                        let window = &mut screen.overlays.windows[0];
+                        window.table.selected = Some(chrome);
+                        window.question = Some(EndQuestion::about(chrome, name.to_owned()));
                     }
                     for _ in 0..3 {
                         screen.frame(Vec::new());
@@ -322,6 +334,7 @@ fn crowded(screen: &mut Screen) {
         period: Reading::Available(999_900_000_000_000),
         period_name: "27 November to 26 December".to_owned(),
         quota_left: Reading::Available(999_900_000_000),
+        disk_today: Reading::Available((999_900_000_000, 999_900_000_000)),
     };
 }
 
@@ -371,4 +384,64 @@ fn a_past_moment_stays_readable() {
         screen.record_past(300, |_, _| {});
         screen.look_back = Some(Duration::from_secs(125));
     });
+}
+
+#[test]
+fn the_question_before_a_program_ends_stays_readable() {
+    let ask = |screen: &mut Screen| screen.asking = true;
+    let modes = [Mode::Light, Mode::Dark, Mode::HighContrast];
+    check(&SIZES[..3], &[1.0, 1.5], &modes, &ask);
+}
+
+#[test]
+fn lines_across_a_surface_leave_its_outline_whole() {
+    for metric in METRICS.into_iter().map(Some).chain([None]) {
+        let mut screen = Screen::new();
+        // Without it, the first frames are partly transparent.
+        screen.settings.reduced_motion = true;
+        let size = SIZES[3];
+        match metric {
+            Some(metric) => {
+                let place = Rect::from_min_size(Pos2::ZERO, size);
+                screen
+                    .overlays
+                    .activate(metric, Some(place.into()), screen.now);
+            }
+            None => {
+                screen.overlays.inspect(chrome());
+                screen.overlays.windows[0].opening_size = size;
+            }
+        }
+        for _ in 0..3 {
+            screen.frame(Vec::new());
+        }
+        let (surface, _) = painted(&screen, size);
+        let mut outlines = screen.shapes.iter().enumerate().filter(|(_, shape)| {
+            matches!(&shape.shape, Shape::Rect(it) if it.rect == surface && !it.stroke.is_empty())
+        });
+        let (last, outline) = outlines.next_back().expect("the surface has an outline");
+        let lines: Vec<_> = screen
+            .shapes
+            .iter()
+            .map(|shape| {
+                shape
+                    .shape
+                    .visual_bounding_rect()
+                    .intersect(shape.clip_rect)
+            })
+            .enumerate()
+            .filter(|(_, area)| {
+                let line = area.width() >= surface.width() - 2.0 && area.height() < 5.0;
+                line && area.is_positive() && surface.expand(1.0).contains_rect(*area)
+            })
+            .collect();
+        assert!(!lines.is_empty(), "{metric:?}: no lines across it");
+        let repaired = outline.clip_rect.y_range();
+        for (index, area) in lines {
+            assert!(
+                index < last && repaired.contains(area.top()) && repaired.contains(area.bottom()),
+                "{metric:?}: {area:?} covers the outline"
+            );
+        }
+    }
 }

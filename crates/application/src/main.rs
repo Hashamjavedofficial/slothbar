@@ -21,7 +21,8 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use slothbar_platform::autostart::BACKGROUND_ARGUMENT;
-use slothbar_window::UserEvent;
+use slothbar_ui::overlay::window_builder;
+use slothbar_window::{Spare, UserEvent};
 use tracing_subscriber::EnvFilter;
 use winit::error::EventLoopError;
 use winit::event_loop::EventLoop;
@@ -63,7 +64,13 @@ fn run(in_background: bool) -> Result<(), Box<dyn Error + Send + Sync>> {
     let main_window = (!in_background).then(Destination::default);
     let result = if STAYS_HIDDEN {
         // The menu bar needs the event loop, so there is one window, which can start hidden.
-        run_window(&mut None, &background, &surfaces, main_window).map(|_| ())
+        run_window(
+            &mut Windowing::default(),
+            &background,
+            &surfaces,
+            main_window,
+        )
+        .map(|_| ())
     } else {
         background.borrow_mut().show_tray();
         background.borrow_mut().show_strip();
@@ -81,7 +88,7 @@ fn run_windows(
     surfaces: &Rc<RefCell<Surfaces>>,
     mut main_window: Option<Destination>,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut event_loop = None;
+    let mut windowing = Windowing::default();
     loop {
         let mut closed_a_window = false;
         // Pinned overlays and the floating widget stay when the main window closes, and move to
@@ -90,7 +97,7 @@ fn run_windows(
             || surfaces.borrow().is_open()
             || widget::is_wanted(&background.borrow())
         {
-            let ending = run_window(&mut event_loop, background, surfaces, main_window)?;
+            let ending = run_window(&mut windowing, background, surfaces, main_window)?;
             surfaces
                 .borrow_mut()
                 .window_closed(&mut background.borrow_mut());
@@ -121,7 +128,7 @@ fn run_windows(
                 Request::Open => main_window = Some(Destination::default()),
                 Request::Settings => main_window = Some(Destination::settings()),
                 Request::Prepare => {
-                    if let Err(error) = prepare(&mut event_loop) {
+                    if let Err(error) = windowing.prepare() {
                         // The overlay will report it if it cannot be shown either.
                         tracing::warn!(%error, "no preparation for overlays");
                     }
@@ -132,35 +139,45 @@ fn run_windows(
     }
 }
 
-fn get_or_create(
-    event_loop: &mut Option<EventLoop<UserEvent>>,
-) -> Result<&mut EventLoop<UserEvent>, EventLoopError> {
-    match event_loop {
-        Some(event_loop) => Ok(event_loop),
-        None => Ok(event_loop.insert(EventLoop::with_user_event().build()?)),
-    }
+/// What stays between windows. The fields are dropped in this order.
+#[derive(Default)]
+struct Windowing {
+    /// A hidden window that the next overlay takes.
+    spare: Option<Spare>,
+    /// A process can have only one.
+    event_loop: Option<EventLoop<UserEvent>>,
 }
 
-/// Lets the system load what it needs for the first window. That takes longer than everything
-/// else about an overlay, and most users only click after the pointer has arrived.
-fn prepare(event_loop: &mut Option<EventLoop<UserEvent>>) -> Result<(), EventLoopError> {
-    if event_loop.is_none() {
-        slothbar_window::prepare(get_or_create(event_loop)?)?;
-        tracing::trace!(target: TIMING, "overlays are prepared");
+impl Windowing {
+    fn ready(&mut self) -> Result<(&mut EventLoop<UserEvent>, &mut Option<Spare>), EventLoopError> {
+        let event_loop = match &mut self.event_loop {
+            Some(event_loop) => event_loop,
+            none => none.insert(EventLoop::with_user_event().build()?),
+        };
+        Ok((event_loop, &mut self.spare))
     }
-    Ok(())
+
+    /// Creates a window for the next overlay. That takes longer than everything else about it, and
+    /// most users only click after the pointer has arrived.
+    fn prepare(&mut self) -> Result<(), EventLoopError> {
+        let (event_loop, spare) = self.ready()?;
+        if spare.is_none() {
+            *spare = slothbar_window::prepare(event_loop, window_builder())?;
+            tracing::trace!(target: TIMING, "the next overlay is prepared");
+        }
+        Ok(())
+    }
 }
 
 /// Starts the user interface and returns once it is gone. Without `main_window` it only shows
-/// overlays and the floating widget. A process can have only one event loop, so `event_loop` keeps
-/// it for the next time.
+/// overlays and the floating widget.
 fn run_window(
-    event_loop: &mut Option<EventLoop<UserEvent>>,
+    windowing: &mut Windowing,
     background: &Rc<RefCell<Background>>,
     surfaces: &Rc<RefCell<Surfaces>>,
     main_window: Option<Destination>,
 ) -> Result<Ending, Box<dyn Error + Send + Sync>> {
-    let event_loop = get_or_create(event_loop)?;
+    let (event_loop, spare) = windowing.ready()?;
     tracing::trace!(target: TIMING, "the event loop is ready");
     let ending = Rc::new(RefCell::new(Ending::default()));
     let started = Cell::new(false);
@@ -199,7 +216,7 @@ fn run_window(
     } else {
         // A graphics driver would take more memory than everything else together.
         let main_window = main_window.map(|_| builder);
-        slothbar_window::run(event_loop, main_window, start).map_err(Into::into)
+        slothbar_window::run(event_loop, main_window, spare, start).map_err(Into::into)
     };
     background.borrow().waker.set_window(None);
     result?;

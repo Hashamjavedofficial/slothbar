@@ -6,11 +6,12 @@ use std::time::Duration;
 use slothbar_core::counter::CounterStep;
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
 use slothbar_core::sample::{
-    AdapterAddress, AdapterDetails, AdapterDetailsSample, CoreKind, CpuSample, GpuClass, GpuDevice,
-    GpuEngine, GpuEngineKind, GpuSample, InterfaceKind, InterfaceSample, LogicalCpu,
-    MemoryPressure, MemorySample, NetworkSample, ProcessGpu, ProcessGpuTable, ProcessKey,
-    ProcessNetwork, ProcessNetworkTable, ProcessRole, ProcessSample, ProcessTable,
-    PublicAddressSample, ResolvedSelection, TransferRate,
+    AdapterAddress, AdapterDetails, AdapterDetailsSample, CoreKind, CpuSample, DiskActivity,
+    DiskActivitySample, GpuClass, GpuDevice, GpuEngine, GpuEngineKind, GpuSample, InterfaceKind,
+    InterfaceSample, LogicalCpu, MemoryPressure, MemorySample, NetworkSample, ProcessGpu,
+    ProcessGpuTable, ProcessKey, ProcessNetwork, ProcessNetworkTable, ProcessRole, ProcessSample,
+    ProcessTable, PublicAddressSample, ResolvedSelection, StorageCapacitySample, TransferRate,
+    Volume,
 };
 use slothbar_core::snapshot::Slot;
 use slothbar_core::{Snapshot, SourceId, Timestamp};
@@ -214,11 +215,46 @@ pub fn snapshot(now: Timestamp) -> Snapshot {
             change: None,
         },
     );
+    snapshot.slots.disk_activity = good(now, disks(seconds));
+    snapshot.slots.storage_capacity = good(now, volumes());
     let (processes, gpu, network) = processes(seconds);
     snapshot.slots.processes = good(now, processes);
     snapshot.slots.process_gpu = good(now, gpu);
     snapshot.slots.process_network = good(now, network);
     snapshot
+}
+
+fn disks(seconds: f64) -> DiskActivitySample {
+    let disk = |name: &str, read: f64, written: f64, busy: f64| DiskActivity {
+        id: SourceId::new(name),
+        name: name.to_owned(),
+        read_rate: Reading::Available(wave(seconds, read, read / 2.0, 0.0)),
+        write_rate: Reading::Available(wave(seconds, written, written / 2.0, 1.0)),
+        read_ops: Reading::Available(120.0),
+        write_ops: Reading::Available(80.0),
+        busy_percent: Reading::Available(wave(seconds, busy, busy / 2.0, 0.0) as f32),
+    };
+    DiskActivitySample {
+        devices: vec![
+            disk("Example SSD 1 TB", 12_400_000.0, 5_200_000.0, 14.0),
+            disk("Example HDD 2 TB", 0.0, 310_000.0, 3.0),
+        ],
+    }
+}
+
+fn volumes() -> StorageCapacitySample {
+    let volume = |mount: &str, total: u64, available: u64| Volume {
+        id: SourceId::new(mount),
+        mount: mount.to_owned(),
+        total,
+        available,
+    };
+    StorageCapacitySample {
+        volumes: vec![
+            volume("C:\\", 1_000_000_000_000, 312_000_000_000),
+            volume("D:\\", 2_000_000_000_000, 1_240_000_000_000),
+        ],
+    }
 }
 
 fn cpu(seconds: f64) -> CpuSample {
@@ -410,6 +446,8 @@ fn processes(seconds: f64) -> (ProcessTable, ProcessGpuTable, ProcessNetworkTabl
             threads: Reading::Available(8 + (load.memory_mib / 12) as u32),
             disk_read_rate: Reading::Available(vary(load.cpu * 40_000.0)),
             disk_write_rate: Reading::Available(vary(load.cpu * 16_000.0)),
+            disk_read_total: Reading::Available((load.cpu * 90.0) as u64 * MIB),
+            disk_write_total: Reading::Available((load.cpu * 36.0) as u64 * MIB),
         });
         if load.gpu > 0.0 {
             gpu.entries.push(ProcessGpu {
@@ -453,6 +491,16 @@ pub fn limited(now: Timestamp) -> Snapshot {
     };
     snapshot.slots.process_gpu.reading = denied().into();
     snapshot.slots.process_network.reading = denied().into();
+    if let Reading::Available(table) = &snapshot.slots.processes.reading {
+        let mut table = ProcessTable::clone(table);
+        for process in &mut table.processes {
+            process.disk_read_rate = denied().into();
+            process.disk_write_rate = denied().into();
+            process.disk_read_total = denied().into();
+            process.disk_write_total = denied().into();
+        }
+        snapshot.slots.processes = good(now, table);
+    }
     snapshot
 }
 

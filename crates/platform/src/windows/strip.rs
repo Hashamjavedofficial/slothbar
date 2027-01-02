@@ -44,8 +44,8 @@ use windows::core::w;
 use super::desktop::{self, Desktop, FoundTaskbar, Surveyor};
 use super::recovery::Recovery;
 use super::thread::{
-    Command, MENU, SURVEYED, ShellThread, TIMER_REFRESH, TIMER_SURVEY, module, post, register,
-    set_timer, with_state,
+    Command, MENU, SURVEYED, ShellThread, TIMER_RAISE, TIMER_REFRESH, TIMER_SURVEY, module, post,
+    register, set_timer, with_state,
 };
 use super::tray::{Bitmap, bitmap_info};
 use super::util::Com;
@@ -67,6 +67,10 @@ const REFRESH_DELAY: Duration = Duration::from_millis(50);
 const SURVEY_DELAY: Duration = Duration::from_millis(250);
 /// Looks at the taskbar this often even if nothing reported a change.
 const SURVEY_INTERVAL: Duration = Duration::from_secs(5);
+/// After another window became active, the taskbar can come forward a little later, without an
+/// event. Task View does that. So the strip looks again this often, for this long.
+const RAISE_DELAY: Duration = Duration::from_millis(15);
+const RAISE_PERIOD: Duration = Duration::from_millis(1500);
 /// Space between groups, and around them, in points.
 const MARGIN: f32 = 4.0;
 /// Space between the floating widget and the corner of the work area, in points.
@@ -232,6 +236,11 @@ pub(super) struct StripHost {
     shared: Arc<StripShared>,
     desktop: Option<Desktop>,
     surfaces: Vec<Surface>,
+    /// Hidden windows that belong to a taskbar. While Windows has lifted the taskbar, a new window
+    /// cannot join it, so the next strip there takes one of these.
+    spare: Vec<Surface>,
+    /// Until when the strip watches closely whether the taskbar covers it.
+    raise_until: Instant,
     displaced: Vec<Placement>,
     /// The corner after a drag, until the application has saved it.
     dragged_to: Option<[i32; 2]>,
@@ -242,8 +251,6 @@ pub(super) struct StripHost {
     foreground_hook: Hook,
     shell_hooks: Vec<Hook>,
     focus_before: HWND,
-    /// [`StripEvent::Approached`] was sent.
-    approached: bool,
     raised: Vec<QueuedEvents>,
 }
 
@@ -277,6 +284,8 @@ impl StripHost {
             shared,
             desktop: None,
             surfaces: Vec::new(),
+            spare: Vec::new(),
+            raise_until: Instant::now(),
             displaced: Vec::new(),
             dragged_to: None,
             full_screen: None,
@@ -286,7 +295,6 @@ impl StripHost {
             foreground_hook: Hook::new(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, 0),
             shell_hooks: Vec::new(),
             focus_before: HWND::default(),
-            approached: false,
             raised: Vec::new(),
         };
         if host.foreground_hook.0.is_invalid() {
@@ -388,7 +396,8 @@ impl StripHost {
         match event {
             EVENT_SYSTEM_FOREGROUND => {
                 self.check_full_screen();
-                self.raise();
+                self.raise_until = Instant::now() + RAISE_PERIOD;
+                self.stay_in_front();
                 // A program that starts or closes usually changes the active window.
                 self.survey_soon();
             }
@@ -649,6 +658,7 @@ impl StripHost {
 
     fn reconcile(&mut self, wanted: Vec<Wanted>, arrangement: &Arrangement) {
         let mut old = std::mem::take(&mut self.surfaces);
+        self.spare.retain(|surface| exists(surface.window));
         for wanted in wanted {
             // The next survey finds the taskbar that follows one that is gone.
             if wanted.place.owner().is_some_and(|taskbar| !exists(taskbar)) {
@@ -661,16 +671,39 @@ impl StripHost {
                     surface.wanted = wanted;
                     Some(surface)
                 }
-                None => Surface::new(wanted)
-                    .map_err(|error| tracing::warn!(%error, "no strip window"))
-                    .ok(),
+                None => {
+                    let spare = self
+                        .spare
+                        .iter()
+                        .position(|surface| surface.can_replace(&wanted));
+                    match spare {
+                        Some(index) => Some(self.spare.swap_remove(index).reused(wanted)),
+                        None => Surface::new(wanted)
+                            .map_err(|error| tracing::warn!(%error, "no strip window"))
+                            .ok(),
+                    }
+                }
             };
             if let Some(mut surface) = surface {
                 surface.draw(&mut *self.content, arrangement.revision, &mut self.raised);
                 self.surfaces.push(surface);
             }
         }
-        // Whatever is left in `old` closes its window here, so a change never leaves duplicates.
+        for mut surface in old {
+            if surface.attached && exists(surface.window) {
+                surface.show(false);
+                self.spare.push(surface);
+            }
+        }
+        // Whatever else was left closes its window here, so a change never leaves duplicates.
+    }
+
+    /// Looks again and again for a while whether the taskbar covers the strip.
+    pub(super) fn stay_in_front(&mut self) {
+        self.raise();
+        if Instant::now() < self.raise_until {
+            set_timer(self.controller, TIMER_RAISE, RAISE_DELAY);
+        }
     }
 
     /// Keeps the strip above the taskbar, which comes forward when the user clicks it or opens
@@ -995,6 +1028,22 @@ impl Surface {
         self.wanted.place.owner() == wanted.place.owner()
             && (wanted.place.is_floating() || self.wanted.groups == wanted.groups)
             && exists(self.window)
+    }
+
+    /// Whether this unused window can show `wanted` in place of a new one.
+    fn can_replace(&self, wanted: &Wanted) -> bool {
+        self.attached && self.wanted.place.owner() == wanted.place.owner() && exists(self.window)
+    }
+
+    /// The same window for other metrics, without anything left from before.
+    fn reused(mut self, wanted: Wanted) -> Self {
+        self.wanted = wanted;
+        self.targets.clear();
+        self.drawn = None;
+        self.pointing = Pointing::default();
+        self.pressed = None;
+        self.drag = None;
+        self
     }
 
     /// Brings the window in line with `wanted`, drawing only if the picture would differ.
@@ -1427,11 +1476,12 @@ unsafe extern "system" fn procedure(
         WM_MOUSEMOVE => {
             let at = desktop::point(lparam);
             with_strip(&mut |strip| {
-                let on_metric = strip.change(window, |surface| {
+                let approached = strip.change(window, |surface| {
+                    let away = surface.pointing.hovered.is_none();
                     surface.pointer_moved(at);
-                    surface.pointing.hovered.is_some()
+                    away && surface.pointing.hovered.is_some()
                 });
-                if on_metric == Some(true) && !std::mem::replace(&mut strip.approached, true) {
+                if approached == Some(true) {
                     strip.shared.push(StripEvent::Approached);
                 }
             });
@@ -1564,7 +1614,7 @@ impl StripHost {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW;
+    use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SWP_SHOWWINDOW};
 
     use super::*;
     use crate::surface::{Picture, ShellTheme};
@@ -1585,6 +1635,28 @@ mod tests {
                 width: 1,
                 height: 1,
                 pixels: vec![0; 4],
+                targets: Vec::new(),
+            }
+        }
+    }
+
+    /// Fills the place of one strip.
+    struct Filled;
+
+    impl StripContent for Filled {
+        fn update(&mut self) -> Arrangement {
+            Arrangement::default()
+        }
+
+        fn lengths(&mut self, _: usize, _: &Look) -> Vec<i32> {
+            vec![100]
+        }
+
+        fn draw(&mut self, _: &[usize], _: usize, _: &Look, _: Pointing) -> Picture {
+            Picture {
+                width: 100,
+                height: 48,
+                pixels: vec![255; 100 * 48 * 4],
                 targets: Vec::new(),
             }
         }
@@ -1678,27 +1750,6 @@ mod tests {
 
     #[test]
     fn a_strip_notices_that_the_taskbar_covers_it() {
-        struct Filled;
-
-        impl StripContent for Filled {
-            fn update(&mut self) -> Arrangement {
-                Arrangement::default()
-            }
-
-            fn lengths(&mut self, _: usize, _: &Look) -> Vec<i32> {
-                vec![100]
-            }
-
-            fn draw(&mut self, _: &[usize], _: usize, _: &Look, _: Pointing) -> Picture {
-                Picture {
-                    width: 100,
-                    height: 48,
-                    pixels: vec![255; 100 * 48 * 4],
-                    targets: Vec::new(),
-                }
-            }
-        }
-
         register_class();
         let taskbar = taskbar();
         let mut strip = Surface::new(wanted(Place::Taskbar {
@@ -1728,6 +1779,65 @@ mod tests {
         assert!(!strip.is_covered());
         // SAFETY: the window belongs to this thread.
         unsafe { DestroyWindow(taskbar) }.expect("the taskbar closes");
+    }
+
+    // While Windows has lifted the taskbar, a new window cannot join it and would stay covered.
+    #[test]
+    fn metrics_that_return_use_a_window_that_already_belongs_to_the_taskbar() {
+        register_class();
+        let taskbar = taskbar();
+        let mut host = StripHost {
+            controller: HWND::default(),
+            content: Box::new(Filled),
+            shared: Arc::new(StripShared {
+                events: Mutex::default(),
+                refresh_pending: AtomicBool::new(false),
+                wake: Arc::new(|| {}),
+            }),
+            desktop: None,
+            surfaces: Vec::new(),
+            spare: Vec::new(),
+            raise_until: Instant::now(),
+            displaced: Vec::new(),
+            dragged_to: None,
+            full_screen: None,
+            recovery: Recovery::default(),
+            surveyed_at: Instant::now(),
+            scout: channel().0,
+            foreground_hook: Hook(HWINEVENTHOOK::default()),
+            shell_hooks: Vec::new(),
+            focus_before: HWND::default(),
+            raised: Vec::new(),
+        };
+        let strip = |group, x| Wanted {
+            groups: vec![group],
+            ..wanted(Place::Taskbar {
+                bounds: Rect::new(x, 0, 100, 48),
+                window: taskbar.0 as isize,
+            })
+        };
+        let visible = |window: HWND| {
+            // SAFETY: the function accepts any window.
+            unsafe { IsWindowVisible(window) }.as_bool()
+        };
+        let arrangement = Arrangement::default();
+        host.reconcile(vec![strip(0, 0), strip(1, 100)], &arrangement);
+        let windows = [host.surfaces[0].window, host.surfaces[1].window];
+        host.surfaces[1].pointing.hovered = Some(Metric::Cpu);
+        // There is no room for the second group for a moment.
+        host.reconcile(vec![strip(0, 0)], &arrangement);
+        assert_eq!(host.surfaces.len(), 1);
+        assert!(visible(windows[0]) && !visible(windows[1]));
+        host.reconcile(vec![strip(0, 0), strip(2, 100)], &arrangement);
+        assert_eq!(host.surfaces[1].window, windows[1]);
+        assert_eq!(host.surfaces[1].wanted.groups, [2]);
+        assert_eq!(host.surfaces[1].pointing, Pointing::default());
+        assert!(host.spare.is_empty());
+        assert!(visible(windows[0]) && visible(windows[1]));
+        // SAFETY: the window belongs to this thread.
+        unsafe { DestroyWindow(taskbar) }.expect("the taskbar closes");
+        host.reconcile(Vec::new(), &arrangement);
+        assert!(host.surfaces.is_empty() && host.spare.is_empty());
     }
 
     #[test]

@@ -5,6 +5,7 @@ pub mod applications;
 pub mod hardware;
 pub mod lanes;
 pub mod network;
+pub mod programs;
 pub mod reports;
 pub mod side;
 pub mod speed;
@@ -75,6 +76,8 @@ pub struct Dashboard {
     pub network: network::Network,
     /// The device on the hardware page.
     pub device: hardware::Device,
+    /// The list of programs on the page of disks.
+    pub programs: programs::Programs,
     /// The process table.
     pub applications: applications::Applications,
     /// The reports page.
@@ -129,6 +132,9 @@ impl Dashboard {
                 cursor.map(side::question).into_iter().collect()
             }
             Tab::Network => vec![Question::SpeedTests],
+            Tab::Hardware if self.device == hardware::Device::Disks => {
+                self.programs.question().into_iter().collect()
+            }
             Tab::Reports => self.reports.questions(plans),
             _ => Vec::new(),
         }
@@ -173,12 +179,13 @@ impl Dashboard {
                 (actions, page.inner)
             }
             Tab::Hardware => {
-                egui::CentralPanel::no_frame()
+                let actions = egui::CentralPanel::no_frame()
                     .frame(content)
                     .show(ui, |ui| {
-                        hardware::show(ui, view, &mut self.timeline, &mut self.device);
+                        let programs = &mut self.programs;
+                        hardware::show(ui, view, &mut self.timeline, &mut self.device, programs)
                     });
-                (Vec::new(), None)
+                (actions.inner, None)
             }
             Tab::Applications => {
                 let frame = content.inner_margin(egui::Margin::same(12));

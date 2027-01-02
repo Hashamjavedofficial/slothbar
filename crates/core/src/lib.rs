@@ -11,6 +11,7 @@ pub mod clock;
 pub mod collector;
 pub mod counter;
 pub mod demand;
+pub mod ending;
 pub mod engine;
 pub mod history;
 pub mod layout;

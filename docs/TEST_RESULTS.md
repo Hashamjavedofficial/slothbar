@@ -2,6 +2,59 @@
 
 Only checks that were run are listed. A passing build proves that the code compiles, and a simulated test proves only the simulated logic.
 
+## 1 January 2027, closing programs and the disk overlay
+
+The application itself on Linux, on a virtual display with a window manager, used with a mouse. Three small programs made for this were running: one that ends when asked, one that ignores it, and one that writes 4 MB ten times a second.
+
+| Check | Result |
+|---|---|
+| **Close program** in the CPU overlay, for the program that ends when asked | It was asked once and had ended within a second. The overlay said so |
+| The same for the program that ignores it | It was asked once. After 5 seconds the overlay said that it was still running and offered to end it |
+| **End now** there | Ended within a second |
+| The disk overlay | The writing program came first, with 36.0 MB/s. All disks together wrote 36.1 MB/s |
+| **End now** in the disk overlay | Ended. For one measurement, the shell that had started the program showed what it wrote last |
+| Today's total with tracking on | Shown, and **By program** beside it |
+
+The same on Windows Server 2025, a machine of GitHub, with three programs made the same way, and Notepad:
+
+| Check | Result |
+|---|---|
+| **Close program** for the program that closes when asked | It was asked once and was gone at once |
+| The same for the program that refuses | It was asked once. After 5 seconds the overlay offered to end it, and **End now** did |
+| The same for Notepad with text that was not saved | Notepad came to the front and asked whether to save. Nothing was lost |
+| Windows Explorer | It has no cross |
+| The disk overlay | The writing program came first. **End now** ended it |
+
+**Not tested:** a program that runs as administrator, apps from the Microsoft Store, and closing programs on a Mac.
+
+## 1 January 2027, disk use per program
+
+On Linux, in a debug build of the application with tracking on.
+
+| Check | Result |
+|---|---|
+| A program wrote 200,000,000 bytes in 40 steps and then ended | 200,376,320 bytes saved for it. Linux counts whole blocks of 4,096 bytes |
+| Eight copies of 20 MB, each ending within a second or two | One was seen and counted for `cp`. The others were counted for the shell that had started them |
+| The list under **Now** while one program was writing | The same speed as the disk itself, 5.7 MB/s |
+
+The Windows version was only built, and tested without real Windows. Its totals have not been compared with known amounts there.
+
+## 30 December 2026, red line at the top of overlays on Windows
+
+Seen in pictures from the Windows 11 laptop: a red line, 1 pixel high and 21 wide, above the X of every overlay. `winit` moves the content of a window without decorations down by one row to get a shadow from Windows. The free row shows a piece of Windows' own title bar with its close button, and the last row of the overlay is cut off. The same pictures show that too. SlothBar no longer asks for that shadow, which was hardly visible.
+
+A new test for Windows compares the content of such a window with its outline. Under Wine 9 it fails without the change, by one row, and passes with it.
+
+**Windows Server 2025**, a machine of GitHub at 100% scale. Without the change, the content of an overlay begins one row below the window's outline, a second, fainter frame shows around it, and its own line at the bottom is missing. With the change, content and outline are the same, and the overlay has one line on every side. The application itself gave the same result, also after dragging the upper edge by 40 pixels, which moved only that edge. The red line did not show there even without the change, so its absence proves nothing on that machine.
+
+**The laptop with Windows 11 on which the red line was seen**, on 1 January 2027, one display at 110%, dark theme, over a plain green window. No red line, no second frame, and one even line along the top and bottom edges and around the four corners. Content and outline are the same. Dragging the upper edge by 40 pixels moved only that edge. Escape closed the overlay after 53 and 43 ms, a second click on the metric after 56 ms. The same build also created the window for the next overlay early, see [the times](PERFORMANCE.md#1-january-2027-first-overlay-on-real-windows).
+
+An earlier try on the same day gave no answer. The strip received a second click 0.2 seconds after the script's only one, which closed the overlay. Somebody probably used the mouse. The script now waits until nobody does, and the second click did not come back.
+
+**Seen there, fixed afterwards:** the lines at the left and right edges had gaps of 1 to 3 pixels where the lines inside the overlay reached them. Overlays now draw both sides again at the end. On Linux at 100%, 110%, 125%, 150% and 200% the gaps were there before and are gone, and nothing else in the pictures changed except a slightly stronger smoothing beside these two lines. A new test fails without the change. On real Windows this is not tested yet.
+
+**Not tested:** a second display.
+
 ## 28 December 2026, packages built by GitHub
 
 The Packages workflow ran for the first time, on commit `d25dd2b`. All packages are unsigned.

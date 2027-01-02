@@ -84,9 +84,9 @@ Each entry gives the choice, the reason and what would change it. Dates are when
 
 **Changed on 29 December 2026: the strips belong to their taskbar.** They are still our own top-level windows, but the taskbar is their owner. Windows 11 lifts its taskbar into a layer above every ordinary window while Start, Search or another panel is open, and only windows that belong to it go along. The [test on real Windows](TEST_RESULTS.md#27-december-2026-first-runs-on-real-windows-11) showed three things that the code depends on:
 
-- Windows ignores a new owner without an error while the taskbar is lifted. SlothBar checks it and tries again.
+- Windows ignores a new owner without an error while the taskbar is lifted. SlothBar checks it and tries again. Since 0.3.0 it also keeps the window of a metric that loses its place, hidden, because a new one could not join the taskbar then.
 - An owner in another program joins the input of both threads, so a busy SlothBar could hold up a click on Start. SlothBar separates the input again right away.
-- Task View puts the taskbar in front of its own windows, and the order of windows in the higher layer cannot be read. SlothBar looks at what is visible in the middle of each strip instead.
+- Task View puts the taskbar in front of its own windows, and the order of windows in the higher layer cannot be read. SlothBar looks at what is visible in the middle of each strip instead. In the test the strips came back only after about 0.2 seconds, probably because no event told SlothBar that the taskbar had come forward. So since 0.3.0 it looks every 15 milliseconds for 1.5 seconds after another window became active. This has not been tried on real Windows yet.
 
 The price is that Windows closes the strips together with the taskbar when Explorer ends. SlothBar makes new ones, which takes 2 to 3 seconds.
 
@@ -174,6 +174,8 @@ The price is that Windows closes the strips together with the taskbar when Explo
 
 **How:** SlothBar creates a pipe with a random name and starts the helper through the Windows prompt. The helper records the `Microsoft-Windows-Kernel-Network` provider, whose layout is known from [Microsoft's own reader](https://github.com/microsoft/Tx/blob/master/Generated/Microsoft_Windows_Kernel_Network.cs), and adds up bytes per process ID. SlothBar ties the IDs to processes and shows the result.
 
+**How long:** from the click on "Show speeds" until the user stops it or quits SlothBar (changed on 1 January 2027). At first it ended with the overlay. An overlay closes at every click beside it, so the user had to answer the Windows prompt again and again, and mostly saw a table without speeds. A rest of the collector still ends the helper, so nothing with administrator rights runs while measuring is paused.
+
 **Why this way:**
 
 - The helper only writes, so a fault in the main program cannot make it do anything else.
@@ -195,6 +197,8 @@ The price is that Windows closes the strips together with the taskbar when Explo
 
 **macOS keeps eframe and OpenGL.** One window stays there for as long as SlothBar runs, and none of this has been tried on a Mac.
 
+**The next overlay's window exists before it is needed.** On a real computer, creating the first window took 84 of the 152 ms until the overlay was shown, even after another window had been created and closed. SlothBar therefore creates a hidden window when the pointer reaches the strip, and the overlay takes it. The window stays between two runs of the event loop. `winit` promises that for no system, but on Windows a window depends only on its thread. If a new version of `winit` breaks this, leaving out the call to `prepare` only costs time.
+
 **Would change it:** content that moves all the time, or a large window that is slow on a real computer.
 
 **Side effects:** overlays need no invisible parent window any more. Each one is connected to screen readers, which eframe did only for the main window. That has not been tried with a screen reader.
@@ -208,3 +212,11 @@ The price is that Windows closes the strips together with the taskbar when Explo
 **Why:** the system reports a shortcut that is already in use, and SlothBar never sees any other key. A keyboard hook would see everything the user types. A shortcut works in every program, so one like Ctrl+S would break saving elsewhere, and any default could take something the user needs.
 
 **Price:** a program that reads the keyboard by itself may not notice that SlothBar took a shortcut.
+
+## 31. Programs are asked to close before they are ended (2027-01-01)
+
+**Choice:** the overlays can close a program after a question that names it. "Close program" posts `WM_CLOSE` to its windows on Windows, uses the system's own request on macOS and sends `SIGTERM` on Linux. "End now" ends all of its processes. A program that the session needs is refused, by a list of names and, on Windows, by the system's own mark for critical processes. SlothBar never asks for more rights to do it. The project owner asked for this feature.
+
+**Why:** a program that is asked can save. Each process is opened and compared with its start time before anything is sent, so a reused process id cannot hit another program. The topmost process ends first, because it would start the others again.
+
+**Price:** a program of an administrator or another user cannot be ended. Some programs only hide when they are asked, and need the second step. A harmful program could take a name from the list to be refused here. Task Manager can still end it.

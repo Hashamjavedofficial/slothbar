@@ -81,6 +81,11 @@ pub struct Usage {
     pub disk_read: Reading<f64>,
     /// Bytes per second written to disk.
     pub disk_write: Reading<f64>,
+    /// Bytes read from disk since each process started. Processes that have ended are not
+    /// included.
+    pub disk_read_total: Reading<u64>,
+    /// Bytes written to disk since each process started.
+    pub disk_write_total: Reading<u64>,
     /// GPU use.
     pub gpu: Reading<GpuUsage>,
     /// Network use.
@@ -184,6 +189,8 @@ pub fn group(
                         threads: process.threads.clone(),
                         disk_read: process.disk_read_rate.clone(),
                         disk_write: process.disk_write_rate.clone(),
+                        disk_read_total: process.disk_read_total.clone(),
+                        disk_write_total: process.disk_write_total.clone(),
                         gpu: match gpu {
                             Reading::Available(_) => Reading::Available(gpu_usage(
                                 gpu_entries.get(&process.key).map_or(&[], Vec::as_slice),
@@ -298,6 +305,16 @@ fn total(
         disk_write: sum(usage().map(|u| u.disk_write.clone()), 0.0, |a, b: f64| {
             a + b
         }),
+        disk_read_total: sum(
+            usage().map(|u| u.disk_read_total.clone()),
+            0,
+            u64::saturating_add,
+        ),
+        disk_write_total: sum(
+            usage().map(|u| u.disk_write_total.clone()),
+            0,
+            u64::saturating_add,
+        ),
         gpu: match gpu {
             Reading::Available(_) => Reading::Available(gpu_usage(gpu_entries)),
             Reading::Unavailable(reason) => reason.clone().into(),
@@ -464,6 +481,23 @@ mod tests {
             &Reading::unsupported(),
             None,
         )
+    }
+
+    #[test]
+    fn disk_totals_add_up_over_the_processes_that_have_them() {
+        let with_totals = |pid, parent, read, written| ProcessSample {
+            disk_read_total: read,
+            disk_write_total: written,
+            ..process(pid, u64::from(pid), parent, "a", 0.0)
+        };
+        let groups = grouped(vec![
+            with_totals(1, 0, Reading::Available(5), Reading::unsupported()),
+            with_totals(2, 1, Reading::Available(7), Reading::unsupported()),
+            with_totals(3, 1, Reading::unsupported(), Reading::unsupported()),
+        ]);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].usage.disk_read_total, Reading::Available(12));
+        assert!(groups[0].usage.disk_write_total.reason().is_some());
     }
 
     #[test]

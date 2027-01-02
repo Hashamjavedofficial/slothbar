@@ -48,3 +48,18 @@ pub(crate) fn notify(_: &str, _: &str) -> Result<(), ShellError> {
 pub(crate) fn claim_instance(_: &Path, _: Wake) -> Result<Claim, ShellError> {
     Err(ShellError::Unsupported("finding a running copy"))
 }
+
+pub(crate) mod programs {
+    use slothbar_core::ending::EndRefusal;
+    use slothbar_core::sample::ProcessKey;
+
+    pub(crate) const NEEDED: &[&str] = &["*"];
+
+    pub(crate) fn ask(_: &[ProcessKey]) -> Result<(), EndRefusal> {
+        Err(EndRefusal::Unsupported)
+    }
+
+    pub(crate) fn force(_: &[ProcessKey]) -> Result<(), EndRefusal> {
+        Err(EndRefusal::Unsupported)
+    }
+}

@@ -28,9 +28,17 @@ use super::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Series};
 #[path = "../../examples/sample/mod.rs"]
 mod sample;
 
+mod disk;
+mod ending;
 mod layout;
 
-const METRICS: [Metric; 4] = [Metric::Download, Metric::Cpu, Metric::Memory, Metric::Gpu];
+const METRICS: [Metric; 5] = [
+    Metric::Download,
+    Metric::Cpu,
+    Metric::Memory,
+    Metric::Gpu,
+    Metric::Disk,
+];
 const CHROME: u32 = 8_832;
 
 fn chrome() -> ProcessKey {
@@ -59,6 +67,8 @@ struct Screen {
     scale: f32,
     /// Which earlier moment to select after opening a surface.
     look_back: Option<Duration>,
+    /// Whether to ask about a program after opening a surface.
+    asking: bool,
     /// What the last frame painted.
     shapes: Vec<ClippedShape>,
     /// Whether a drag began to move the window.
@@ -91,6 +101,7 @@ impl Screen {
             usage: DataUsage::default(),
             scale: 1.0,
             look_back: None,
+            asking: false,
             shapes: Vec::new(),
             moved: false,
         }
@@ -135,6 +146,7 @@ impl Screen {
                     at.monotonic -= Duration::from_secs(-second as u64);
                     let middle = match series {
                         Series::Metric(Metric::Download | Metric::Upload) => 1_000_000.0,
+                        Series::Metric(Metric::Disk) => 20_000_000.0,
                         _ => 30.0,
                     };
                     (at, sample::wave(second as f64, middle, middle / 5.0, 0.0))
@@ -153,6 +165,7 @@ impl Screen {
             usage: &self.usage,
             speed_test: &self.speed_test,
             app_speeds: self.app_speeds,
+            may_end: &|_, name| name != "explorer.exe",
         };
         let (overlays, actions) = (&mut self.overlays, &mut self.actions);
         let mut output = self.ctx.run_ui(input, |ui| {
@@ -281,6 +294,7 @@ fn every_overlay_opens_with_a_reading_and_an_application_list() {
         (Metric::Cpu, "CPU, Example 16-thread CPU", "CPU 24 %"),
         (Metric::Memory, "RAM, 16 GiB installed", "RAM 59 %"),
         (Metric::Gpu, "GPU, Example Graphics 4060", "GPU 21 %"),
+        (Metric::Disk, "Disk, Example SSD 1 TB", "Read 12.4 MB/s"),
     ] {
         let screen = Screen::open(metric);
         for part in [
@@ -336,7 +350,7 @@ fn opening_and_closing_over_and_over_does_not_fill_the_memory_of_egui() {
             screen.frame(Vec::new());
         }
         let ids = screen.overlays.windows.iter().map(|window| window.id);
-        assert_eq!(ids.collect::<std::collections::HashSet<_>>().len(), 6);
+        assert_eq!(ids.collect::<std::collections::HashSet<_>>().len(), 7);
         screen.overlays.close_all();
         screen.frame(Vec::new());
         screen.ctx.data(|data| data.len())
@@ -649,7 +663,9 @@ fn product_names_are_shown_and_found() {
 fn the_same_application_opens_from_every_overlay() {
     for metric in METRICS {
         let mut screen = Screen::open(metric);
-        screen.click("chrome, ");
+        // At its name, away from the button that closes it.
+        let row = screen.place("chrome, ");
+        screen.click_at(row.left_center() + vec2(60.0, 0.0));
         screen.frame(Vec::new());
         assert!(
             screen.shows("chrome, 5 child processes, up 3 h 41 min"),
@@ -908,17 +924,9 @@ fn the_speeds_of_applications_are_explained_before_the_system_asks() {
 
     screen.app_speeds = AppSpeeds::Offered;
     screen.frame(Vec::new());
-    screen.click("Show speeds");
-    screen.frame(Vec::new());
-    assert!(screen.shows("Windows asks you to allow it"));
+    assert!(screen.shows("Windows asks for administrator rights"));
     assert!(!screen.actions.contains(&Action::ShowAppSpeeds));
-    screen.press(Key::Escape, Modifiers::NONE);
-    assert!(screen.overlays.is_open(), "Escape closes the explanation");
-    assert!(!screen.shows("Windows asks you to allow it"));
-
     screen.click("Show speeds");
-    screen.frame(Vec::new());
-    screen.click("Continue to the Windows prompt");
     assert_eq!(
         screen
             .actions
@@ -942,6 +950,29 @@ fn the_speeds_of_applications_are_explained_before_the_system_asks() {
 }
 
 #[test]
+fn speeds_that_stopped_say_why_and_can_be_asked_for_again() {
+    let mut screen = Screen::open(Metric::Download);
+    screen.app_speeds = AppSpeeds::Stopped;
+    screen.advance(1, |snapshot| {
+        *snapshot =
+            sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
+        let slot = &mut snapshot.slots.process_network;
+        if let Reading::Available(table) = &mut slot.reading {
+            let reason = slothbar_core::Unavailable::new(slothbar_core::UnavailableKind::Error)
+                .with_detail("The helper ended")
+                .with_recovery("Choose to show speeds again");
+            for entry in &mut Arc::make_mut(table).entries {
+                entry.rate = reason.clone().into();
+            }
+        }
+    });
+    assert!(screen.shows("Use per application stopped"));
+    assert!(screen.shows("The helper ended. Choose to show speeds again."));
+    screen.click("Show speeds");
+    assert!(screen.actions.contains(&Action::ShowAppSpeeds));
+}
+
+#[test]
 fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
     let mut screen = Screen::open(Metric::Download);
     screen.app_speeds = AppSpeeds::Offered;
@@ -953,7 +984,7 @@ fn speeds_can_be_asked_for_while_nothing_has_a_connection() {
             Arc::make_mut(table).entries.clear();
         }
     });
-    assert!(screen.shows("Use per application needs a permission"));
+    assert!(screen.shows("Use per application is off"));
     assert!(screen.shows("Show speeds"));
 }
 
@@ -965,7 +996,7 @@ fn a_closed_menu_gives_the_keyboard_focus_back_to_its_button() {
         *snapshot =
             sample::without_app_speeds(snapshot.slots.processes.attempted_at.expect("was sampled"));
     });
-    for button in ["More actions", "Show speeds"] {
+    for button in ["More actions"] {
         for _ in 0..40 {
             if screen.focus.as_deref() == Some(button) {
                 break;

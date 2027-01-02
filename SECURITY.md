@@ -17,15 +17,16 @@ Only the latest release and the latest code on `main` are supported.
 | Outages | `history.db` | Only with internet quality checks on: when the connection was checked, when it failed, and whether the network, router, name server or internet was the cause. No addresses |
 | Speed tests | `history.db` | Only when you run or schedule tests: the time, the speeds, the amount of data and the server's name |
 | Application history | `history.db` | **Off until you turn on `application_history`.** Names, process IDs and resource use of the 24 busiest applications of each minute |
+| Disk use per program | `history.db` | **Off until you choose Start tracking.** Names of the programs that read or wrote files, and how many bytes, per quarter of an hour. No file names |
 | Sent alerts | `history.db` | Which data limit alerts were shown |
 | Copies of the history | `history.*.db` | A daily backup, and copies made before an update of the format or a restore, or of a damaged file |
 | Reports | The folder you choose, or `reports` | Usage per adapter and day, only if you export or schedule them |
 
-These files are in a [folder on your computer](README.md#settings-and-data). The Microsoft Store version keeps them in [a folder of its own](docs/PACKAGING.md#the-microsoft-store), which Windows deletes when you remove SlothBar. On Linux and macOS only your user can open it. A folder that you choose with `SLOTHBAR_DATA_DIR` keeps its permissions if it exists already. By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
+These files are in a [folder on your computer](README.md#settings-and-data). The Microsoft Store version keeps them in [a folder of its own](docs/PACKAGING.md#the-microsoft-store), which Windows deletes when you remove SlothBar. On Linux and macOS only your user can open it. A folder that you choose with `SLOTHBAR_DATA_DIR` keeps its permissions if it exists already. By default, details per minute are kept for 35 days, per hour for two years and per day for ten years. Application history is kept for 7 days, and disk use per program for one year, after 35 days only per day. Settings > Privacy shows how much would be deleted before you confirm. Deleting history from SlothBar also deletes its backups and copies, but not reports. An exported settings file leaves out your adapters, displays and the reports folder, and importing one never turns on more recording or reports, and never changes how long history is kept. Adapters are identified by a digest of their name and hardware address, so the address itself is not stored. The digest is an identifier and not protection against someone who can guess the address.
 
-Application history is also deleted after its time from the copies that SlothBar makes before a restore or an update. The daily backup can hold it for a day longer. A damaged history file that was set aside is not changed, so it can hold application history until you delete history in SlothBar.
+Application history and disk use per program are also deleted after their time from the copies that SlothBar makes before a restore or an update. The daily backup can hold them for a day longer. A damaged history file that was set aside is not changed, so it can hold them until you delete history in SlothBar.
 
-Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history. Two more things are read, used at once and not kept with a process:
+Process names and their processor, memory, GPU and disk use are held in memory and not saved, unless you turn on application history or the tracking of disk use. Two more things are read, used at once and not kept with a process:
 
 - **The arguments of browsers, editors and similar programs**, to tell a window from an extension or a language server. Only that label is kept. The list of programs is in [`roles.rs`](crates/collectors/src/process/roles.rs). The arguments of other programs are not read.
 - **The path of a program's file**, to find its display name and icon while you look at a process list.
@@ -92,12 +93,12 @@ Windows tells only administrators how much each program transfers. If you ask Sl
 
 | | |
 |---|---|
-| When it runs | Only after you ask, and only while something shows the speeds. Windows asks again each time. If you decline, SlothBar shows the reason and does not ask by itself |
+| When it runs | Only after you click **Show speeds**, and then until you quit SlothBar, also while the network overlay is closed. Windows asks again after the next start of SlothBar. **Stop measuring applications** in the menu of the overlay ends it earlier. If you decline, SlothBar shows the reason and does not ask by itself |
 | What it reads | Network events of Windows: process ID, number of bytes and addresses. The addresses are used to leave out traffic inside your computer, and then dropped. The contents of the traffic are not part of these events |
 | What it sends to SlothBar | Once a second: process IDs with bytes received and sent, the length of the interval, and how many events Windows dropped |
 | What it accepts | One random identifier when it starts. No commands, settings, files or other paths. It opens no network connection |
 | Who can connect | The pipe between the two has a random name, takes one connection from this computer, and is open to your account, administrators and Windows itself. SlothBar checks that the program at the other end is the one it started. The helper does not let SlothBar act with its rights |
-| When it ends | When the speeds are closed, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
+| When it ends | When you stop it, or SlothBar quits or crashes, within about two seconds. Also when measuring is paused; it does not start again by itself afterwards. If SlothBar hangs, after about 12 seconds |
 
 If the helper is ended by force, its recording session stays in Windows until the next start of the helper or of the computer. It is named "SlothBar network use per application".
 

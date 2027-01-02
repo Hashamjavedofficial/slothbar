@@ -151,6 +151,7 @@ impl Settings {
                 retention: current.usage.retention,
                 reports: current.usage.reports,
                 record_metrics: current.usage.record_metrics,
+                record_disk_use: current.usage.record_disk_use && imported.usage.record_disk_use,
                 ..imported.usage
             },
             ..imported
@@ -630,6 +631,7 @@ mod tests {
         theirs.speed_test.server = Some(SpeedTestServer::MLab);
         theirs.speed_test.per_day = 4;
         theirs.usage.reports.enabled = true;
+        theirs.usage.record_disk_use = true;
         theirs.usage.retention.minute_days = 2;
         theirs.usage.plans = vec![DataPlan::new("home", "At home")];
         theirs.quality.targets = vec!["example.net".to_owned()];
@@ -642,6 +644,7 @@ mod tests {
         assert_eq!(mine.quality, QualitySettings::default());
         assert!(mine.privacy_mode && mine.onboarded);
         assert!(!mine.application_history && !mine.quality.enabled);
+        assert!(!mine.usage.record_disk_use);
         assert!(!mine.public_address.enabled && !mine.wifi_name);
         assert_eq!(mine.speed_test.server, Some(server));
         assert_eq!(mine.speed_test.per_day, 0);

@@ -17,7 +17,7 @@ use egui_winit::accesskit_winit;
 use softbuffer::Surface;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::error::EventLoopError;
+use winit::error::{EventLoopError, OsError};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{
     ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy, OwnedDisplayHandle,
@@ -56,7 +56,7 @@ pub enum RunError {
 }
 
 /// Runs a program until it closes itself, with a main window if there is a description of one. The
-/// event loop can be used again afterwards.
+/// event loop can be used again afterwards. The first window that `spare` fits takes it.
 ///
 /// # Errors
 ///
@@ -64,6 +64,7 @@ pub enum RunError {
 pub fn run<P: Program>(
     event_loop: &mut EventLoop<UserEvent>,
     main_window: Option<ViewportBuilder>,
+    spare: &mut Option<Spare>,
     start: impl FnOnce(&Context) -> P,
 ) -> Result<(), RunError> {
     let context = Context::default();
@@ -82,7 +83,7 @@ pub fn run<P: Program>(
             cumulative_pass_nr: request.current_cumulative_pass_nr,
         });
     });
-    let windows = Rc::new(RefCell::new(Windows::new()));
+    let windows = Rc::new(RefCell::new(Windows::new(spare.take())));
     let shared = Rc::downgrade(&windows);
     Context::set_immediate_viewport_renderer(move |context, viewport| {
         show(&shared, context, viewport);
@@ -101,40 +102,85 @@ pub fn run<P: Program>(
         ending: None,
         failure: None,
     };
-    event_loop.run_app_on_demand(&mut host)?;
+    let result = event_loop.run_app_on_demand(&mut host);
+    *spare = host.windows.borrow_mut().spare.take();
+    result?;
     host.failure.map_or(Ok(()), Err)
 }
 
-/// Creates a window that is never shown and closes it again, so that the system has loaded
-/// everything it needs when [`run`] shows the first one.
+/// Creates a hidden window with these properties, so that [`run`] can show one sooner. On Windows
+/// the first window of a process takes longer than everything else about an overlay. `None` if
+/// there cannot be one.
+///
+/// It outlasts this run of the event loop, which `winit` promises for no system. On Windows it
+/// works, because there the window only depends on the thread.
 ///
 /// # Errors
 ///
 /// Fails if the system ends the connection to its windows.
-pub fn prepare(event_loop: &mut EventLoop<UserEvent>) -> Result<(), EventLoopError> {
-    let proxy = event_loop.create_proxy();
-    event_loop.run_app_on_demand(&mut Preparation(proxy))
+pub fn prepare(
+    event_loop: &mut EventLoop<UserEvent>,
+    builder: ViewportBuilder,
+) -> Result<Option<Spare>, EventLoopError> {
+    let mut preparation = Preparation {
+        proxy: event_loop.create_proxy(),
+        builder: builder.with_visible(false),
+        spare: None,
+    };
+    event_loop.run_app_on_demand(&mut preparation)?;
+    Ok(preparation.spare)
 }
 
-struct Preparation(EventLoopProxy<UserEvent>);
+/// A hidden window that waits for its use. See [`prepare`].
+pub struct Spare {
+    builder: ViewportBuilder,
+    window: Window,
+}
+
+impl Spare {
+    /// Whether it only differs in what can be changed later.
+    fn fits(&self, wanted: &ViewportBuilder) -> bool {
+        let changed = ViewportBuilder {
+            title: wanted.title.clone(),
+            position: wanted.position,
+            inner_size: wanted.inner_size,
+            min_inner_size: wanted.min_inner_size,
+            ..self.builder.clone()
+        };
+        changed == *wanted
+    }
+
+    fn become_window(self, context: &Context, wanted: &ViewportBuilder) -> Window {
+        if let Some(title) = &wanted.title {
+            self.window.set_title(title);
+        }
+        egui_winit::apply_viewport_builder_to_window(context, &self.window, wanted);
+        self.window
+    }
+}
+
+struct Preparation {
+    proxy: EventLoopProxy<UserEvent>,
+    builder: ViewportBuilder,
+    spare: Option<Spare>,
+}
 
 impl ApplicationHandler<UserEvent> for Preparation {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let builder = ViewportBuilder::default()
-            .with_visible(false)
-            .with_active(false)
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_taskbar(false);
         let context = Context::default();
-        match egui_winit::create_window(&context, event_loop, &builder) {
+        match create_window(&context, event_loop, &self.builder) {
             Ok(window) => {
+                // Loads what connects screen readers. The real connection needs the program.
                 let id = ViewportId::ROOT;
                 egui_winit::State::new(context, id, event_loop, None, None, None).init_accesskit(
                     event_loop,
                     &window,
-                    self.0.clone(),
+                    self.proxy.clone(),
                 );
+                self.spare = Some(Spare {
+                    builder: self.builder.clone(),
+                    window,
+                });
             }
             Err(error) => tracing::warn!(%error, "no window to prepare with"),
         }
@@ -184,6 +230,7 @@ struct Windows {
     opaque: bool,
     /// Counts the changes to `textures`.
     images: u64,
+    spare: Option<Spare>,
 }
 
 /// A window, or the wish for one.
@@ -220,7 +267,7 @@ struct Picture {
 }
 
 impl Windows {
-    fn new() -> Self {
+    fn new(spare: Option<Spare>) -> Self {
         Self {
             open: BTreeMap::new(),
             textures: Textures::default(),
@@ -230,6 +277,7 @@ impl Windows {
             closing: false,
             opaque: false,
             images: 0,
+            spare,
         }
     }
 
@@ -518,7 +566,7 @@ impl<P: Program> Host<P> {
             if viewport.frame.is_some() {
                 continue;
             }
-            match self.create_window(*id, viewport, theme, event_loop) {
+            match self.create_window(*id, viewport, theme, event_loop, &mut windows.spare) {
                 Ok(frame) => {
                     scale = frame.window.scale_factor() as f32;
                     viewport.frame = Some(frame);
@@ -545,15 +593,15 @@ impl<P: Program> Host<P> {
         viewport: &mut Viewport,
         theme: Option<Theme>,
         event_loop: &ActiveEventLoop,
+        spare: &mut Option<Spare>,
     ) -> Result<Frame, Box<dyn std::error::Error>> {
         // Screen readers have to be connected before a window is visible.
         step("the content is laid out");
         let builder = viewport.builder.clone().with_visible(false);
-        let window = Arc::new(egui_winit::create_window(
-            &self.context,
-            event_loop,
-            &builder,
-        )?);
+        let window = Arc::new(match spare.take_if(|spare| spare.fits(&builder)) {
+            Some(spare) => spare.become_window(&self.context, &builder),
+            None => create_window(&self.context, event_loop, &builder)?,
+        });
         #[cfg(windows)]
         if id == ViewportId::ROOT {
             show_icon(&window);
@@ -734,6 +782,24 @@ const fn is_wayland(_: &ActiveEventLoop) -> bool {
     false
 }
 
+fn create_window(
+    context: &Context,
+    event_loop: &ActiveEventLoop,
+    builder: &ViewportBuilder,
+) -> Result<Window, OsError> {
+    let window = egui_winit::create_window(context, event_loop, builder)?;
+    #[cfg(windows)]
+    if builder.decorations == Some(false) {
+        use winit::platform::windows::WindowExtWindows;
+
+        // `egui_winit` asks for a shadow. For that, `winit` moves the content down by one row,
+        // which hides its last row and shows a piece of the title bar with its red close button
+        // above the first one.
+        window.set_undecorated_shadow(false);
+    }
+    Ok(window)
+}
+
 /// Gives a window the icon of the program file. Windows shows a generic one otherwise.
 #[cfg(windows)]
 fn show_icon(window: &Window) {
@@ -745,5 +811,44 @@ fn show_icon(window: &Window) {
     if let Ok(icon) = Icon::from_resource(1, None) {
         window.set_window_icon(Some(icon.clone()));
         window.set_taskbar_icon(Some(icon));
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+    use winit::platform::windows::EventLoopBuilderExtWindows;
+
+    #[derive(Default)]
+    struct Measured(Option<Window>);
+
+    impl ApplicationHandler<UserEvent> for Measured {
+        fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+            let builder = ViewportBuilder::default()
+                .with_visible(false)
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_inner_size([300.0, 200.0]);
+            self.0 = create_window(&Context::default(), event_loop, &builder).ok();
+            event_loop.exit();
+        }
+
+        fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+    }
+
+    #[test]
+    fn nothing_of_the_system_shows_around_a_window_without_decorations() {
+        let mut event_loop = EventLoop::with_user_event()
+            .with_any_thread(true)
+            .build()
+            .expect("an event loop");
+        let mut measured = Measured::default();
+        event_loop.run_app_on_demand(&mut measured).expect("a run");
+        let window = measured.0.expect("a window");
+        assert_eq!(
+            window.inner_position().expect("a position"),
+            window.outer_position().expect("a position")
+        );
+        assert_eq!(window.inner_size(), window.outer_size());
     }
 }

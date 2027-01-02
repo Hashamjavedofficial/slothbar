@@ -82,7 +82,7 @@ Whichever is chosen, re-test on each Windows feature update. TrafficMonitor's mo
 | Add the user to Performance Log Users once | One prompt, then sign out and in | Gives that account wider tracing access, not only SlothBar |
 | Install a small background service | One prompt at installation | Always present, larger attack surface |
 
-**Decided:** the project owner chose the first option on 27 December 2026. It leaves nothing privileged behind. [Decision 28](TECHNICAL_DECISIONS.md#28-a-helper-that-runs-only-while-it-is-needed-2026-12-27) describes how it works, and [SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows) what it can do. Without it, SlothBar shows connection counts and explains the missing speeds.
+**Decided:** the project owner chose the first option on 27 December 2026. It leaves nothing privileged behind. Since 1 January 2027 one permission lasts until SlothBar quits, because a prompt for each opening of the overlay hid the speeds in practice. [Decision 28](TECHNICAL_DECISIONS.md#28-a-helper-that-runs-only-while-it-is-needed-2026-12-27) describes how it works, and [SECURITY.md](../SECURITY.md#network-speed-per-application-on-windows) what it can do. Without it, SlothBar shows connection counts and explains the missing speeds.
 
 **What the numbers mean**
 
