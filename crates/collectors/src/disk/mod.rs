@@ -21,8 +21,10 @@ pub use activity::DiskActivityCollector;
 
 pub(super) fn pair() -> (DiskActivityCollector, DiskHealthCollector) {
     let activity = DiskActivityCollector::default();
+    #[cfg(not(windows))]
+    let health = DiskHealthCollector::default();
+    #[cfg(windows)]
     let health = DiskHealthCollector {
-        #[cfg(windows)]
         inventory: activity.inventory.clone(),
         ..Default::default()
     };
