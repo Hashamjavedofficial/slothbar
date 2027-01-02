@@ -1,4 +1,4 @@
-//! One device at a time: processor, memory, graphics, disks, battery and sensors.
+//! One device at a time: processor, memory, graphics, battery and sensors. Disks have their own page.
 
 use egui::{Rect, RichText, Role, ScrollArea, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 use slothbar_core::layout::Metric;
@@ -12,10 +12,9 @@ use slothbar_theme::{data_font, data_strong};
 
 use super::lanes::{self, Timeline};
 use super::network::unsupported;
-use super::programs::{self, Programs};
 use crate::controls::{caption, describe_choices, explain, explanation, heading, list_entry};
 use crate::table::{self, Column, RowStyle, column};
-use crate::{Action, View, value};
+use crate::{View, value};
 
 /// The devices in the list on the left.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -27,8 +26,6 @@ pub enum Device {
     Memory,
     /// Graphics processors.
     Graphics,
-    /// Disks and volumes.
-    Disks,
     /// Batteries.
     Battery,
     /// Temperatures, fans and other sensors.
@@ -36,11 +33,10 @@ pub enum Device {
 }
 
 impl Device {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 5] = [
         Self::Processor,
         Self::Memory,
         Self::Graphics,
-        Self::Disks,
         Self::Battery,
         Self::Sensors,
     ];
@@ -50,7 +46,6 @@ impl Device {
             Self::Processor => "Processor",
             Self::Memory => "Memory",
             Self::Graphics => "Graphics",
-            Self::Disks => "Disks",
             Self::Battery => "Battery",
             Self::Sensors => "Sensors",
         }
@@ -63,26 +58,14 @@ impl Device {
             Self::Processor => vec![Topic::Cpu],
             Self::Memory => vec![Topic::Memory],
             Self::Graphics => vec![Topic::Gpu],
-            Self::Disks => vec![
-                Topic::DiskActivity,
-                Topic::StorageCapacity,
-                Topic::Processes,
-            ],
             Self::Battery => vec![Topic::Battery],
             Self::Sensors => vec![Topic::Sensors],
         }
     }
 }
 
-/// Draws the page. Returns actions.
-pub fn show(
-    ui: &mut Ui,
-    view: &View<'_>,
-    timeline: &mut Timeline,
-    device: &mut Device,
-    programs: &mut Programs,
-) -> Vec<Action> {
-    let mut actions = Vec::new();
+/// Draws the page.
+pub fn show(ui: &mut Ui, view: &View<'_>, timeline: &mut Timeline, device: &mut Device) {
     egui::Panel::left("devices")
         .exact_size(140.0)
         .resizable(false)
@@ -124,10 +107,6 @@ pub fn show(
                     lanes::show(ui, view, timeline, &[Metric::Gpu], 184.0);
                     page(ui, |ui| graphics(ui, view));
                 }
-                Device::Disks => {
-                    lanes::show(ui, view, timeline, &[Metric::Disk], 184.0);
-                    page(ui, |ui| disks(ui, view, programs, &mut actions));
-                }
                 Device::Battery => {
                     lanes::show(ui, view, timeline, &[Metric::Battery], 184.0);
                     page(ui, |ui| batteries(ui, view));
@@ -135,16 +114,15 @@ pub fn show(
                 Device::Sensors => page(ui, |ui| sensors(ui, view)),
             });
     });
-    actions
 }
 
-fn page(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+pub(super) fn page(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
         .inner_margin(egui::Margin::same(space::LG as i8))
         .show(ui, content);
 }
 
-fn with<T>(
+pub(super) fn with<T>(
     ui: &mut Ui,
     view: &View<'_>,
     subject: &str,
@@ -161,10 +139,16 @@ fn with<T>(
 
 /// Names and values in as many columns as fit. A value that this computer cannot report is left
 /// out, and one that is missing for another reason says so.
-struct Facts(Vec<(&'static str, String)>);
+#[derive(Default)]
+pub(super) struct Facts(Vec<(&'static str, String)>);
 
 impl Facts {
-    fn add<T>(&mut self, name: &'static str, reading: &Reading<T>, format: impl Fn(&T) -> String) {
+    pub(super) fn add<T>(
+        &mut self,
+        name: &'static str,
+        reading: &Reading<T>,
+        format: impl Fn(&T) -> String,
+    ) {
         match reading {
             Reading::Available(value) => self.0.push((name, format(value))),
             missing if unsupported(missing) => {}
@@ -172,11 +156,11 @@ impl Facts {
         }
     }
 
-    fn known(&mut self, name: &'static str, value: impl Into<String>) {
+    pub(super) fn known(&mut self, name: &'static str, value: impl Into<String>) {
         self.0.push((name, value.into()));
     }
 
-    fn show(self, ui: &mut Ui, view: &View<'_>) {
+    pub(super) fn show(self, ui: &mut Ui, view: &View<'_>) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::XXL, space::MD);
             for (name, value) in self.0 {
@@ -271,7 +255,7 @@ fn meter(
 }
 
 /// Meters in as many equal columns as fit.
-fn meters(
+pub(super) fn meters(
     ui: &mut Ui,
     view: &View<'_>,
     color: egui::Color32,
@@ -484,70 +468,6 @@ fn gpu(ui: &mut Ui, view: &View<'_>, device: &GpuDevice) {
         ));
         meters(ui, view, view.palette.gpu, &engines);
     }
-}
-
-fn disks(ui: &mut Ui, view: &View<'_>, state: &mut Programs, actions: &mut Vec<Action>) {
-    const DISKS: [Column; 4] = [
-        column("Disk", 140.0),
-        column("Read", 90.0),
-        column("Write", 90.0),
-        column("Busy", 66.0),
-    ];
-    let (palette, units) = (view.palette, view.settings.units);
-    heading(ui, palette, "Activity");
-    with(
-        ui,
-        view,
-        "disk activity",
-        &view.snapshot.disk_activity.reading,
-        |ui, _, sample| {
-            table::flush(ui, |ui| {
-                table::header(ui, palette, &DISKS, None);
-                let rate = |reading: &Reading<f64>| {
-                    reading
-                        .value()
-                        .map(|rate| value::disk_rate(*rate, units))
-                        .unwrap_or_default()
-                };
-                for disk in &sample.devices {
-                    let busy = disk.busy_percent.value();
-                    let cells = [
-                        disk.name.clone(),
-                        rate(&disk.read_rate),
-                        rate(&disk.write_rate),
-                        busy.map(|share| format!("{share:.0}%")).unwrap_or_default(),
-                    ];
-                    table::row(ui, palette, &DISKS, &cells, RowStyle::default());
-                }
-            });
-        },
-    );
-    ui.add_space(space::LG);
-    actions.extend(programs::show(ui, view, state));
-    ui.add_space(space::LG);
-    heading(ui, palette, "Space");
-    with(
-        ui,
-        view,
-        "storage space",
-        &view.snapshot.storage_capacity.reading,
-        |ui, view, sample| {
-            let volumes = sample.volumes.iter().filter(|volume| volume.total > 0);
-            let all: Vec<_> = volumes
-                .map(|volume| {
-                    let used = volume.total.saturating_sub(volume.available);
-                    let share = (used as f64 / volume.total as f64 * 100.0) as f32;
-                    let note = format!(
-                        "{} free of {}",
-                        units.bytes(volume.available),
-                        units.bytes(volume.total)
-                    );
-                    (volume.mount.clone(), Some(share), note)
-                })
-                .collect();
-            meters(ui, view, palette.disk, &all);
-        },
-    );
 }
 
 fn batteries(ui: &mut Ui, view: &View<'_>) {

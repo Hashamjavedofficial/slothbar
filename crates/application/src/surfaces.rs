@@ -15,7 +15,6 @@ use slothbar_platform::programs;
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::Page;
 use slothbar_ui::dashboard::Tab;
-use slothbar_ui::dashboard::hardware::Device;
 use slothbar_ui::overlay::{Action, AppSpeeds, DataUsage, Inputs, Overlays, Place, Series};
 use slothbar_ui::records::Question;
 use slothbar_ui::window::Section;
@@ -242,7 +241,7 @@ impl Surfaces {
                 Action::OpenConnections => {
                     destination = Some(Page::Dashboard(Tab::Network).into());
                 }
-                Action::OpenDiskUse => destination = Some(Destination::device(Device::Disks)),
+                Action::OpenDiskUse => destination = Some(Destination::disks(None)),
                 Action::OpenUsageHistory => {
                     destination = Some(Page::Dashboard(Tab::Reports).into());
                 }
@@ -276,7 +275,7 @@ fn about(kind: OverlayKind) -> Destination {
         OverlayKind::Cpu => Destination::metric(Metric::Cpu),
         OverlayKind::Gpu => Destination::metric(Metric::Gpu),
         OverlayKind::Memory => Destination::metric(Metric::Memory),
-        OverlayKind::Disk => Destination::device(Device::Disks),
+        OverlayKind::Disk => Destination::disks(None),
         OverlayKind::Network => Page::Dashboard(Tab::Network).into(),
         OverlayKind::Inspector => Page::Dashboard(Tab::Applications).into(),
     }

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// An identity must survive a restart and must change when the underlying device is replaced,
 /// even if the replacement has the same display name. Never show it in place of a name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct SourceId(Arc<str>);
 
