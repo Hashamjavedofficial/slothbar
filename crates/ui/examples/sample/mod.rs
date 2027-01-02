@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use slothbar_core::counter::CounterStep;
+use slothbar_core::disk::{DiskAttribute, DiskHealth, DiskHealthSample, DiskInterface, DiskKind};
 use slothbar_core::reading::{Reading, Unavailable, UnavailableKind};
 use slothbar_core::sample::{
     AdapterAddress, AdapterDetails, AdapterDetailsSample, CoreKind, CpuSample, DiskActivity,
@@ -216,6 +217,7 @@ pub fn snapshot(now: Timestamp) -> Snapshot {
         },
     );
     snapshot.slots.disk_activity = good(now, disks(seconds));
+    snapshot.slots.disk_health = good(now, disk_health());
     snapshot.slots.storage_capacity = good(now, volumes());
     let (processes, gpu, network) = processes(seconds);
     snapshot.slots.processes = good(now, processes);
@@ -238,6 +240,71 @@ fn disks(seconds: f64) -> DiskActivitySample {
         devices: vec![
             disk("Example SSD 1 TB", 12_400_000.0, 5_200_000.0, 14.0),
             disk("Example HDD 2 TB", 0.0, 310_000.0, 3.0),
+        ],
+    }
+}
+
+fn disk_health() -> DiskHealthSample {
+    let ok = Reading::Available;
+    let count = |name: &str, id, value, worst, threshold, raw| DiskAttribute {
+        id: Some(id),
+        name: name.to_owned(),
+        value: Some(value),
+        worst: Some(worst),
+        threshold: Some(threshold),
+        raw,
+    };
+    DiskHealthSample {
+        disks: vec![
+            DiskHealth {
+                id: SourceId::new("Example SSD 1 TB"),
+                name: "Example SSD 1 TB".to_owned(),
+                kind: DiskKind::Ssd,
+                interface: Reading::Available(DiskInterface::Nvme),
+                firmware: Reading::Available("1B2QEXM7".to_owned()),
+                serial: Reading::Available("EXAMPLE-1".to_owned()),
+                capacity: ok(1_000_204_886_016),
+                volumes: vec!["C:".to_owned()],
+                life_left_percent: Reading::Available(94),
+                written_bytes: ok(21_400_000_000_000),
+                read_bytes: ok(35_900_000_000_000),
+                temperature_celsius: Reading::Available(44.0),
+                temperature_limit_celsius: Reading::Available(82.0),
+                power_on_hours: ok(3_120),
+                power_cycles: ok(842),
+                unsafe_shutdowns: ok(17),
+                spare_percent: Reading::Available(100),
+                spare_threshold_percent: Reading::Available(10),
+                media_errors: ok(0),
+                warnings: Reading::Available(Vec::new()),
+                ..DiskHealth::default()
+            },
+            DiskHealth {
+                id: SourceId::new("Example HDD 2 TB"),
+                name: "Example HDD 2 TB".to_owned(),
+                kind: DiskKind::HardDisk,
+                interface: Reading::Available(DiskInterface::Sata),
+                rotation_rpm: Reading::Available(7_200),
+                capacity: ok(2_000_398_934_016),
+                volumes: vec!["D:".to_owned()],
+                life_left_percent: Reading::unsupported(),
+                written_bytes: ok(48_000_000_000_000),
+                read_bytes: ok(61_500_000_000_000),
+                temperature_celsius: Reading::Available(38.0),
+                power_on_hours: ok(26_400),
+                power_cycles: ok(1_930),
+                failure_predicted: Reading::Available(false),
+                reallocated_sectors: ok(8),
+                pending_sectors: ok(0),
+                uncorrectable_sectors: ok(0),
+                warnings: Reading::unsupported(),
+                attributes: vec![
+                    count("Replaced sectors", 5, 100, 100, 10, 8),
+                    count("Hours switched on", 9, 64, 64, 0, 26_400),
+                    count("Unreadable sectors", 197, 200, 200, 0, 0),
+                ],
+                ..DiskHealth::default()
+            },
         ],
     }
 }

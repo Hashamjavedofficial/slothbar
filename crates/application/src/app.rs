@@ -3,13 +3,13 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use egui::{ViewportCommand, ViewportId, WindowLevel};
+use slothbar_core::SourceId;
 use slothbar_core::layout::{Metric, Placement};
 use slothbar_core::settings::{DensityChoice, Settings, ThemeChoice};
 use slothbar_core::{Timestamp, Topic};
 use slothbar_theme::{Density, Mode};
 use slothbar_ui::compact;
 use slothbar_ui::dashboard::Tab;
-use slothbar_ui::dashboard::hardware::Device;
 use slothbar_ui::overlay::{Place, Series};
 use slothbar_ui::window::Section;
 use slothbar_ui::{Action, MainWindow, Page, Points, View};
@@ -30,14 +30,14 @@ pub const SIZE: [f32; 2] = [972.0, 640.0];
 pub const MIN_SIZE: [f32; 2] = [400.0, 320.0];
 
 /// What the main window opens with.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Destination {
     /// The page, or `None` for the one it was on.
     page: Option<Page>,
     /// The metric that the timeline is about.
     metric: Option<Metric>,
-    /// The device that the hardware page is about.
-    device: Option<Device>,
+    /// The disk that the page of disks is about.
+    disk: Option<SourceId>,
 }
 
 impl Destination {
@@ -46,16 +46,16 @@ impl Destination {
         Self {
             page: Some(Page::default()),
             metric: Some(metric),
-            device: None,
+            disk: None,
         }
     }
 
-    /// The hardware page with one device.
-    pub fn device(device: Device) -> Self {
+    /// The page of disks. Without a disk it stays on the one shown last, or shows the first.
+    pub fn disks(disk: Option<SourceId>) -> Self {
         Self {
-            page: Some(Page::Dashboard(Tab::Hardware)),
+            page: Some(Page::Dashboard(Tab::Disks)),
             metric: None,
-            device: Some(device),
+            disk,
         }
     }
 
@@ -70,7 +70,7 @@ impl From<Page> for Destination {
         Self {
             page: Some(page),
             metric: None,
-            device: None,
+            disk: None,
         }
     }
 }
@@ -82,7 +82,7 @@ pub const NAME: &str = "SlothBar";
 pub const TIMING: &str = "slothbar::timing";
 
 /// How a window ended.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Ending {
     /// The user closed the window.
     #[default]
@@ -179,8 +179,8 @@ impl App {
         if let Some(metric) = destination.metric {
             self.window.look_at_metric(metric);
         }
-        if let Some(device) = destination.device {
-            self.window.look_at_device(device);
+        if let Some(disk) = destination.disk {
+            self.window.look_at_disk(disk);
         }
         // The first launch comes before everything else.
         if let Some(page) = destination.page
@@ -290,7 +290,7 @@ impl App {
                     self.set_hidden(context, false);
                 }
             }
-            Action::CloseAnyway => self.close(context, self.asked_to_end),
+            Action::CloseAnyway => self.close(context, self.asked_to_end.clone()),
             Action::ExportSettings => {
                 let settings = self.background.borrow().settings.clone();
                 self.dialogs.export(&settings, context.clone());

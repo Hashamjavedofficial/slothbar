@@ -111,6 +111,7 @@ const fn topic_name(topic: Topic) -> &'static str {
         Topic::Network => "Network speed",
         Topic::Gpu => "GPU",
         Topic::DiskActivity => "Disk activity",
+        Topic::DiskHealth => "Disk health",
         Topic::StorageCapacity => "Disk space",
         Topic::Sensors => "Sensors",
         Topic::Battery => "Battery",

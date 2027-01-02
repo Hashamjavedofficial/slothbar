@@ -152,6 +152,98 @@ pub fn efficiency_classes(buffer: &[u8]) -> Vec<u8> {
     processors.into_iter().map(|(_, _, class)| class).collect()
 }
 
+/// How Windows describes a disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DriveDescription {
+    /// The maker. Often empty, or a word such as `NVMe`.
+    pub vendor: String,
+    /// The model.
+    pub product: String,
+    /// Firmware version.
+    pub revision: String,
+    /// Serial number.
+    pub serial: String,
+    /// The number Windows uses for the kind of connection.
+    pub bus: u32,
+}
+
+/// Reads a `STORAGE_DEVICE_DESCRIPTOR` and the texts behind it.
+pub fn drive_description(buffer: &[u8]) -> Option<DriveDescription> {
+    let text = |offset: usize| {
+        // Zero, or all bits set for serial numbers, means that there is none.
+        let start = usize::try_from(u32_at(buffer, offset)?).ok()?;
+        let text = buffer.get(start..).filter(|_| start >= 36)?;
+        let end = text
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(text.len());
+        Some(ascii(&text[..end]))
+    };
+    Some(DriveDescription {
+        bus: u32_at(buffer, 28)?,
+        vendor: text(12).unwrap_or_default(),
+        product: text(16).unwrap_or_default(),
+        revision: text(20).unwrap_or_default(),
+        serial: text(24).unwrap_or_default(),
+    })
+}
+
+/// The printable part of a text that is padded with spaces.
+fn ascii(bytes: &[u8]) -> String {
+    let text: String = bytes
+        .iter()
+        .map(|byte| char::from(*byte))
+        .filter(|letter| *letter == ' ' || letter.is_ascii_graphic())
+        .collect();
+    text.trim().to_owned()
+}
+
+/// The answer of the disk inside a `STORAGE_PROTOCOL_DATA_DESCRIPTOR`.
+pub fn protocol_data(buffer: &[u8]) -> Option<&[u8]> {
+    const HEADER: usize = 8;
+    let offset = usize::try_from(u32_at(buffer, HEADER + 16)?).ok()?;
+    let length = usize::try_from(u32_at(buffer, HEADER + 20)?).ok()?;
+    let start = HEADER.checked_add(offset.max(40))?;
+    buffer
+        .get(start..start.checked_add(length)?)
+        .filter(|data| !data.is_empty())
+}
+
+/// The numbers of the disks in a `VOLUME_DISK_EXTENTS`.
+pub fn volume_disks(buffer: &[u8]) -> Vec<u32> {
+    let count = u32_at(buffer, 0).unwrap_or(0) as usize;
+    let mut disks: Vec<u32> = (0..count)
+        .map_while(|index| u32_at(buffer, 8 + index.checked_mul(24)?))
+        .collect();
+    disks.sort_unstable();
+    disks.dedup();
+    disks
+}
+
+/// Temperatures in degrees Celsius.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DriveTemperature {
+    /// Of the first sensor.
+    pub now: Option<i16>,
+    /// From which the disk warns.
+    pub warning: Option<i16>,
+}
+
+/// Reads a `STORAGE_TEMPERATURE_DATA_DESCRIPTOR`.
+pub fn drive_temperature(buffer: &[u8]) -> Option<DriveTemperature> {
+    // Windows uses the lowest number for a value that the disk does not report.
+    let degrees = |offset| {
+        bytes(buffer, offset)
+            .map(i16::from_ne_bytes)
+            .filter(|degrees| (-60..=200).contains(degrees) && *degrees != 0)
+    };
+    let sensors = u16_at(buffer, 12)?;
+    Some(DriveTemperature {
+        now: (sensors > 0).then(|| degrees(26)).flatten(),
+        warning: degrees(10),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,5 +341,71 @@ mod tests {
         let buffer = [core(0b0100, 0, 0), core(0b0011, 0, 1), core(0b1, 1, 0)].concat();
         assert_eq!(efficiency_classes(&buffer), [1, 1, 0, 0]);
         assert_eq!(efficiency_classes(&buffer[..60]), [0]);
+    }
+
+    #[test]
+    fn reads_the_description_of_a_disk() {
+        let mut buffer = vec![0; 120];
+        for (offset, value) in [(16, 40_u32), (20, 70), (24, 80), (28, 17)] {
+            put(&mut buffer, offset, &value.to_ne_bytes());
+        }
+        put(&mut buffer, 40, b"Samsung SSD 980 PRO 1TB \0");
+        put(&mut buffer, 70, b"5B2QGXA7\0");
+        put(&mut buffer, 80, b"  S5GXNX0T\0");
+        let description = drive_description(&buffer).expect("is complete");
+        assert_eq!(description.vendor, "");
+        assert_eq!(description.product, "Samsung SSD 980 PRO 1TB");
+        assert_eq!(description.revision, "5B2QGXA7");
+        assert_eq!(description.serial, "S5GXNX0T");
+        assert_eq!(description.bus, 17);
+        // No serial number, and a model that points outside the buffer.
+        put(&mut buffer, 24, &u32::MAX.to_ne_bytes());
+        put(&mut buffer, 16, &4_000_u32.to_ne_bytes());
+        let description = drive_description(&buffer).expect("is complete");
+        assert_eq!((description.serial, description.product), <_>::default());
+        assert_eq!(drive_description(&buffer[..20]), None);
+    }
+
+    #[test]
+    fn finds_the_answer_of_a_disk() {
+        let mut buffer = vec![0; 8 + 40 + 4];
+        put(&mut buffer, 24, &40_u32.to_ne_bytes());
+        put(&mut buffer, 28, &4_u32.to_ne_bytes());
+        put(&mut buffer, 48, &[1, 2, 3, 4]);
+        assert_eq!(protocol_data(&buffer), Some(&[1, 2, 3, 4][..]));
+        // Nothing, more than there is, and an absurd position.
+        for (offset, length) in [(40_u32, 0_u32), (40, 5), (u32::MAX, 4)] {
+            put(&mut buffer, 24, &offset.to_ne_bytes());
+            put(&mut buffer, 28, &length.to_ne_bytes());
+            assert_eq!(protocol_data(&buffer), None);
+        }
+    }
+
+    #[test]
+    fn finds_the_disks_of_a_volume() {
+        let mut buffer = vec![0; 8 + 2 * 24];
+        put(&mut buffer, 0, &2_u32.to_ne_bytes());
+        put(&mut buffer, 8, &3_u32.to_ne_bytes());
+        put(&mut buffer, 32, &1_u32.to_ne_bytes());
+        assert_eq!(volume_disks(&buffer), [1, 3]);
+        put(&mut buffer, 0, &u32::MAX.to_ne_bytes());
+        assert_eq!(volume_disks(&buffer), [1, 3], "stops at the end");
+        assert!(volume_disks(&[]).is_empty());
+    }
+
+    #[test]
+    fn reads_temperatures_and_leaves_out_missing_ones() {
+        let mut buffer = vec![0; 40];
+        put(&mut buffer, 10, &84_i16.to_ne_bytes());
+        put(&mut buffer, 12, &1_u16.to_ne_bytes());
+        put(&mut buffer, 26, &41_i16.to_ne_bytes());
+        let heat = drive_temperature(&buffer).expect("is complete");
+        assert_eq!((heat.now, heat.warning), (Some(41), Some(84)));
+        put(&mut buffer, 10, &i16::MIN.to_ne_bytes());
+        put(&mut buffer, 12, &0_u16.to_ne_bytes());
+        assert_eq!(
+            drive_temperature(&buffer),
+            Some(DriveTemperature::default())
+        );
     }
 }

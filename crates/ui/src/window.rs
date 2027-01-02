@@ -158,9 +158,9 @@ impl MainWindow {
         self.dashboard.timeline.metric = metric;
     }
 
-    /// Makes the hardware page show `device`.
-    pub fn look_at_device(&mut self, device: crate::dashboard::hardware::Device) {
-        self.dashboard.device = device;
+    /// Makes the page of disks show one disk. A disk that is not there is ignored.
+    pub fn look_at_disk(&mut self, disk: slothbar_core::SourceId) {
+        self.dashboard.disks.chosen = Some(disk);
     }
 
     /// Topics that the current page needs. Nothing else has to be measured for the window.
