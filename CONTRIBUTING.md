@@ -24,6 +24,10 @@ On Linux, `scripts/smoke_window.sh target/release/slothbar` opens the window on 
 
 If you change `assets/themes/tokens.json` or the drawings in `scripts/brand`, run `python3 scripts/design/gen_tokens.py`. It needs `fonttools` and `skia-pathops`.
 
+## Review and merge
+
+Every change reaches `main` through a pull request, also the project owner's own. GitHub refuses a direct push. Only the project owner, [@Hashamjavedofficial](https://github.com/Hashamjavedofficial), reviews and merges pull requests. Nobody else has write access, so please work in a fork. Reviews and comments by others are welcome.
+
 ## Rules that protect accuracy
 
 - **Never show a missing value as zero.** Return `Reading::Unavailable` with a reason.
@@ -47,6 +51,6 @@ Prefer the standard library or a crate that is already used. A new dependency ne
 
 ## Changes that the project owner must approve
 
-Permissions, privileged helpers, drivers, hardware control, updates, release signing, licensing, wider CI permissions, destructive data migrations and anything that costs money.
+For these, please agree on the approach in an issue before you write code: permissions, privileged helpers, drivers, hardware control, updates, release signing, licensing, wider CI permissions, destructive data migrations and anything that costs money.
 
 By contributing, you agree that your work is licensed under the [Apache License 2.0](LICENSE).
