@@ -626,7 +626,7 @@ fn disk_health() -> DiskHealthSample {
                 value: None,
                 worst: None,
                 threshold: None,
-                raw: 2_210,
+                raw: Some(2_210),
             }],
             ..DiskHealth::default()
         }],

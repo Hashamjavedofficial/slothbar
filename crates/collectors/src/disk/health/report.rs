@@ -44,7 +44,7 @@ fn plain(name: impl Into<String>, raw: u64) -> DiskAttribute {
         value: None,
         worst: None,
         threshold: None,
-        raw,
+        raw: Some(raw),
     }
 }
 
@@ -176,7 +176,7 @@ pub fn ata_attributes(data: &[u8]) -> Vec<DiskAttribute> {
             value: Some(entry[3]),
             worst: Some(entry[4]),
             threshold: None,
-            raw: number(entry, 5, 6).unwrap_or(0),
+            raw: number(entry, 5, 6),
         })
         .collect()
 }
@@ -189,7 +189,7 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
     let find = |id: u8| attributes.iter().find(|entry| entry.id == Some(id));
     // Some makers keep other numbers in the upper bytes.
     let low = |id: u8| {
-        let raw = find(id)?.raw & 0xffff_ffff;
+        let raw = find(id)?.raw? & 0xffff_ffff;
         (raw != 0xffff_ffff).then_some(raw)
     };
     let fill = |reading: &mut Reading<u64>, value: Option<u64>| {
@@ -208,7 +208,7 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
     fill(&mut disk.uncorrectable_sectors, low(198));
     if disk.temperature_celsius.value().is_none() {
         let heat = [194, 190].into_iter().find_map(|id| {
-            let degrees = find(id)?.raw & 0xff;
+            let degrees = find(id)?.raw? & 0xff;
             (1..120).contains(&degrees).then_some(degrees as f32)
         });
         if let Some(heat) = heat {
@@ -216,7 +216,7 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
         }
     }
     let maker = Maker::of(&disk.name);
-    let bytes = |(id, unit): (u8, u64)| find(id).and_then(|entry| entry.raw.checked_mul(unit));
+    let bytes = |(id, unit): (u8, u64)| find(id).and_then(|entry| entry.raw?.checked_mul(unit));
     fill(
         &mut disk.written_bytes,
         maker.written().iter().copied().find_map(bytes),
@@ -229,7 +229,7 @@ pub fn ata_conclusions(disk: &mut DiskHealth, attributes: Vec<DiskAttribute>) {
         let life = match maker {
             // It counts up in the second byte.
             Maker::WesternDigital => find(230)
-                .and_then(|entry| 100_u64.checked_sub(entry.raw >> 8 & 0xff))
+                .and_then(|entry| 100_u64.checked_sub(entry.raw? >> 8 & 0xff))
                 .and_then(|left| u8::try_from(left).ok()),
             _ => maker
                 .life()
@@ -481,7 +481,7 @@ mod tests {
         let sensor = disk.attributes.last().expect("has attributes");
         assert_eq!(
             (sensor.name.as_str(), sensor.raw),
-            ("Temperature sensor 1 in °C", 52)
+            ("Temperature sensor 1 in °C", Some(52))
         );
     }
 

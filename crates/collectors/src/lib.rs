@@ -15,7 +15,7 @@ use slothbar_core::{Collector, CollectorError};
 
 pub use catalog::SystemAppCatalog;
 pub use cpu::CpuCollector;
-pub use disk::{DiskActivityCollector, StorageCapacityCollector};
+pub use disk::{DiskActivityCollector, DiskHealthCollector, StorageCapacityCollector};
 pub use memory::MemoryCollector;
 pub use process::ProcessCollector;
 
@@ -26,11 +26,13 @@ const WARM_UP: Duration = Duration::from_millis(500);
 /// Every collector in this crate.
 #[must_use]
 pub fn all() -> Vec<Box<dyn Collector>> {
+    let (activity, health) = disk::pair();
     vec![
         Box::new(CpuCollector::default()),
         Box::new(MemoryCollector::default()),
-        Box::new(DiskActivityCollector::default()),
+        Box::new(activity),
         Box::new(StorageCapacityCollector::default()),
+        Box::new(health),
         Box::new(ProcessCollector::default()),
     ]
 }

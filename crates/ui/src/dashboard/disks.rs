@@ -322,7 +322,9 @@ fn attributes(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
                 } else {
                     entry.name.clone()
                 };
-                let raw = entry.raw.to_string();
+                let raw = entry
+                    .raw
+                    .map_or_else(|| "Unit unknown".into(), |n| n.to_string());
                 let part = |value: Option<u8>| value.map(|v| v.to_string()).unwrap_or_default();
                 if rated {
                     let cells = [

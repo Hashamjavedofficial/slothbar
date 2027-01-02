@@ -252,7 +252,7 @@ fn disk_health() -> DiskHealthSample {
         value: Some(value),
         worst: Some(worst),
         threshold: Some(threshold),
-        raw,
+        raw: Some(raw),
     };
     DiskHealthSample {
         disks: vec![

@@ -46,6 +46,9 @@ pub struct DiskHealth {
     /// No new report was taken. The displayed values must not enter history or trigger alerts.
     #[serde(default)]
     pub cached: bool,
+    /// When the system last updated a cached report, in UTC milliseconds.
+    #[serde(default)]
+    pub reported_at: Option<i64>,
     /// What kind of disk it is.
     pub kind: DiskKind,
     /// How it is connected.
@@ -192,7 +195,7 @@ pub struct DiskAttribute {
     /// The rating below which the disk counts as failing.
     pub threshold: Option<u8>,
     /// The number itself.
-    pub raw: u64,
+    pub raw: Option<u64>,
 }
 
 /// How a disk is doing. Ordered from good to bad.
@@ -445,7 +448,13 @@ impl DiskHealth {
             });
             line(
                 &format!("{id}{}", attribute.name),
-                Some(format!("{}{}", attribute.raw, ratings.unwrap_or_default())),
+                Some(format!(
+                    "{}{}",
+                    attribute
+                        .raw
+                        .map_or_else(|| "Unavailable (unknown unit)".into(), |n| n.to_string()),
+                    ratings.unwrap_or_default()
+                )),
             );
         }
         text

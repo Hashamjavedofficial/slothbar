@@ -151,7 +151,7 @@ impl Collector for DiskActivityCollector {
 }
 
 /// Identity and name of a disk, or `None` for anything that is not one.
-fn describe(sys: &Path, device: &str) -> Option<(SourceId, String)> {
+pub(super) fn describe(sys: &Path, device: &str) -> Option<(SourceId, String)> {
     let root = sys.join("block").join(device);
     // Partitions are not listed here. Devices without hardware behind them, such as loop, RAM,
     // compressed memory, mapped and RAID devices, have no "device" entry.
