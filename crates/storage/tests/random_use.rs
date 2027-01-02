@@ -72,6 +72,7 @@ fn update(topic: Topic, wall: i64, minute: i64, payload: impl Into<Payload>) -> 
 /// Uses the computer from `wall` on, and measures 7 bytes a minute on the adapter `source`.
 fn record(path: &Path, number: i64, source: &str, wall: i64, minutes: i64) {
     let options = RecorderOptions {
+        disk_health: false,
         applications: true,
         disk_use: false,
         retention: Retention {

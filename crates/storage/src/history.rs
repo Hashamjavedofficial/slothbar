@@ -131,6 +131,7 @@ pub(crate) struct Batch {
     pub metrics: Vec<MetricMinute>,
     pub activity: Vec<(SessionId, ActivitySample)>,
     pub programs: Vec<ProgramUse>,
+    pub disks: Vec<slothbar_core::disk::DiskDay>,
     pub spans: Vec<Span>,
     pub outages: Vec<Outage>,
     pub speed_tests: Vec<SpeedTestResult>,
@@ -143,6 +144,7 @@ impl Batch {
             && self.metrics.is_empty()
             && self.activity.is_empty()
             && self.programs.is_empty()
+            && self.disks.is_empty()
             && self.spans.is_empty()
             && self.outages.is_empty()
             && self.speed_tests.is_empty()
@@ -244,6 +246,7 @@ impl History {
         write_metrics(&transaction, &batch.metrics)?;
         write_activity(&transaction, &batch.activity)?;
         write_programs(&transaction, &batch.programs)?;
+        crate::disks::write(&transaction, &batch.disks)?;
         {
             let mut span = transaction.prepare_cached(
                 // A stretch only grows. One that was cut short by a deletion can start where a

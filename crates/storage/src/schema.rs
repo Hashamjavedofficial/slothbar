@@ -182,6 +182,29 @@ const MIGRATIONS: &[&str] = &[
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX program_disk_day_by_program ON program_disk_day (program_id);
 ",
+    // 5. One last measurement per UTC day, plus changes between any two reports.
+    "
+    CREATE TABLE disk_day (
+        disk TEXT NOT NULL,
+        day INTEGER NOT NULL,
+        at_ms INTEGER NOT NULL,
+        reading TEXT NOT NULL,
+        last_counts TEXT NOT NULL,
+        worse_ms INTEGER,
+        heat_ms INTEGER,
+        PRIMARY KEY (disk, day)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX disk_day_by_time ON disk_day (at_ms);
+    CREATE TABLE disk_error (
+        disk TEXT NOT NULL,
+        at_ms INTEGER NOT NULL,
+        counter TEXT NOT NULL,
+        before_count TEXT NOT NULL,
+        after_count TEXT NOT NULL,
+        PRIMARY KEY (disk, at_ms, counter)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX disk_error_by_time ON disk_error (at_ms);
+",
 ];
 
 pub(crate) fn version(connection: &Connection) -> Result<u32, StorageError> {

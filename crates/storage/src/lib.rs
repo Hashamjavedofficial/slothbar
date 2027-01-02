@@ -1,5 +1,6 @@
 //! Local persistence: a SQLite history and the settings file.
 
+mod disks;
 mod history;
 mod location;
 mod maintenance;

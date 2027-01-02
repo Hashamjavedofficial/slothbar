@@ -367,6 +367,7 @@ impl Background {
             retention: self.settings.usage.retention,
             applications: self.settings.application_history,
             disk_use: self.settings.usage.record_disk_use,
+            disk_health: self.settings.usage.record_metrics,
         };
         let recorder = Recorder::with_options(history, session, options, uptime);
         // The defaults may keep less than the user chose.

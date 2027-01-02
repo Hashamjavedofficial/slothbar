@@ -150,8 +150,8 @@ fn record(ui: &mut Ui, view: &View<'_>, state: &mut State, settings: &mut Settin
     option_row(
         ui,
         palette,
-        "Record processor, memory and graphics use",
-        "Lets the timeline go back 24 hours. They are then measured while no window is open too.",
+        "Record system metrics and disk health",
+        "Record processor, memory and graphics use, daily disk health and changes in disk errors. Also check for disk warnings while the window is closed.",
         &mut settings.usage.record_metrics,
     );
     let saved = settings.usage.retention.limited();

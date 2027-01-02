@@ -3629,6 +3629,7 @@ version = "0.3.0-dev"
 dependencies = [
  "proptest",
  "rusqlite",
+ "serde_json",
  "slothbar-core",
  "slothbar-native",
  "slothbar-notifications",

@@ -34,6 +34,55 @@ impl DiskHealthSample {
     }
 }
 
+/// The last report on a UTC day. Only these fields can reach saved history.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DiskDay {
+    /// Opaque drive identity.
+    pub id: SourceId,
+    /// Measurement time in Unix milliseconds.
+    pub at: i64,
+    /// Verdict when known.
+    pub status: Option<DiskStatus>,
+    /// Rated life remaining in percent.
+    pub life: Option<u8>,
+    /// Composite temperature in degrees Celsius.
+    pub temperature: Option<f32>,
+    /// Lifetime bytes written.
+    pub written: Option<u64>,
+    /// Lifetime bytes read.
+    pub read: Option<u64>,
+    /// Power-on hours.
+    pub hours: Option<u64>,
+    /// Error counts reported by this sample.
+    pub errors: std::collections::BTreeMap<String, u64>,
+    /// Out-of-range temperature, independent of other faults.
+    pub hot: bool,
+}
+
+/// A changed counter, including decreases after a reset or sector recovery.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ErrorChange {
+    /// Disk identity.
+    pub id: SourceId,
+    /// Time of the first report of the new value.
+    pub at: i64,
+    /// Counter name.
+    pub counter: String,
+    /// Last known value.
+    pub before: u64,
+    /// New value.
+    pub after: u64,
+}
+
+/// Daily history and every observed change in error counts.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct DiskHistory {
+    /// Daily measurements, oldest first.
+    pub days: Vec<DiskDay>,
+    /// Counter changes, latest first.
+    pub changes: Vec<ErrorChange>,
+}
+
 /// What one disk reports about itself.
 ///
 /// Totals count from the day the disk was made, and not from when `SlothBar` was installed.
@@ -241,6 +290,64 @@ pub struct Verdict {
 }
 
 impl DiskHealth {
+    /// Extracts a historical reading without any identifying text or raw attributes.
+    #[must_use]
+    pub fn daily(&self, now: i64) -> Option<DiskDay> {
+        let at = self.reported_at.unwrap_or(now);
+        if self.cached
+            || at > now
+            || now.saturating_sub(at) > 3_600_000
+            || self.kind == DiskKind::Virtual
+        {
+            return None;
+        }
+        let mut errors = std::collections::BTreeMap::new();
+        for (name, reading) in [
+            ("Media errors", &self.media_errors),
+            ("Replaced sectors", &self.reallocated_sectors),
+            ("Pending sectors", &self.pending_sectors),
+            ("Uncorrectable sectors", &self.uncorrectable_sectors),
+            ("Unsafe shutdowns", &self.unsafe_shutdowns),
+        ] {
+            if let Some(count) = reading.value() {
+                errors.insert(name.to_owned(), *count);
+            }
+        }
+        for a in &self.attributes {
+            let name = match a.id {
+                None if a.name == "Entries in the error log" || a.name == "num err log entries" => {
+                    "Error log entries"
+                }
+                Some(199) => "Interface errors",
+                Some(187) => "Reported uncorrectable errors",
+                _ => continue,
+            };
+            if let Some(count) = a.raw {
+                errors.insert(name.into(), count);
+            }
+        }
+        let day = DiskDay {
+            id: self.id.clone(),
+            at,
+            status: self.verdict().status.value().copied(),
+            life: self.life_left_percent.value().copied(),
+            temperature: self.temperature_celsius.value().copied(),
+            written: self.written_bytes.value().copied(),
+            read: self.read_bytes.value().copied(),
+            hours: self.power_on_hours.value().copied(),
+            errors,
+            hot: self.temperature_warning(),
+        };
+        (day.status.is_some()
+            || day.life.is_some()
+            || day.temperature.is_some()
+            || day.written.is_some()
+            || day.read.is_some()
+            || day.hours.is_some()
+            || !day.errors.is_empty())
+        .then_some(day)
+    }
+
     /// Judges the disk. The window, the overlay, the command line and the warnings all use this, so
     /// they never disagree.
     #[must_use]
@@ -280,6 +387,29 @@ impl DiskHealth {
         }
         self.judge_wear(&mut add);
         self.judge_errors(&mut add);
+        if self.temperature_warning()
+            && !self
+                .warnings
+                .value()
+                .is_some_and(|v| v.contains(&DiskWarning::Temperature))
+        {
+            add(
+                DiskStatus::Caution,
+                "The disk is hotter than it should be.".into(),
+            );
+        }
+        findings.sort_by_key(|finding| std::cmp::Reverse(finding.status));
+        let status = match (findings.first(), self.says_how_it_is()) {
+            (Some(worst), _) => Reading::Available(worst.status),
+            (None, Ok(())) => Reading::Available(DiskStatus::Good),
+            (None, Err(reason)) => reason,
+        };
+        Verdict { status, findings }
+    }
+
+    /// Includes the controller's own temperature warning, even on a failing disk.
+    #[must_use]
+    pub fn temperature_warning(&self) -> bool {
         let heat = self.temperature_celsius.value().copied();
         let limit = match self.temperature_limit_celsius.value() {
             Some(limit) => Some(*limit),
@@ -290,22 +420,7 @@ impl DiskHealth {
             .warnings
             .value()
             .is_some_and(|warnings| warnings.contains(&DiskWarning::Temperature));
-        if let (Some(heat), Some(limit), false) = (heat, limit, told)
-            && heat >= limit
-        {
-            add(
-                DiskStatus::Caution,
-                "The disk is hotter than it should be.".into(),
-            );
-        }
-        // Stable, so equal ones keep their order.
-        findings.sort_by_key(|finding| std::cmp::Reverse(finding.status));
-        let status = match (findings.first(), self.says_how_it_is()) {
-            (Some(worst), _) => Reading::Available(worst.status),
-            (None, Ok(())) => Reading::Available(DiskStatus::Good),
-            (None, Err(reason)) => reason,
-        };
-        Verdict { status, findings }
+        told || matches!((heat,limit),(Some(heat),Some(limit)) if heat>=limit)
     }
 
     fn judge_wear(&self, add: &mut impl FnMut(DiskStatus, String)) {
