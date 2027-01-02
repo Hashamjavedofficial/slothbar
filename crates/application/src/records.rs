@@ -238,6 +238,14 @@ fn answer(
             let since = now - SPEED_TEST_DAYS * DAY;
             Reply::SpeedTests(queries.history().speed_tests(since, i64::MAX)?)
         }
+        Question::DiskHistory => {
+            let start = (now.div_euclid(DAY) - 89) * DAY;
+            Reply::DiskHistory(
+                queries
+                    .history()
+                    .disk_history(start, now.saturating_add(1))?,
+            )
+        }
         Question::DiskUse(cycle) => {
             let period = queries.calendar().period(cycle, now);
             Reply::DiskUse(queries.disk_use(period.range)?)

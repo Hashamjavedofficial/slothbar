@@ -398,6 +398,10 @@ fn reply(question: &Question) -> Reply {
                 .collect(),
         ),
         Question::Activity(_) => Reply::Activity(PastActivity::Unknown(NoActivity::ComputerOff)),
+        Question::DiskHistory => Reply::DiskHistory(slothbar_core::disk::DiskHistory {
+            days: disk_health().disks[0].daily(NOW).into_iter().collect(),
+            changes: vec![],
+        }),
         Question::DiskUse(_) => Reply::DiskUse(DiskUse {
             programs: PROCESSES
                 .iter()

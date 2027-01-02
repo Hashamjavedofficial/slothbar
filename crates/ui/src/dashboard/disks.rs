@@ -16,7 +16,7 @@ use super::programs::{self, Programs};
 use crate::controls::{
     button, caption, describe_choices, explain, explanation, heading, link, list_entry,
 };
-use crate::records::Question;
+use crate::records::{Question, Reply};
 use crate::table::{self, Column, RowStyle, column};
 use crate::{Action, View, value};
 
@@ -35,14 +35,19 @@ pub struct Disks {
     pub chosen: Option<SourceId>,
     programs: Programs,
     /// Whether the serial number is shown. It is hidden at first, for pictures of the window.
-    serial_shown: bool,
+    serial_for: Option<SourceId>,
+    history_open: bool,
 }
 
 impl Disks {
     /// What the page wants to know from saved history.
     #[must_use]
     pub fn questions(&self) -> Vec<Question> {
-        self.programs.question().into_iter().collect()
+        self.programs
+            .question()
+            .into_iter()
+            .chain(self.history_open.then_some(Question::DiskHistory))
+            .collect()
     }
 }
 
@@ -143,6 +148,18 @@ fn one(ui: &mut Ui, view: &View<'_>, entry: &Entry, state: &mut Disks) {
     let (palette, units) = (view.palette, view.settings.units);
     heading(ui, palette, &entry.name);
     if let Some(disk) = &entry.health {
+        if disk.cached {
+            ui.label(caption(
+                "No new reading. The disk is asleep or its power state is unknown.",
+                palette,
+            ));
+        }
+        if let Some(at) = disk.reported_at {
+            ui.label(caption(
+                format!("Last system report • {}", when(at)),
+                palette,
+            ));
+        }
         verdict(ui, view, disk);
         totals(ui, view, disk);
     } else if let Some(reason) = view.snapshot.disk_health.reading.reason() {
@@ -159,7 +176,21 @@ fn one(ui: &mut Ui, view: &View<'_>, entry: &Entry, state: &mut Disks) {
         facts.show(ui, view);
     }
     if let Some(disk) = &entry.health {
-        details(ui, view, disk, &mut state.serial_shown);
+        let mut shown = state.serial_for.as_ref() == Some(&disk.id) && !view.settings.privacy_mode;
+        details(ui, view, disk, &mut shown);
+        state.serial_for = shown.then(|| disk.id.clone());
+        let title = if state.history_open {
+            "Hide health history"
+        } else {
+            "Show health history"
+        };
+        if button(ui, palette, title).clicked() {
+            state.history_open = !state.history_open;
+        }
+        if state.history_open {
+            history(ui, view, disk);
+        }
+        ui.add_space(space::SM);
         attributes(ui, view, disk);
     }
 }
@@ -227,7 +258,7 @@ fn totals(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
         units.temperature(*heat)
     });
     facts.add("Time switched on", &disk.power_on_hours, |hours| {
-        value::duration(hours.saturating_mul(3600))
+        format!("{hours} h")
     });
     facts.add("Times switched on", &disk.power_cycles, ToString::to_string);
     facts.add(
@@ -236,19 +267,52 @@ fn totals(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
         ToString::to_string,
     );
     facts.add("Reserve left", &disk.spare_percent, |n| format!("{n}%"));
+    facts.add("Reserve threshold", &disk.spare_threshold_percent, |n| {
+        format!("{n}%")
+    });
     facts.add("Data errors", &disk.media_errors, ToString::to_string);
-    if disk.kind == DiskKind::HardDisk {
-        for (name, count) in [
-            ("Replaced sectors", &disk.reallocated_sectors),
-            ("Unreadable sectors", &disk.pending_sectors),
-            ("Uncorrectable sectors", &disk.uncorrectable_sectors),
-        ] {
-            facts.add(name, count, ToString::to_string);
+    for (name, count) in [
+        ("Replaced sectors", &disk.reallocated_sectors),
+        ("Unreadable sectors", &disk.pending_sectors),
+        ("Uncorrectable sectors", &disk.uncorrectable_sectors),
+    ] {
+        facts.add(name, count, ToString::to_string);
+    }
+    if disk.verdict().status.value().is_none() {
+        facts.add("Rated life left", &disk.life_left_percent, |n| {
+            format!("{n}%")
+        });
+    }
+    let mut absent = Vec::new();
+    for (field, reason) in [
+        ("Life left", disk.life_left_percent.reason()),
+        ("TBW", disk.written_bytes.reason()),
+        ("Total read", disk.read_bytes.reason()),
+        ("Temperature", disk.temperature_celsius.reason()),
+        ("Power-on hours", disk.power_on_hours.reason()),
+        ("Power cycles", disk.power_cycles.reason()),
+        ("Firmware", disk.firmware.reason()),
+        ("Capacity", disk.capacity.reason()),
+        ("Interface", disk.interface.reason()),
+        ("Serial number", disk.serial.reason()),
+    ] {
+        if let Some(reason) = reason {
+            let why = reason
+                .detail
+                .as_deref()
+                .unwrap_or("The device or driver did not report this value");
+            absent.push((field, why));
         }
     }
-    if let Some(hours) = disk.hours_left() {
-        let left = value::duration(hours.saturating_mul(3600));
-        facts.known("Use left at this pace", left);
+    if !absent.is_empty() {
+        egui::CollapsingHeader::new(format!("Unavailable readings ({})", absent.len())).show(
+            ui,
+            |ui| {
+                for (field, why) in absent {
+                    ui.label(format!("{field} — {why}"));
+                }
+            },
+        );
     }
     facts.show(ui, view);
 }
@@ -310,6 +374,9 @@ fn attributes(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
     }
     egui::CollapsingHeader::new("All values that the disk reports").show(ui, |ui| {
         let rated = disk.attributes.iter().any(|entry| entry.id.is_some());
+        if rated {
+            ui.label(caption("SMART raw numbers use the maker’s units. A dash means that the driver did not supply a rating or limit.",view.palette));
+        }
         table::flush(ui, |ui| {
             if rated {
                 table::header(ui, view.palette, &RATED, None);
@@ -325,7 +392,7 @@ fn attributes(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
                 let raw = entry
                     .raw
                     .map_or_else(|| "Unit unknown".into(), |n| n.to_string());
-                let part = |value: Option<u8>| value.map(|v| v.to_string()).unwrap_or_default();
+                let part = |value: Option<u8>| value.map_or_else(||"–".into(),|v|v.to_string());
                 if rated {
                     let cells = [
                         name,
@@ -380,4 +447,153 @@ fn space_left(ui: &mut Ui, view: &View<'_>, entry: Option<&Entry>, disks: usize)
             .collect();
         meters(ui, view, palette.disk, &all);
     });
+}
+
+fn when(at: i64) -> String {
+    jiff::Timestamp::from_millisecond(at).map_or_else(
+        |_| "Unknown date".into(),
+        |t| t.strftime("%Y-%m-%d %H:%M UTC").to_string(),
+    )
+}
+
+/// Each column is one day. Leave a gap where there was no measurement.
+fn history(ui: &mut Ui, view: &View<'_>, disk: &DiskHealth) {
+    use egui::{Sense, Stroke, pos2, vec2};
+    const DAY: i64 = 86_400_000;
+    let palette = view.palette;
+    ui.add_space(space::MD);
+    heading(ui, palette, "Health history");
+    if !view.settings.usage.record_metrics {
+        ui.label("Recording and disk warnings are off. Turn them on in History settings.");
+    }
+    let saved = match view.records.get(&Question::DiskHistory) {
+        Some(Ok(Reply::DiskHistory(data))) => data,
+        Some(Err(error)) => {
+            ui.label(format!("Cannot read health history ({error})"));
+            return;
+        }
+        _ => {
+            ui.label("Loading health history…");
+            return;
+        }
+    };
+    let days: Vec<_> = saved.days.iter().filter(|d| d.id == disk.id).collect();
+    if days.is_empty() {
+        ui.label(caption(
+            "No saved readings for this disk in the last 90 days.",
+            palette,
+        ));
+        return;
+    }
+    ui.label(caption(
+        "Last 90 days in UTC • Last reading each day • Gaps mean no reading",
+        palette,
+    ));
+    ui.horizontal_wrapped(|ui| {
+        for (text, color) in [
+            ("Good", palette.ok),
+            ("Caution", palette.warning),
+            ("Bad", palette.critical),
+            ("Unknown", palette.text_secondary),
+            ("Life left (0–100%)", palette.disk),
+        ] {
+            ui.colored_label(color, text);
+        }
+    });
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 104.0), Sense::hover());
+    let draw = ui.painter_at(rect);
+    draw.rect_filled(rect, 4.0, palette.window);
+    let today = view.now.unix_millis.div_euclid(DAY);
+    let width = rect.width() / 90.0;
+    let top = rect.top() + 6.0;
+    let bottom = rect.bottom() - 20.0;
+    for y in [top, (top + bottom) / 2.0, bottom] {
+        draw.hline(
+            rect.x_range(),
+            y,
+            Stroke::new(1.0, palette.text_secondary.gamma_multiply(0.22)),
+        );
+    }
+    let mut last = None;
+    let mut selected = days[days.len() - 1];
+    for day in days {
+        let n = day.at.div_euclid(DAY);
+        let x = rect.right() - ((today - n) as f32 + 0.5) * width;
+        let color = match day.status {
+            Some(DiskStatus::Good) => palette.ok,
+            Some(DiskStatus::Caution) => palette.warning,
+            Some(DiskStatus::Bad) => palette.critical,
+            None => palette.text_secondary,
+        };
+        draw.rect_filled(
+            egui::Rect::from_center_size(
+                pos2(x, rect.bottom() - 9.0),
+                vec2((width - 1.0).max(1.0), 9.0),
+            ),
+            1.0,
+            color,
+        );
+        if let Some(life) = day.life {
+            let point = pos2(x, bottom - (bottom - top) * f32::from(life) / 100.0);
+            if let Some((prev, p)) = last
+                && prev == n - 1
+            {
+                draw.line_segment([p, point], Stroke::new(1.6, palette.disk));
+            }
+            draw.circle_filled(point, 2.4, palette.disk);
+            last = Some((n, point));
+        }
+        if response
+            .hover_pos()
+            .is_some_and(|p| (p.x - x).abs() <= width / 2.0)
+        {
+            selected = day;
+            draw.vline(x, rect.y_range(), Stroke::new(1.0, palette.text_secondary));
+        }
+    }
+    let mut line = vec![
+        when(selected.at),
+        selected
+            .status
+            .map_or("Unknown", DiskStatus::name)
+            .to_owned(),
+    ];
+    line.extend(selected.life.map(|n| format!("{n}% life left")));
+    line.extend(
+        selected
+            .temperature
+            .map(|n| view.settings.units.temperature(n)),
+    );
+    line.extend(
+        selected
+            .written
+            .map(|n| format!("{} written", view.settings.units.bytes(n))),
+    );
+    ui.label(line.join("  ·  "));
+    egui::CollapsingHeader::new("Changes in error counts").show(ui, |ui| {
+        let changes: Vec<_> = saved
+            .changes
+            .iter()
+            .filter(|row| row.id == disk.id)
+            .collect();
+        if changes.is_empty() {
+            ui.label("No changes recorded in this period.");
+        }
+        ScrollArea::vertical()
+            .id_salt("disk-errors")
+            .max_height(210.0)
+            .show(ui, |ui| {
+                for c in changes {
+                    ui.label(format!(
+                        "{}  ·  {}  {} → {}",
+                        when(c.at),
+                        c.counter,
+                        c.before,
+                        c.after
+                    ));
+                }
+            });
+    });
+    ui.add_space(space::MD);
 }

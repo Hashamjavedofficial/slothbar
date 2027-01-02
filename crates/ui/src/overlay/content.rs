@@ -971,7 +971,15 @@ fn disk_row(disk: &DiskHealth, units: UnitFormat) -> DiskRow {
     let life = disk.life_left_percent.value();
     let written = disk.written_bytes.value();
     let heat = disk.temperature_celsius.value();
+    let name = if disk.cached {
+        format!("Last reading · {name}")
+    } else {
+        name
+    };
     let mut hint = vec![name.clone()];
+    if disk.cached {
+        hint.push("Sleeping or power state unknown".to_owned());
+    }
     match (&verdict.status, status) {
         (_, Some(status)) => hint.push(format!("Health: {}", status.name())),
         (Reading::Unavailable(reason), _) => {

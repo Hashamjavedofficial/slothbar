@@ -364,7 +364,7 @@ impl DiskHealth {
             let (status, text) = match warning {
                 DiskWarning::Other => (
                     DiskStatus::Caution,
-                    "The controller reports another critical warning.".into(),
+                    "The controller reports another critical warning.",
                 ),
                 DiskWarning::SpareLow => (DiskStatus::Bad, "The reserve blocks are used up."),
                 DiskWarning::Unreliable => (
