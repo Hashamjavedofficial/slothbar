@@ -14,6 +14,7 @@ mod tests;
 
 use thiserror::Error;
 
+pub use disks::{DiskCondition, DiskIncident};
 pub use history::{History, MetricKey, Span, SpanKind, TrafficMinute};
 pub use location::{create_data_directory, data_directory};
 pub use maintenance::{DeleteScope, DeletionPreview, StorageSize};

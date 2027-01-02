@@ -5,13 +5,38 @@ use slothbar_core::{
     SourceId,
     disk::{DiskDay, DiskHistory, DiskStatus, ErrorChange},
 };
-use slothbar_notifications::{Alert, AlertKey};
+
 use std::collections::BTreeMap;
 
 const DAY: i64 = 86_400_000;
 
+/// A condition in the latest health report that may still need a notification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiskIncident {
+    /// Opaque disk identity.
+    pub id: SourceId,
+    /// Start of this occurrence, in UTC milliseconds.
+    pub since: i64,
+    /// Which condition triggered the incident.
+    pub condition: DiskCondition,
+}
+
+/// Health transitions are independent of temperature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiskCondition {
+    /// A warning such as low endurance.
+    Caution,
+    /// A serious fault.
+    Bad,
+    /// The temperature is outside the safe range.
+    Temperature,
+}
+
 pub(crate) fn write(tx: &Transaction<'_>, samples: &[DiskDay]) -> Result<(), StorageError> {
-    let mut previous=tx.prepare_cached("SELECT reading,last_counts,worse_ms,heat_ms FROM disk_day WHERE disk=?1 AND day<=?2 ORDER BY day DESC LIMIT 1")?;
+    let mut previous = tx.prepare_cached(
+        "SELECT reading, last_counts, worse_ms, heat_ms FROM disk_day
+         WHERE disk = ?1 AND day <= ?2 ORDER BY day DESC LIMIT 1",
+    )?;
     for sample in samples {
         let id = sample.id.as_str();
         let day = sample.at.div_euclid(DAY);
@@ -25,7 +50,10 @@ pub(crate) fn write(tx: &Transaction<'_>, samples: &[DiskDay]) -> Result<(), Sto
                 ))
             })
             .optional()?;
-        let mut worse = None;
+        let mut worse = sample
+            .status
+            .filter(|s| *s > DiskStatus::Good)
+            .map(|_| sample.at);
         let mut heat = None;
         let mut counts = BTreeMap::<String, u64>::new();
         if let Some((reading, known, warning, temperature)) = last {
@@ -35,19 +63,17 @@ pub(crate) fn write(tx: &Transaction<'_>, samples: &[DiskDay]) -> Result<(), Sto
                 continue;
             }
             counts = serde_json::from_str(&known).map_err(|_| StorageError::Damaged)?;
-            if old.status == sample.status {
-                worse = warning;
+            match sample.status.cmp(&old.status) {
+                std::cmp::Ordering::Equal => worse = warning,
+                // A change from Bad to Caution is a recovery.
+                std::cmp::Ordering::Less => worse = None,
+                std::cmp::Ordering::Greater => {}
             }
             if old.hot {
                 heat = temperature;
             }
         }
         // Only an active incident carries its original notification key forward.
-        if sample.status.is_some_and(|s| s > DiskStatus::Good) {
-            worse.get_or_insert(sample.at);
-        } else {
-            worse = None;
-        }
         if sample.hot {
             heat.get_or_insert(sample.at);
         } else {
@@ -58,16 +84,22 @@ pub(crate) fn write(tx: &Transaction<'_>, samples: &[DiskDay]) -> Result<(), Sto
                 && before != n
             {
                 // Decimal strings round-trip unsigned counts larger than SQLite integers.
-                tx.execute("INSERT INTO disk_error(disk,at_ms,counter,before_count,after_count) VALUES(?1,?2,?3,?4,?5)",params![id,sample.at,name,before.to_string(),n.to_string()])?;
+                tx.execute(
+                    "INSERT INTO disk_error (disk, at_ms, counter, before_count, after_count)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![id, sample.at, name, before.to_string(), n.to_string()],
+                )?;
             }
         }
         let reading = serde_json::to_string(sample).map_err(|_| StorageError::OutOfRange)?;
         let known = serde_json::to_string(&counts).map_err(|_| StorageError::OutOfRange)?;
-        tx.execute("INSERT INTO disk_day(disk,day,at_ms,reading,last_counts,worse_ms,heat_ms)
-                    VALUES(?1,?2,?3,?4,?5,?6,?7)
-                    ON CONFLICT(disk,day) DO UPDATE SET at_ms=excluded.at_ms, reading=excluded.reading,
-                    last_counts=excluded.last_counts, worse_ms=excluded.worse_ms, heat_ms=excluded.heat_ms",
-                    params![id,day,sample.at,reading,known,worse,heat])?;
+        tx.execute(
+            "INSERT INTO disk_day (disk, day, at_ms, reading, last_counts, worse_ms, heat_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(disk, day) DO UPDATE SET at_ms=excluded.at_ms, reading=excluded.reading,
+             last_counts=excluded.last_counts, worse_ms=excluded.worse_ms, heat_ms=excluded.heat_ms",
+            params![id, day, sample.at, reading, known, worse, heat],
+        )?;
     }
     Ok(())
 }
@@ -87,7 +119,10 @@ impl History {
                 .days
                 .push(serde_json::from_str(&row?).map_err(|_| StorageError::Damaged)?);
         }
-        let mut changes=self.connection.prepare("SELECT disk,at_ms,counter,before_count,after_count FROM disk_error WHERE at_ms>=?1 AND at_ms<?2 ORDER BY at_ms DESC,disk,counter")?;
+        let mut changes = self.connection.prepare(
+            "SELECT disk, at_ms, counter, before_count, after_count FROM disk_error
+             WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY at_ms DESC, disk, counter",
+        )?;
         let mut rows = changes.query([from, to])?;
         while let Some(row) = rows.next()? {
             let count = |i: usize| {
@@ -110,8 +145,9 @@ impl History {
     ///
     /// # Errors
     /// Returns an error when the database is unreadable.
-    pub fn disk_alerts(&self, now: i64) -> Result<Vec<Alert>, StorageError> {
-        let mut stmt=self.connection.prepare("SELECT reading,worse_ms,heat_ms FROM disk_day d
+    pub fn disk_incidents(&self, now: i64) -> Result<Vec<DiskIncident>, StorageError> {
+        let mut stmt = self.connection.prepare(
+            "SELECT reading, worse_ms, heat_ms FROM disk_day d
             WHERE at_ms BETWEEN ?1 AND ?2 AND (worse_ms IS NOT NULL OR heat_ms IS NOT NULL)
             AND NOT EXISTS (SELECT 1 FROM disk_day WHERE disk=d.disk AND at_ms>d.at_ms AND at_ms<=?2)")?;
         let mut rows = stmt.query([now.saturating_sub(3_600_000), now])?;
@@ -119,40 +155,20 @@ impl History {
         while let Some(row) = rows.next()? {
             let d: DiskDay = serde_json::from_str(&row.get::<_, String>(0)?)
                 .map_err(|_| StorageError::Damaged)?;
-            let mut add = |rule: &str, period_start, title: &str, body: &str| {
-                alerts.push(Alert {
-                    key: AlertKey {
-                        rule: rule.into(),
-                        source: Some(d.id.clone()),
-                        period_start,
-                        threshold: 1,
-                    },
-                    title: title.into(),
-                    body: body.into(),
+            let mut add = |condition, since| {
+                alerts.push(DiskIncident {
+                    id: d.id.clone(),
+                    since,
+                    condition,
                 })
             };
             if let Some(start) = row.get::<_, Option<i64>>(2)? {
-                add(
-                    "disk.temperature",
-                    start,
-                    "Disk temperature warning",
-                    "A disk is outside its temperature range. Check Disks for details.",
-                );
+                add(DiskCondition::Temperature, start);
             }
             if let Some(start) = row.get::<_, Option<i64>>(1)? {
                 match d.status {
-                    Some(DiskStatus::Bad) => add(
-                        "disk.bad",
-                        start,
-                        "Bad disk health",
-                        "Check Disks and back up your data on another drive now.",
-                    ),
-                    Some(DiskStatus::Caution) if !d.hot => add(
-                        "disk.caution",
-                        start,
-                        "Disk health needs attention",
-                        "Check the findings in Disks and make sure you have a backup.",
-                    ),
+                    Some(DiskStatus::Bad) => add(DiskCondition::Bad, start),
+                    Some(DiskStatus::Caution) if !d.hot => add(DiskCondition::Caution, start),
                     _ => {}
                 }
             }
@@ -245,7 +261,7 @@ mod tests {
                 ..Default::default()
             })
             .expect("save");
-            h.disk_alerts(now).expect("alerts")
+            h.disk_incidents(now).expect("alerts")
         };
         assert!(save(sample(DAY - 3, 0)).is_empty());
         let first = save(sample(DAY - 2, 1));
@@ -257,5 +273,10 @@ mod tests {
         bad.hot = true;
         bad.status = Some(DiskStatus::Bad);
         assert_eq!(save(bad).len(), 2);
+        assert!(
+            save(sample(DAY + 4, 3)).is_empty(),
+            "an improvement is not a new incident"
+        );
+        assert!(save(sample(DAY + 5, 3)).is_empty());
     }
 }

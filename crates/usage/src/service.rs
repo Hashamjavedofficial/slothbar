@@ -366,9 +366,9 @@ impl Worker {
             plans.push(status);
         }
         if self.settings.usage.record_metrics {
-            match self.queries.history().disk_alerts(now) {
-                Ok(alerts) => {
-                    for alert in alerts {
+            match self.queries.history().disk_incidents(now) {
+                Ok(incidents) => {
+                    for alert in incidents.into_iter().map(crate::alerts::disk_alert) {
                         if self.dispatcher.dispatch(&alert).is_err() {
                             problems.push(format!("{}. {}", alert.title, alert.body));
                         }
